@@ -21,6 +21,15 @@ export {
   requeueQueuedMessages,
   type RequeueQueuedResult,
 } from "./requeue-queued.js"
+export {
+  loadActiveSeedAddress,
+  readReleaseSmokeConfig,
+  RELEASE_SMOKE_POLL_MS,
+  RELEASE_SMOKE_WAIT_MS,
+  runReleaseSmoke,
+  type ReleaseSmokeConfig,
+  type ReleaseSmokeResult,
+} from "./release-smoke.js"
 export { reset2faByEmail, type Reset2faResult } from "./reset-2fa.js"
 export {
   writeAudit,
