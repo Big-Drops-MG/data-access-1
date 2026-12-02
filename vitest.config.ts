@@ -49,6 +49,7 @@ export default defineConfig({
         "packages/shared/src/privacy-*-cli.ts",
         "packages/shared/src/requeue-queued-cli.ts",
         "packages/shared/src/reset-2fa-cli.ts",
+        "packages/shared/src/release-smoke-cli.ts",
       ],
       thresholds: {
         // packages/shared — 90%

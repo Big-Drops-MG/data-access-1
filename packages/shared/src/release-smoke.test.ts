@@ -8,6 +8,7 @@ import {
   SMOKE_DELIVERY_QUERY,
 } from "./release-smoke-delivery.js"
 import {
+  classifySmokeEvent,
   loadActiveSeedAddress,
   readReleaseSmokeConfig,
   RELEASE_SMOKE_POLL_MS,
@@ -109,6 +110,79 @@ describe("readReleaseSmokeConfig", () => {
       })
     ).toThrow(/origin/)
   })
+
+  it("rejects a base URL with a query, hash, credentials, or a non-http scheme", () => {
+    const env = {
+      SMOKE_API_KEY_ID: KEY_ID,
+      SMOKE_API_SECRET: SECRET,
+    }
+    for (const baseUrl of [
+      "not a url",
+      "ftp://hub.example.com",
+      "https://user:pass@hub.example.com",
+      "https://hub.example.com/?q=1",
+      "https://hub.example.com/#top",
+    ]) {
+      expect(() =>
+        readReleaseSmokeConfig({ ...env, SMOKE_BASE_URL: baseUrl })
+      ).toThrow(/SMOKE_BASE_URL/)
+    }
+  })
+
+  it("parses optional send fields and rejects bad ones", () => {
+    const parsed = readReleaseSmokeConfig({
+      SMOKE_BASE_URL: " https://hub.example.com ",
+      SMOKE_API_KEY_ID: KEY_ID,
+      SMOKE_API_SECRET: ` ${SECRET} `,
+      SMOKE_EMAIL_TYPE: " feedback_request ",
+      SMOKE_SEED_ADDRESS: " ",
+      SMOKE_OFFER_ID: ` ${KEY_ID} `,
+      SMOKE_MERGE_JSON: JSON.stringify({
+        first_name: "Ada",
+        count: 1,
+        ok: true,
+      }),
+    })
+
+    expect(parsed).toMatchObject({
+      baseUrl: "https://hub.example.com",
+      apiSecret: SECRET,
+      emailType: "feedback_request",
+      offerId: KEY_ID,
+      mergeData: { first_name: "Ada", count: 1, ok: true },
+    })
+    expect(parsed.seedAddress).toBeUndefined()
+
+    const required = {
+      SMOKE_BASE_URL: "https://hub.example.com",
+      SMOKE_API_KEY_ID: KEY_ID,
+      SMOKE_API_SECRET: SECRET,
+    }
+    expect(() =>
+      readReleaseSmokeConfig({ ...required, SMOKE_EMAIL_TYPE: "welcome" })
+    ).toThrow(/SMOKE_EMAIL_TYPE/)
+    expect(() =>
+      readReleaseSmokeConfig({
+        ...required,
+        SMOKE_SEED_ADDRESS: "not-an-email",
+      })
+    ).toThrow(/SMOKE_SEED_ADDRESS/)
+    expect(() =>
+      readReleaseSmokeConfig({ ...required, SMOKE_API_KEY_ID: "key" })
+    ).toThrow(/SMOKE_API_KEY_ID/)
+    expect(() =>
+      readReleaseSmokeConfig({ ...required, SMOKE_OFFER_ID: "offer" })
+    ).toThrow(/SMOKE_OFFER_ID/)
+    expect(() =>
+      readReleaseSmokeConfig({ ...required, SMOKE_MERGE_JSON: "{" })
+    ).toThrow(/JSON object/)
+    expect(() =>
+      readReleaseSmokeConfig({
+        ...required,
+        SMOKE_MERGE_JSON: JSON.stringify({ "bad-name": 1 }),
+      })
+    ).toThrow(/merge-data/)
+  })
 })
 
 describe("loadActiveSeedAddress", () => {
@@ -122,6 +196,27 @@ describe("loadActiveSeedAddress", () => {
     await expect(loadActiveSeedAddress(seedDb([]))).rejects.toThrow(
       "No active seed account"
     )
+  })
+
+  it("uses a preferred address and rejects a stored address that is not an email", async () => {
+    await expect(
+      loadActiveSeedAddress(seedDb([{ address: SEED }]), SEED)
+    ).resolves.toBe(SEED)
+    await expect(loadActiveSeedAddress(seedDb([]), SEED)).rejects.toThrow(
+      /No active seed account matches/
+    )
+    await expect(
+      loadActiveSeedAddress(seedDb([{ address: "not-an-email" }]))
+    ).rejects.toThrow("Active seed account address is not a valid email")
+  })
+})
+
+describe("classifySmokeEvent", () => {
+  it("keeps delivery and the failure events", () => {
+    expect(classifySmokeEvent("delivered")).toBe("delivered")
+    expect(classifySmokeEvent("complaint")).toBe("complaint")
+    expect(classifySmokeEvent("open")).toBeNull()
+    expect(classifySmokeEvent(undefined)).toBeNull()
   })
 })
 
@@ -233,6 +328,126 @@ describe("runReleaseSmoke", () => {
       })
     ).rejects.toThrow(`Delivery failed for message ${MESSAGE_ID}: bounce_hard`)
     expect(sleep).not.toHaveBeenCalled()
+  })
+
+  it("sends optional offer and merge data", async () => {
+    const fetchImpl = vi.fn(
+      async (url: string | URL | Request, init?: RequestInit) => {
+        if (String(url).endsWith("/api/ready")) {
+          return jsonResponse(200, { ok: true })
+        }
+        expect(JSON.parse(String(init?.body))).toMatchObject({
+          offer_id: KEY_ID,
+          merge_data: { first_name: "Ada" },
+        })
+        return jsonResponse(202, { message_id: MESSAGE_ID, status: "queued" })
+      }
+    )
+
+    await expect(
+      runReleaseSmoke(
+        config({
+          offerId: KEY_ID,
+          mergeData: { first_name: "Ada" },
+          waitMs: 0,
+        }),
+        {
+          fetch: fetchImpl as ReleaseSmokeDeps["fetch"],
+          loadSeedAddress: async () => SEED,
+          lookupDelivery: async () => "delivered",
+          now: () => 0,
+          sleep: async () => undefined,
+        }
+      )
+    ).resolves.toMatchObject({ message_id: MESSAGE_ID })
+  })
+
+  it("reports transport, body, and payload failures", async () => {
+    await expect(
+      runReleaseSmoke(config(), {
+        fetch: (async () => {
+          throw new Error("socket hang up")
+        }) as ReleaseSmokeDeps["fetch"],
+        loadSeedAddress: async () => SEED,
+        lookupDelivery: async () => null,
+      })
+    ).rejects.toThrow("Readiness check failed: socket hang up")
+
+    await expect(
+      runReleaseSmoke(config(), {
+        fetch: (async () =>
+          new Response("not-json", {
+            status: 200,
+          })) as ReleaseSmokeDeps["fetch"],
+        loadSeedAddress: async () => SEED,
+        lookupDelivery: async () => null,
+      })
+    ).rejects.toThrow("HTTP 200 body was not JSON")
+
+    for (const body of [null, "ok", { ok: false }]) {
+      await expect(
+        runReleaseSmoke(config(), {
+          fetch: (async () =>
+            jsonResponse(200, body)) as ReleaseSmokeDeps["fetch"],
+          loadSeedAddress: async () => SEED,
+          lookupDelivery: async () => null,
+        })
+      ).rejects.toThrow('HTTP 200 body was not {"ok":true}')
+    }
+
+    await expect(
+      runReleaseSmoke(config(), {
+        fetch: (async () =>
+          new Response("", { status: 503 })) as ReleaseSmokeDeps["fetch"],
+        loadSeedAddress: async () => SEED,
+        lookupDelivery: async () => null,
+      })
+    ).rejects.toThrow("Readiness check failed: HTTP 503")
+
+    await expect(
+      runReleaseSmoke(config(), {
+        fetch: (async (url: string | URL | Request) => {
+          if (String(url).endsWith("/api/ready")) {
+            return jsonResponse(200, { ok: true })
+          }
+          throw "down"
+        }) as ReleaseSmokeDeps["fetch"],
+        loadSeedAddress: async () => SEED,
+        lookupDelivery: async () => null,
+      })
+    ).rejects.toThrow("Test send failed: down")
+
+    await expect(
+      runReleaseSmoke(config(), {
+        fetch: (async (url: string | URL | Request) => {
+          if (String(url).endsWith("/api/ready")) {
+            return jsonResponse(200, { ok: true })
+          }
+          return new Response("not-json", { status: 202 })
+        }) as ReleaseSmokeDeps["fetch"],
+        loadSeedAddress: async () => SEED,
+        lookupDelivery: async () => null,
+      })
+    ).rejects.toThrow("HTTP 202 body was not JSON")
+
+    for (const body of [
+      null,
+      { message_id: "nope", status: "queued" },
+      { message_id: MESSAGE_ID, status: "sent" },
+    ]) {
+      await expect(
+        runReleaseSmoke(config(), {
+          fetch: (async (url: string | URL | Request) => {
+            if (String(url).endsWith("/api/ready")) {
+              return jsonResponse(200, { ok: true })
+            }
+            return jsonResponse(202, body)
+          }) as ReleaseSmokeDeps["fetch"],
+          loadSeedAddress: async () => SEED,
+          lookupDelivery: async () => null,
+        })
+      ).rejects.toThrow(/HTTP 202 body was not a/)
+    }
   })
 
   it("fails when no delivery event arrives within 60 seconds", async () => {
