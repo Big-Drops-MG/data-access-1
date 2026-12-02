@@ -223,6 +223,9 @@ describe("minRoleForStaffApi", () => {
     expect(minRoleForStaffApi("POST", "/api/recipients/import")).toBe(
       "operator"
     )
+    expect(minRoleForStaffApi("GET", "/api/recipients/import/latest")).toBe(
+      "viewer"
+    )
     expect(minRoleForStaffApi("PATCH", `/api/recipients/${id}`)).toBeNull()
   })
 
