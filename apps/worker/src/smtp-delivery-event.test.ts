@@ -39,7 +39,7 @@ function messageDb(
 
 function queue() {
   const add = vi.fn(async () => undefined)
-  return { queue: { add } as EventsQueue, add }
+  return { queue: { add } as unknown as EventsQueue, add }
 }
 
 describe("enqueueSmtpDeliveryEvent", () => {
