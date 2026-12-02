@@ -1,0 +1,191 @@
+{
+  "folder": {
+    "uid": "emailhub-observability",
+    "title": "EmailHub Observability"
+  },
+  "contactPoint": {
+    "uid": "emailhub-admins",
+    "name": "EmailHub Admins",
+    "type": "email"
+  },
+  "notificationPolicy": {
+    "receiver": "EmailHub Admins",
+    "group_by": ["alertname", "env"],
+    "group_wait": "30s",
+    "group_interval": "5m",
+    "repeat_interval": "4h"
+  },
+  "syntheticChecks": [
+    {
+      "key": "ready-dev",
+      "job": "emailhub-ready-dev",
+      "target": "https://emailhub-dev.dataaccess1.com/api/ready",
+      "frequencyMs": 60000,
+      "timeoutMs": 10000,
+      "labels": {
+        "env": "dev",
+        "service": "emailhub",
+        "check": "ready"
+      }
+    },
+    {
+      "key": "ready-prod",
+      "job": "emailhub-ready-prod",
+      "target": "https://emailhub.dataaccess1.com/api/ready",
+      "frequencyMs": 60000,
+      "timeoutMs": 10000,
+      "labels": {
+        "env": "prod",
+        "service": "emailhub",
+        "check": "ready"
+      }
+    }
+  ],
+  "alertRules": [
+    {
+      "uid": "eh-ready-failing",
+      "title": "Readiness check failing",
+      "group": "emailhub-uptime",
+      "for": "3m",
+      "noDataState": "OK",
+      "execErrState": "Alerting",
+      "labels": { "severity": "critical", "sd": "15.4" },
+      "annotations": {
+        "summary": "GET /api/ready failed for 3 consecutive minutes",
+        "description": "External uptime check {{ $labels.job }} is failing. Stopping Redis/Postgres/ClickHouse makes readiness fail (Done When for T-114)."
+      },
+      "datasource": "prometheus",
+      "expr": "min_over_time(probe_success{job=~\"emailhub-ready.*\"}[3m]) == 0",
+      "reducer": "last",
+      "evaluator": { "type": "gt", "params": [0] }
+    },
+    {
+      "uid": "eh-send-latency",
+      "title": "Send latency p95 high",
+      "group": "emailhub-logs",
+      "for": "10m",
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "labels": { "severity": "warning", "sd": "15.4" },
+      "annotations": {
+        "summary": "p95 send latency_ms above 120s for 10m"
+      },
+      "datasource": "loki",
+      "expr": "quantile_over_time(0.95, {service=\"worker\"} | json | event=\"send.delivered_to_ses\" | unwrap latency_ms [5m]) > 120000",
+      "reducer": "last",
+      "evaluator": { "type": "gt", "params": [0] }
+    },
+    {
+      "uid": "eh-events-lag",
+      "title": "Events lag p95 high",
+      "group": "emailhub-logs",
+      "for": "10m",
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "labels": { "severity": "warning", "sd": "15.4" },
+      "annotations": {
+        "summary": "p95 events.inserted lag_ms above 300s for 10m"
+      },
+      "datasource": "loki",
+      "expr": "quantile_over_time(0.95, {service=\"worker\"} | json | event=\"events.inserted\" | unwrap lag_ms [5m]) > 300000",
+      "reducer": "last",
+      "evaluator": { "type": "gt", "params": [0] }
+    },
+    {
+      "uid": "eh-5xx-rate",
+      "title": "HTTP 5xx rate high",
+      "group": "emailhub-logs",
+      "for": "5m",
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "labels": { "severity": "warning", "sd": "15.4" },
+      "annotations": {
+        "summary": "5xx rate above 5% of requests for 5m"
+      },
+      "datasource": "loki",
+      "expr": "(sum(count_over_time({service=\"web\"} | json | event=\"request.completed\" | status >= 500 [5m])) / clamp_min(sum(count_over_time({service=\"web\"} | json | event=\"request.completed\" [5m])), 1)) > 0.05",
+      "reducer": "last",
+      "evaluator": { "type": "gt", "params": [0] }
+    },
+    {
+      "uid": "eh-webhook-ses-errors",
+      "title": "SES webhook 401 or 503",
+      "group": "emailhub-logs",
+      "for": "0s",
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "labels": { "severity": "warning", "sd": "15.4" },
+      "annotations": {
+        "summary": "SES webhook returned 401 or 503 in the last 5m"
+      },
+      "datasource": "loki",
+      "expr": "sum(count_over_time({service=\"web\"} | json | route=~\".*webhooks/ses.*\" | status=~\"401|503\" [5m])) > 0",
+      "reducer": "last",
+      "evaluator": { "type": "gt", "params": [0] }
+    },
+    {
+      "uid": "eh-disk-data",
+      "title": "/data disk above 80%",
+      "group": "emailhub-host",
+      "for": "5m",
+      "noDataState": "OK",
+      "execErrState": "Alerting",
+      "labels": { "severity": "warning", "sd": "15.4" },
+      "annotations": {
+        "summary": "/data volume is more than 80% full"
+      },
+      "datasource": "prometheus",
+      "expr": "(1 - (node_filesystem_avail_bytes{mountpoint=\"/data\"} / node_filesystem_size_bytes{mountpoint=\"/data\"})) > 0.8",
+      "reducer": "last",
+      "evaluator": { "type": "gt", "params": [0] }
+    },
+    {
+      "uid": "eh-container-memory",
+      "title": "Container memory above 90% of limit",
+      "group": "emailhub-host",
+      "for": "10m",
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "labels": { "severity": "warning", "sd": "15.4" },
+      "annotations": {
+        "summary": "Container {{ $labels.name }} memory above 90% of its limit for 10m"
+      },
+      "datasource": "prometheus",
+      "expr": "(max by (name) (container_memory_working_set_bytes{container_label_com_docker_compose_project=\"emailhub\"}) / clamp_min(max by (name) (container_spec_memory_limit_bytes{container_label_com_docker_compose_project=\"emailhub\"}), 1)) > 0.9",
+      "reducer": "last",
+      "evaluator": { "type": "gt", "params": [0] }
+    },
+    {
+      "uid": "eh-worker-alive",
+      "title": "Worker queue.stats missing",
+      "group": "emailhub-logs",
+      "for": "5m",
+      "noDataState": "Alerting",
+      "execErrState": "OK",
+      "labels": { "severity": "critical", "sd": "15.4" },
+      "annotations": {
+        "summary": "No queue.stats log for 5 minutes (worker may be down)"
+      },
+      "datasource": "loki",
+      "expr": "sum(count_over_time({service=\"worker\"} | json | event=\"queue.stats\" [5m]))",
+      "reducer": "last",
+      "evaluator": { "type": "lt", "params": [1] }
+    },
+    {
+      "uid": "eh-critical-alert-opened",
+      "title": "Critical in-app alert opened",
+      "group": "emailhub-logs",
+      "for": "0s",
+      "noDataState": "OK",
+      "execErrState": "OK",
+      "labels": { "severity": "critical", "sd": "15.4" },
+      "annotations": {
+        "summary": "alert.opened with severity=critical"
+      },
+      "datasource": "loki",
+      "expr": "sum(count_over_time({} | json | event=\"alert.opened\" | severity=\"critical\" [5m])) > 0",
+      "reducer": "last",
+      "evaluator": { "type": "gt", "params": [0] }
+    }
+  ]
+}

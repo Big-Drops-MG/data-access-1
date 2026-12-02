@@ -190,6 +190,8 @@ ClickHouse DDL lives under `packages/db/clickhouse/` as numbered files (`0001_â€
 
 Root `docker-compose.yml` is the Dev/Prod host stack (SD#13.2): Caddy (only published ports 80/443), web, worker, Postgres, ClickHouse, Redis, Alloy. Volumes live under `/data/...`. Copy `.env.compose.example` to `.env.compose` on the host (mode 600) or inject the same keys in Coolify.
 
+Grafana Cloud shipping (SD#13.9 / SD#15.1 / SD#15.4, T-114): Alloy uses the `GRAFANA_CLOUD_*` push URLs/token in `.env.compose`. After those values exist, apply uptime checks + alert rules once with `node deploy/grafana/apply.mts --apply` (needs `GRAFANA_CLOUD_URL`, `GRAFANA_CLOUD_SERVICE_TOKEN`, `ADMIN_EMAILS`, and `GRAFANA_SM_ACCESS_TOKEN` for Synthetic Monitoring). Dry-run validation: `node deploy/grafana/apply.mts`. Done When: stop Redis on Dev; `/api/ready` fails; Admin email within ~5 minutes.
+
 App container secrets (SD#11.11) belong in Coolify encrypted env. Use `deploy/coolify-app-env.example` as the checklist. Set `EMAILHUB_ENV=dev` on Dev (SMTP/Mailpit allowed) and `EMAILHUB_ENV=prod` on Prod (`MAIL_TRANSPORT=ses`, do not set `E2E`). Missing or invalid env stops web/worker boot with a clear message (`loadServerEnv`).
 
 ```bash
