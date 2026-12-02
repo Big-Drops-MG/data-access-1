@@ -18,6 +18,7 @@
     "ops:privacy-erase": "pnpm --filter @workspace/shared privacy:erase",
     "ops:requeue-queued": "pnpm --filter @workspace/shared requeue:queued",
     "ops:reset-2fa": "pnpm --filter @workspace/shared reset:2fa",
+    "ops:smoke": "pnpm --filter @workspace/shared smoke",
     "prepare": "husky"
   },
   "lint-staged": {

@@ -66,6 +66,7 @@ import {
 import { processCsvIngestJob } from "./csv-ingest.js"
 import { processDispatchSendJob } from "./dispatch-send.js"
 import { processEventsJob } from "./events-writer.js"
+import { enqueueSmtpDeliveryEvent } from "./smtp-delivery-event.js"
 import { handleOptizmoSyncJob } from "./optizmo-sync.js"
 import { processProviderMetricsPull } from "./provider-metrics-pull.js"
 import {
@@ -229,6 +230,7 @@ async function main(): Promise<void> {
   const schedulerQueues: SchedulerQueueMap = {}
   const managedQueues: Queue[] = [sendEmailQueue]
   let dispatchQueue: Queue | undefined
+  let eventsQueue: Queue<EventsJobData> | undefined
   let syncQueue: Queue | undefined
   let monitoringQueue: Queue | undefined
   for (const name of QUEUE_NAMES) {
@@ -242,6 +244,9 @@ async function main(): Promise<void> {
     managedQueues.push(queue)
     if (name === DISPATCH_QUEUE_NAME) {
       dispatchQueue = queue
+    }
+    if (name === EVENTS_QUEUE_NAME) {
+      eventsQueue = queue as Queue<EventsJobData>
     }
     if (name === SYNC_QUEUE_NAME) {
       syncQueue = queue
@@ -263,6 +268,9 @@ async function main(): Promise<void> {
   if (!dispatchQueue) {
     throw new Error("Dispatch queue failed to initialize")
   }
+  if (!eventsQueue) {
+    throw new Error("Events queue failed to initialize")
+  }
   if (!syncQueue) {
     throw new Error("Sync queue failed to initialize")
   }
@@ -270,6 +278,7 @@ async function main(): Promise<void> {
     throw new Error("Monitoring queue failed to initialize")
   }
   const activeDispatchQueue = dispatchQueue
+  const activeEventsQueue = eventsQueue
   const activeSyncQueue = syncQueue
   const activeMonitoringQueue = monitoringQueue
 
@@ -528,6 +537,13 @@ async function main(): Promise<void> {
                 : {}),
             })
           })
+          if (env.MAIL_TRANSPORT === "smtp") {
+            await enqueueSmtpDeliveryEvent(
+              db,
+              activeEventsQueue,
+              job.data.message_id
+            )
+          }
         }),
       {
         connection,
