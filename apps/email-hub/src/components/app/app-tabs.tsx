@@ -5,11 +5,13 @@ import { usePathname } from "next/navigation"
 
 import { cn } from "@workspace/ui/lib/utils"
 
-import { APP_PRIMARY_TABS, isPathActive } from "@/lib/app-nav"
+import { isPathActive, visiblePrimaryTabs } from "@/lib/app-nav"
+import type { AppRole } from "@/lib/permissions"
 
 /** Horizontal module tabs. */
-export function AppTabs() {
+export function AppTabs({ role }: { role: AppRole }) {
   const pathname = usePathname()
+  const tabs = visiblePrimaryTabs(role)
 
   return (
     <nav
@@ -18,7 +20,7 @@ export function AppTabs() {
       data-testid="app-tab-bar"
     >
       <ul className="flex h-11 list-none items-stretch gap-1 p-0">
-        {APP_PRIMARY_TABS.map((tab) => {
+        {tabs.map((tab) => {
           const active = isPathActive(pathname, tab.href)
           return (
             <li key={tab.href} className="flex">

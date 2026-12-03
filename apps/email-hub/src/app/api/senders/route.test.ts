@@ -44,8 +44,8 @@ describe("GET/POST /api/senders", () => {
     })
   })
 
-  it("rejects viewer on create (operator writes)", async () => {
-    getSession.mockResolvedValue(session("viewer"))
+  it("rejects operator on create (admin writes)", async () => {
+    getSession.mockResolvedValue(session("operator"))
     const response = await POST(
       new Request("http://localhost/api/senders", {
         method: "POST",
@@ -60,8 +60,8 @@ describe("GET/POST /api/senders", () => {
     expect(response.status).toBe(403)
   })
 
-  it("creates for an operator and rejects invalid reply_to", async () => {
-    getSession.mockResolvedValue(session("operator"))
+  it("creates for an admin and rejects invalid reply_to", async () => {
+    getSession.mockResolvedValue(session("admin"))
 
     const invalid = await POST(
       new Request("http://localhost/api/senders", {
@@ -110,7 +110,7 @@ describe("GET/POST /api/senders", () => {
         replyTo: undefined,
       },
       {
-        userId: session("operator").id,
+        userId: session("admin").id,
         requestId: "req-1",
       }
     )

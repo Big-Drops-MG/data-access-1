@@ -88,31 +88,19 @@ const SD4_API_EXPECTATIONS: ReadonlyArray<{
   method: string
   path: string
   sd4MinRole: AppRole
-  approvedDeviation?: true
 }> = [
   { method: "GET", path: "/api/dashboard", sd4MinRole: "viewer" },
   { method: "GET", path: "/api/reports/sending", sd4MinRole: "viewer" },
   { method: "GET", path: "/api/sends", sd4MinRole: "viewer" },
   { method: "POST", path: "/api/sends", sd4MinRole: "operator" },
   { method: "DELETE", path: `/api/sends/${SAMPLE_ID}`, sd4MinRole: "operator" },
-  {
-    method: "POST",
-    path: "/api/email-routes",
-    sd4MinRole: "admin",
-    approvedDeviation: true,
-  },
-  {
-    method: "POST",
-    path: "/api/senders",
-    sd4MinRole: "admin",
-    approvedDeviation: true,
-  },
+  { method: "POST", path: "/api/email-routes", sd4MinRole: "admin" },
+  { method: "POST", path: "/api/senders", sd4MinRole: "admin" },
   { method: "POST", path: "/api/domains", sd4MinRole: "admin" },
   {
     method: "POST",
     path: `/api/domains/${SAMPLE_ID}/check`,
     sd4MinRole: "operator",
-    approvedDeviation: true,
   },
   { method: "POST", path: "/api/templates", sd4MinRole: "operator" },
   { method: "POST", path: "/api/offers", sd4MinRole: "admin" },
@@ -123,18 +111,8 @@ const SD4_API_EXPECTATIONS: ReadonlyArray<{
     path: `/api/suppressions/${SAMPLE_ID}/remove`,
     sd4MinRole: "admin",
   },
-  {
-    method: "GET",
-    path: "/api/feedback",
-    sd4MinRole: "operator",
-    approvedDeviation: true,
-  },
-  {
-    method: "GET",
-    path: "/api/audit-log",
-    sd4MinRole: "admin",
-    approvedDeviation: true,
-  },
+  { method: "GET", path: "/api/feedback", sd4MinRole: "operator" },
+  { method: "GET", path: "/api/audit-log", sd4MinRole: "admin" },
   { method: "GET", path: "/api/admin/users", sd4MinRole: "admin" },
   {
     method: "POST",
@@ -290,19 +268,10 @@ describe("RBAC matrix (SD#16.3 / T-115)", () => {
     })
   })
 
-  it.each(SD4_API_EXPECTATIONS.filter((row) => !row.approvedDeviation))(
+  it.each(SD4_API_EXPECTATIONS)(
     "SD#4 $method $path maps to $sd4MinRole",
     ({ method, path, sd4MinRole }) => {
       expect(minRoleForStaffApi(method, path)).toBe(sd4MinRole)
-    }
-  )
-
-  it.each(SD4_API_EXPECTATIONS.filter((row) => row.approvedDeviation))(
-    "SD#4 approved deviation $method $path differs from $sd4MinRole",
-    ({ method, path, sd4MinRole }) => {
-      const actual = minRoleForStaffApi(method, path)
-      expect(actual).not.toBeNull()
-      expect(actual).not.toBe(sd4MinRole)
     }
   )
 })

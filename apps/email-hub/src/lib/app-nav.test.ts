@@ -7,6 +7,7 @@ import {
   isAdminSectionActive,
   isPathActive,
   visibleAdminNavItems,
+  visiblePrimaryTabs,
 } from "@/lib/app-nav"
 
 describe("APP_PRIMARY_TABS", () => {
@@ -64,11 +65,10 @@ describe("Admin role visibility (T-044 Done When)", () => {
     expect(visibleAdminNavItems("viewer")).toEqual([])
   })
 
-  it("shows Offers and Audit log to operators", () => {
+  it("shows Offers to operators but not Audit log (SD#4)", () => {
     expect(canSeeAdminNav("operator")).toBe(true)
     expect(visibleAdminNavItems("operator").map((item) => item.title)).toEqual([
       "Offers",
-      "Audit log",
     ])
   })
 
@@ -76,6 +76,28 @@ describe("Admin role visibility (T-044 Done When)", () => {
     expect(canSeeAdminNav("admin")).toBe(true)
     expect(visibleAdminNavItems("admin").map((item) => item.title)).toEqual(
       APP_ADMIN_NAV_ITEMS.map((item) => item.title)
+    )
+  })
+})
+
+describe("visiblePrimaryTabs (SD#4)", () => {
+  it("hides Feedback and Alerts from viewers", () => {
+    expect(visiblePrimaryTabs("viewer").map((tab) => tab.title)).toEqual([
+      "Dashboard",
+      "Reports",
+      "Sends",
+      "Templates",
+      "Routes",
+      "Senders",
+      "Domains",
+      "Recipients",
+      "Suppression",
+    ])
+  })
+
+  it("shows Feedback and Alerts to operators", () => {
+    expect(visiblePrimaryTabs("operator").map((tab) => tab.title)).toEqual(
+      APP_PRIMARY_TABS.map((tab) => tab.title)
     )
   })
 })

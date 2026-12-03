@@ -61,8 +61,22 @@ describe("GET/PATCH /api/senders/{id}", () => {
     expect(response.status).toBe(403)
   })
 
-  it("patches for an operator with version", async () => {
+  it("rejects operator on patch (admin writes)", async () => {
     getSession.mockResolvedValue(session("operator"))
+    const response = await PATCH(
+      new Request(`http://localhost/api/senders/${senderId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ version: 1, from_name: "X" }),
+      }),
+      { params: Promise.resolve({ id: senderId }) }
+    )
+    expect(response.status).toBe(403)
+    expect(updateSender).not.toHaveBeenCalled()
+  })
+
+  it("patches for an admin with version", async () => {
+    getSession.mockResolvedValue(session("admin"))
     updateSender.mockResolvedValue({
       id: senderId,
       from_name: "Updated",
@@ -90,14 +104,14 @@ describe("GET/PATCH /api/senders/{id}", () => {
         status: undefined,
       },
       {
-        userId: session("operator").id,
+        userId: session("admin").id,
         requestId: "req-2",
       }
     )
   })
 
   it("requires version on patch body", async () => {
-    getSession.mockResolvedValue(session("operator"))
+    getSession.mockResolvedValue(session("admin"))
     const response = await PATCH(
       new Request(`http://localhost/api/senders/${senderId}`, {
         method: "PATCH",

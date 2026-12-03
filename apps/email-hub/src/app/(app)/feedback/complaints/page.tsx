@@ -1,15 +1,21 @@
 import type { Metadata } from "next"
 import { Suspense } from "react"
 
+import { ForbiddenPage } from "@/components/app/full-page-message"
 import { FeedbackPage } from "@/features/feedback/feedback-page"
-import { getSession } from "@/lib/auth"
+import { requireRoleForPage } from "@/lib/auth/require-role"
 
 export const metadata: Metadata = {
   title: "Complaints",
 }
 
 export default async function Page() {
-  const session = await getSession()
+  const access = await requireRoleForPage("operator", {
+    nextPath: "/feedback/complaints",
+  })
+  if ("forbidden" in access) {
+    return <ForbiddenPage />
+  }
 
   return (
     <Suspense
@@ -21,7 +27,7 @@ export default async function Page() {
         />
       }
     >
-      <FeedbackPage currentUserId={session?.id ?? null} />
+      <FeedbackPage currentUserId={access.user.id} />
     </Suspense>
   )
 }

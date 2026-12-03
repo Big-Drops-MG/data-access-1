@@ -26,8 +26,8 @@ describe("GET /api/audit-log", () => {
     listAuditLog.mockReset()
   })
 
-  it("lists for an operator with filters", async () => {
-    getSession.mockResolvedValue(session("operator"))
+  it("lists for an admin with filters", async () => {
+    getSession.mockResolvedValue(session("admin"))
     listAuditLog.mockResolvedValue({ data: [], next_cursor: null })
 
     const response = await GET(
@@ -46,8 +46,8 @@ describe("GET /api/audit-log", () => {
     )
   })
 
-  it("forbids viewers", async () => {
-    getSession.mockResolvedValue(session("viewer"))
+  it("forbids operators", async () => {
+    getSession.mockResolvedValue(session("operator"))
 
     const response = await GET(new Request("http://localhost/api/audit-log"))
 
