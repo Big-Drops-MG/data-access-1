@@ -1,6 +1,7 @@
 import type { Recipient } from "@workspace/db"
 import {
   message,
+  offer,
   recipient,
   sender,
   template,
@@ -110,6 +111,16 @@ export async function loadQueuedSend(
     }
   }
 
+  let unsubscribeUrl: string | undefined
+  if (row.offerId) {
+    const offerRows = await db
+      .select({ unsubscribeUrl: offer.unsubscribeUrl })
+      .from(offer)
+      .where(eq(offer.id, row.offerId))
+      .limit(1)
+    unsubscribeUrl = readOptionalUrl(offerRows[0]?.unsubscribeUrl)
+  }
+
   const context: QueuedSendContext = {
     messageId: row.id,
     recipient: recipientRow,
@@ -124,6 +135,7 @@ export async function loadQueuedSend(
     mergeData: readMergeData(row.mergeData),
     postalAddress: readPostalAddress(from.postalAddress),
     environment: row.environment,
+    ...(unsubscribeUrl ? { unsubscribeUrl } : {}),
   }
 
   return { state: "queued", context }
@@ -154,6 +166,11 @@ function readPostalAddress(value: string | null): string | undefined {
   return trimmed === "" ? undefined : trimmed
 }
 
+function readOptionalUrl(value: string | null | undefined): string | undefined {
+  const trimmed = value?.trim() ?? ""
+  return trimmed === "" ? undefined : trimmed
+}
+
 export async function skipQueuedMessageIfBlocked(
   db: SendDb,
   context: QueuedSendContext
@@ -164,6 +181,7 @@ export async function skipQueuedMessageIfBlocked(
       emailType: context.emailType,
       offerId: context.offerId,
       categoryId: context.categoryId,
+      excludeMessageId: context.messageId,
     })
     if (!reason) {
       return null

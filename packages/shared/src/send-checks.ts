@@ -100,6 +100,7 @@ export type RunSendChecksInput = {
   offerId: string | null
   categoryId: string
   now?: Date
+  excludeMessageId?: string
 }
 
 export async function runSendChecks(
@@ -151,7 +152,8 @@ export async function gatherSendCheckFacts(
     input.recipient.id,
     input.emailType,
     input.categoryId,
-    now
+    now,
+    input.excludeMessageId
   )
 
   return {
@@ -356,7 +358,8 @@ async function isOverFrequencyCap(
   recipientId: string,
   emailType: TriggerEmailType,
   categoryId: string,
-  now: Date
+  now: Date,
+  excludeMessageId?: string
 ): Promise<boolean> {
   const rule = await resolveCapRule(tx, categoryId)
   if (!rule) {
@@ -380,7 +383,8 @@ async function isOverFrequencyCap(
         or(
           eq(message.emailType, emailType),
           eq(template.categoryId, categoryId)
-        )
+        ),
+        excludeMessageId ? ne(message.id, excludeMessageId) : undefined
       )
     )
 

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, lt, sql, type SQL } from "drizzle-orm"
+import { and, asc, desc, eq, isNull, lt, type SQL } from "drizzle-orm"
 
 import {
   feedbackClassification,
@@ -317,6 +317,54 @@ async function requireActiveClassification(
   return { id: row.id, key: row.key, label: row.label }
 }
 
+function isWeakerThanFeedbackReview(
+  source: string
+): source is "manual" | "list_unsub" | "optizmo" {
+  return source === "manual" || source === "list_unsub" || source === "optizmo"
+}
+
+async function findActiveGlobalSuppression(
+  db: Db,
+  emailHash: string
+): Promise<{ id: string; source: string } | undefined> {
+  const [row] = await db
+    .select({
+      id: suppressionEntry.id,
+      source: suppressionEntry.source,
+    })
+    .from(suppressionEntry)
+    .where(
+      and(
+        eq(suppressionEntry.emailHash, emailHash),
+        eq(suppressionEntry.scope, "global"),
+        isNull(suppressionEntry.removedAt),
+        isNull(suppressionEntry.offerId)
+      )
+    )
+    .limit(1)
+  return row
+}
+
+async function upgradeToFeedbackReview(
+  db: Db,
+  id: string,
+  values: {
+    recipientId: string
+    addedBy: string
+    reason: string
+  }
+): Promise<void> {
+  await db
+    .update(suppressionEntry)
+    .set({
+      source: "feedback_review",
+      reason: values.reason,
+      recipientId: values.recipientId,
+      addedBy: values.addedBy,
+    })
+    .where(eq(suppressionEntry.id, id))
+}
+
 async function insertFeedbackSuppression(
   db: Db,
   values: {
@@ -326,23 +374,30 @@ async function insertFeedbackSuppression(
     reason: string
   }
 ): Promise<void> {
+  const existing = await findActiveGlobalSuppression(db, values.emailHash)
+  if (existing) {
+    if (!isWeakerThanFeedbackReview(existing.source)) {
+      return
+    }
+    await upgradeToFeedbackReview(db, existing.id, values)
+    return
+  }
+
   try {
-    await db
-      .insert(suppressionEntry)
-      .values({
-        emailHash: values.emailHash,
-        recipientId: values.recipientId,
-        scope: "global",
-        source: "feedback_review",
-        reason: values.reason,
-        addedBy: values.addedBy,
-      })
-      .onConflictDoNothing({
-        target: [suppressionEntry.emailHash, suppressionEntry.scope],
-        where: sql`${suppressionEntry.removedAt} IS NULL AND ${suppressionEntry.offerId} IS NULL`,
-      })
+    await db.insert(suppressionEntry).values({
+      emailHash: values.emailHash,
+      recipientId: values.recipientId,
+      scope: "global",
+      source: "feedback_review",
+      reason: values.reason,
+      addedBy: values.addedBy,
+    })
   } catch (error) {
     if (isUniqueViolation(error)) {
+      const race = await findActiveGlobalSuppression(db, values.emailHash)
+      if (race && isWeakerThanFeedbackReview(race.source)) {
+        await upgradeToFeedbackReview(db, race.id, values)
+      }
       return
     }
     throw error
