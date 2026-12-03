@@ -524,6 +524,27 @@ describe("runSendChecks", () => {
       })
     ).resolves.toBeNull()
   })
+
+  it("allows delivery when the only counted row is the excluded message", async () => {
+    const tx = createTx([
+      [],
+      [],
+      [],
+      [{ maxCount: 1, windowDays: 7, blocksWithType: null, minGapHours: null }],
+      [{ count: 0 }],
+    ])
+
+    await expect(
+      runSendChecks(tx, {
+        recipient: recipientRow,
+        emailType: "engagement",
+        offerId: null,
+        categoryId: "cat-1",
+        now,
+        excludeMessageId: "01900000-0000-7000-8000-000000000099",
+      })
+    ).resolves.toBeNull()
+  })
 })
 
 describe("insertSkippedSendCheckMessage", () => {

@@ -284,7 +284,10 @@ describe("feedback service", () => {
             },
           ])
         }
-        return query([{ id: recipientId, emailHash: "hash" }])
+        if (selectCalls === 3) {
+          return query([{ id: recipientId, emailHash: "hash" }])
+        }
+        return query([])
       }),
       update: vi.fn(() => query([decided])),
       insert: vi.fn(() => query([])),
@@ -316,6 +319,64 @@ describe("feedback service", () => {
         }),
       })
     )
+  })
+
+  it("upgrades a weaker global manual suppression to feedback_review", async () => {
+    const decided = feedbackItemRow({
+      status: "resolved",
+      classificationId,
+      decision: "suppress",
+      decidedBy: userA,
+      decidedAt: at,
+      reviewingBy: null,
+      lockedAt: null,
+    })
+    const existingSuppressionId = "019a0000-0000-7000-8000-0000000000dd"
+    let selectCalls = 0
+    const tx = {
+      select: vi.fn(() => {
+        selectCalls += 1
+        if (selectCalls === 1) {
+          return query(
+            loadRow({
+              status: "in_review",
+              reviewingBy: userA,
+              lockedAt: at,
+            })
+          )
+        }
+        if (selectCalls === 2) {
+          return query([
+            {
+              id: classificationId,
+              key: "spam",
+              label: "Spam",
+              active: true,
+            },
+          ])
+        }
+        if (selectCalls === 3) {
+          return query([{ id: recipientId, emailHash: "hash" }])
+        }
+        return query([{ id: existingSuppressionId, source: "manual" }])
+      }),
+      update: vi.fn(() => query([decided])),
+      insert: vi.fn(() => query([])),
+    }
+    const db = {
+      transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) =>
+        fn(tx)
+      ),
+    } as unknown as Database
+
+    await decideFeedback(
+      itemId,
+      { classificationId, decision: "suppress" },
+      { userId: userA },
+      db
+    )
+    expect(tx.insert).not.toHaveBeenCalled()
+    expect(tx.update).toHaveBeenCalledTimes(2)
   })
 
   it("rejects suppress without a recipient or message", async () => {
