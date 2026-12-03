@@ -83,6 +83,37 @@ jobs:
           echo "Image size (arm64): ${BYTES} bytes (limit ${MAX})"
           test "${BYTES}" -le "${MAX}"
 
+      - name: Trivy image scan (critical)
+        uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_DB_REPOSITORY: ghcr.io/aquasecurity/trivy-db:2
+        with:
+          image-ref: ${{ steps.meta.outputs.image }}:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL
+          scanners: vuln
+          output: trivy-image.txt
+
+      - name: Show Trivy report
+        if: always()
+        run: |
+          if [ -f trivy-image.txt ]; then
+            cat trivy-image.txt
+          else
+            echo "No Trivy report file produced"
+          fi
+
+      - name: Upload Trivy report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-image-deploy-${{ github.sha }}
+          path: trivy-image.txt
+          if-no-files-found: ignore
+
   migrate-dev:
     name: Migrate Dev databases
     if: github.ref == 'refs/heads/dev'

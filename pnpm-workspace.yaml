@@ -18,6 +18,9 @@ overrides:
   brace-expansion@5: 5.0.12
   baseline-browser-mapping: 2.11.29
   systeminformation: 5.33.19
+  cross-spawn@7: 7.1.2
+  tinypool: 2.1.2
+  tar@7: 7.5.19
 
 minimumReleaseAgeExclude:
   - "@typescript-eslint/eslint-plugin@8.71.2"
