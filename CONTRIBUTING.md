@@ -81,6 +81,8 @@ docs(T-018): add CONTRIBUTING and dev handbook
 - Squash merge only.
 - Keep the branch updated with **merge** from `dev` (do not rebase shared review history unless the team asks).
 
+**Security scanning (SD#14.8):** PRs run `pnpm audit --audit-level=high` and a Trivy image scan that fails on **critical** findings (workflow [`.github/workflows/security.yml`](.github/workflows/security.yml)). Deploy re-scans the pushed GHCR image the same way. Dependabot opens weekly grouped update PRs into `dev` ([`.github/dependabot.yml`](.github/dependabot.yml)). A failing scan blocks merge unless an exception is logged in SD#17.
+
 Use the PR template in [`.github/pull_request_template.md`](.github/pull_request_template.md).
 
 ### Referencing System Design (SD) pages

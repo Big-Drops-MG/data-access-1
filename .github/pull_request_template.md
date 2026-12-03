@@ -15,7 +15,7 @@ SD reference: SD#___
 
 ## Checklist (Definition of Done)
 
-- [ ] CI green (lint, Prettier, tsc, tests, build)
+- [ ] CI green (lint, Prettier, tsc, tests, build, security scans)
 - [ ] Server-side role check on every new route or page
 - [ ] Every write path writes an audit_log entry
 - [ ] No secrets or full emails in logs
