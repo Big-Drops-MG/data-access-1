@@ -32,6 +32,7 @@
     "privacy:erase": "node --env-file=../../apps/email-hub/.env --import tsx src/privacy-erase-cli.ts",
     "requeue:queued": "node --env-file=../../apps/email-hub/.env --import tsx src/requeue-queued-cli.ts",
     "reset:2fa": "node --env-file=../../apps/email-hub/.env --import tsx src/reset-2fa-cli.ts",
+    "seed-accounts": "node --env-file=../../apps/email-hub/.env --import tsx src/seed-accounts-load-cli.ts",
     "smoke": "node --env-file-if-exists=../../apps/email-hub/.env --import tsx src/release-smoke-cli.ts"
   },
   "devDependencies": {

@@ -40,7 +40,10 @@ import {
   parseBlocklists,
   processBlocklistCheckJob,
   processDnsCheckJob,
+  processSeedPlacementCheckJob,
+  readAppEncryptionKeyFromEnv,
   releaseQueuedClaim,
+  SEED_PLACEMENT_CHECK_JOB_NAME,
   SES_HEALTH_JOB_NAME,
   resolveUnsubscribeOrigin,
   runSendEmailExclusive,
@@ -74,6 +77,7 @@ import {
   attachWorkerFailureHandlers,
 } from "./job-failure.js"
 import { captureWorkerException, initWorkerSentry } from "./sentry.js"
+import { createImapSeedMailboxClient } from "./seed-imap.js"
 import {
   QUEUE_WATCHDOG_JOB_NAME,
   processQueueWatchdogJob,
@@ -378,6 +382,17 @@ async function main(): Promise<void> {
               blocklists: parseBlocklists(env.BLOCKLISTS),
               checkIps: parseBlocklistCheckIps(env.BLOCKLIST_CHECK_IPS),
             })
+            return
+          }
+          if (job.name === SEED_PLACEMENT_CHECK_JOB_NAME) {
+            await processSeedPlacementCheckJob(
+              {},
+              {
+                db,
+                encryptionKey: readAppEncryptionKeyFromEnv(env),
+                mailbox: createImapSeedMailboxClient(),
+              }
+            )
             return
           }
           logger.warn(
