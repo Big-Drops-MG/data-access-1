@@ -45,12 +45,13 @@ export default defineConfig({
         // Playwright login harness. The coverage job does not run test:e2e.
         "apps/email-hub/src/lib/e2e/**",
         "apps/email-hub/src/app/api/e2e/**",
-        // Ops CLI entrypoints; logic covered in privacy / requeue / reset-2fa tests.
+        // Ops CLI entrypoints; logic covered in privacy / requeue / reset-2fa / load-test tests.
         "packages/shared/src/privacy-*-cli.ts",
         "packages/shared/src/requeue-queued-cli.ts",
         "packages/shared/src/reset-2fa-cli.ts",
         "packages/shared/src/release-smoke-cli.ts",
         "packages/shared/src/seed-accounts-load-cli.ts",
+        "packages/shared/src/load-test-cli.ts",
       ],
       thresholds: {
         // packages/shared — 90%
