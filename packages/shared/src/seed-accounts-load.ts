@@ -37,12 +37,7 @@ export const seedAccountLoadEntrySchema = z
       password: entry.password,
       inboxMailbox: entry.inboxMailbox ?? defaults.inboxMailbox,
       spamMailbox: entry.spamMailbox ?? defaults.spamMailbox,
-      ...(entry.promotionsMailbox || defaults.promotionsMailbox
-        ? {
-            promotionsMailbox:
-              entry.promotionsMailbox ?? defaults.promotionsMailbox,
-          }
-        : {}),
+      promotionsMailbox: entry.promotionsMailbox ?? defaults.promotionsMailbox,
     })
     return {
       provider: entry.provider.trim().toLowerCase(),

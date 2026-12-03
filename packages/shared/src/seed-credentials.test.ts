@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { encryptWithAppKey } from "./app-encryption.js"
 import {
   decryptSeedCredentials,
   encryptSeedCredentials,
@@ -32,8 +33,19 @@ describe("seed credentials", () => {
     expect(decrypted.spamMailbox).toBe("[Gmail]/Spam")
   })
 
-  it("resolves provider mailbox defaults", () => {
+  it("resolves provider mailbox defaults and unknown providers", () => {
     expect(resolveDefaultMailboxes("Gmail").spamMailbox).toBe("[Gmail]/Spam")
     expect(resolveDefaultMailboxes("outlook").spamMailbox).toBe("Junk")
+    expect(resolveDefaultMailboxes("custom-isp")).toEqual({
+      inboxMailbox: "INBOX",
+      spamMailbox: "Junk",
+    })
+  })
+
+  it("rejects credential payloads that are not JSON objects", () => {
+    const encrypted = encryptWithAppKey("not-json", KEY)
+    expect(() => decryptSeedCredentials(encrypted, KEY)).toThrow(
+      "Seed credential_ref is not valid JSON"
+    )
   })
 })

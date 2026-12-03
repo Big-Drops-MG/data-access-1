@@ -50,6 +50,7 @@ export default defineConfig({
         "packages/shared/src/requeue-queued-cli.ts",
         "packages/shared/src/reset-2fa-cli.ts",
         "packages/shared/src/release-smoke-cli.ts",
+        "packages/shared/src/seed-accounts-load-cli.ts",
       ],
       thresholds: {
         // packages/shared — 90%
