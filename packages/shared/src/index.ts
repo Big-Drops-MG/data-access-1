@@ -232,6 +232,37 @@ export {
   readAppEncryptionKeyFromEnv,
 } from "./app-encryption.js"
 export {
+  DEFAULT_SEED_MAILBOXES,
+  decryptSeedCredentials,
+  encryptSeedCredentials,
+  resolveDefaultMailboxes,
+  seedImapCredentialsSchema,
+  type SeedImapCredentials,
+} from "./seed-credentials.js"
+export {
+  loadSeedAccounts,
+  parseSeedAccountsFile,
+  seedAccountLoadEntrySchema,
+  type LoadSeedAccountsResult,
+  type SeedAccountLoadEntryInput,
+} from "./seed-accounts-load.js"
+export {
+  SEED_PLACEMENT_CHECK_INTERVAL_MS,
+  SEED_PLACEMENT_CHECK_JOB_NAME,
+  SEED_PLACEMENT_LOOKBACK_MS,
+  type SeedPlacementCheckJobData,
+} from "./seed-placement-check-queue.js"
+export {
+  buildMailboxMessageIndex,
+  normalizeMailMessageId,
+  processSeedPlacementCheckJob,
+  type ProcessSeedPlacementCheckDeps,
+  type ProcessSeedPlacementCheckResult,
+  type SeedMailboxClient,
+  type SeedMailboxMessage,
+  type SeedMailboxPlacement,
+} from "./seed-placement-check.js"
+export {
   OPTIZMO_SYNC_JOB_NAME,
   OPTIZMO_SYNC_JOB_OPTIONS,
   OPTIZMO_SYNC_WORKER_CONCURRENCY,

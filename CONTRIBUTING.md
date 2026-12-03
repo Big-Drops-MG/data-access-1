@@ -194,6 +194,8 @@ Grafana Cloud shipping (SD#13.9 / SD#15.1 / SD#15.4, T-114): Alloy uses the `GRA
 
 App container secrets (SD#11.11) belong in Coolify encrypted env. Use `deploy/coolify-app-env.example` as the checklist. Set `EMAILHUB_ENV=dev` on Dev (SMTP/Mailpit allowed) and `EMAILHUB_ENV=prod` on Prod (`MAIL_TRANSPORT=ses`, do not set `E2E`). Missing or invalid env stops web/worker boot with a clear message (`loadServerEnv`).
 
+Seed inbox accounts (SD#11.10 / T-120): load IMAP credentials with `pnpm ops:seed-accounts -- packages/shared/seed/seed-accounts.example.json` (copy and fill real app passwords first). Values are encrypted with `APP_ENCRYPTION_KEY` into `seed_account.credential_ref`. The worker `seed-placement-check` job (every 30 min) reads inbox/spam for the last 24 h and writes `seed_placement_result`.
+
 ```bash
 # Prod droplet
 docker compose --env-file .env.compose up -d
