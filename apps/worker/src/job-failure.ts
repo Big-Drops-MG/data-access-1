@@ -183,6 +183,12 @@ export function defaultCaptureWorkerException(
     },
     "Worker failure captured for Sentry"
   )
+
+  void import("./sentry.js")
+    .then(({ captureWorkerException }) => {
+      captureWorkerException(error, context)
+    })
+    .catch(() => undefined)
 }
 
 export function attachWorkerFailureHandlers(
@@ -222,9 +228,15 @@ export function attachProcessFailureHandlers(
         queue: "process",
         jobName: event,
       })
-    ).finally(() => {
-      process.exit(1)
-    })
+    )
+      .then(async () => {
+        const { flushWorkerSentry } = await import("./sentry.js")
+        await flushWorkerSentry()
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        process.exit(1)
+      })
   }
 
   process.on("unhandledRejection", (reason) => {

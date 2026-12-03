@@ -1,0 +1,20 @@
+[
+  {
+    "provider": "gmail",
+    "address": "seed.gmail@example.com",
+    "host": "imap.gmail.com",
+    "port": 993,
+    "secure": true,
+    "password": "replace-with-app-password",
+    "inboxMailbox": "INBOX",
+    "spamMailbox": "[Gmail]/Spam"
+  },
+  {
+    "provider": "outlook",
+    "address": "seed.outlook@example.com",
+    "host": "outlook.office365.com",
+    "port": 993,
+    "secure": true,
+    "password": "replace-with-app-password"
+  }
+]

@@ -194,6 +194,8 @@ Grafana Cloud shipping (SD#13.9 / SD#15.1 / SD#15.4, T-114): Alloy uses the `GRA
 
 App container secrets (SD#11.11) belong in Coolify encrypted env. Use `deploy/coolify-app-env.example` as the checklist. Set `EMAILHUB_ENV=dev` on Dev (SMTP/Mailpit allowed) and `EMAILHUB_ENV=prod` on Prod (`MAIL_TRANSPORT=ses`, do not set `E2E`). Missing or invalid env stops web/worker boot with a clear message (`loadServerEnv`).
 
+Seed inbox accounts (SD#11.10 / T-120): load IMAP credentials with `pnpm ops:seed-accounts -- packages/shared/seed/seed-accounts.example.json` (copy and fill real app passwords first). Values are encrypted with `APP_ENCRYPTION_KEY` into `seed_account.credential_ref`. The worker `seed-placement-check` job (every 30 min) reads inbox/spam for the last 24 h and writes `seed_placement_result`.
+
 ```bash
 # Prod droplet
 docker compose --env-file .env.compose up -d
@@ -230,6 +232,9 @@ Create GitHub Environments **`development`** and **`production`**. Configure the
 | `GHCR_PULL_TOKEN`                                                           | PAT with `read:packages` for `docker login ghcr.io` on the droplet (Coolify compose pulls) |
 | `DEV_DATABASE_URL` / `DEV_DATABASE_MIGRATION_URL` / `DEV_CLICKHOUSE_URL`    | Dev migrate (Environment `development`) — `127.0.0.1:15432` / `:18123` via SSH tunnel      |
 | `PROD_DATABASE_URL` / `PROD_DATABASE_MIGRATION_URL` / `PROD_CLICKHOUSE_URL` | Prod migrate (Environment `production`) — same localhost tunnel ports                      |
+| `SENTRY_AUTH_TOKEN` (optional repository secret)                            | Uploads source maps during the GHCR image build (SD#15.8)                                  |
+
+Optional repository variables for Sentry: `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`. Coolify app env still needs runtime `SENTRY_DSN` / `SENTRY_RELEASE` (release defaults to the image git sha from the build).
 
 Compose apps use `APP_IMAGE=ghcr.io/<owner>/<repo>:<sha>`. Migrate jobs open an SSH tunnel to droplet container IPs (`deploy/ci-tunnel-hetzner-dbs.sh`) and expect migrate secrets to use `127.0.0.1:15432` (Postgres) and `127.0.0.1:18123` (ClickHouse). Do not publish DB ports on the droplet firewall.
 

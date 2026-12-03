@@ -40,7 +40,10 @@ import {
   parseBlocklists,
   processBlocklistCheckJob,
   processDnsCheckJob,
+  processSeedPlacementCheckJob,
+  readAppEncryptionKeyFromEnv,
   releaseQueuedClaim,
+  SEED_PLACEMENT_CHECK_JOB_NAME,
   SES_HEALTH_JOB_NAME,
   resolveUnsubscribeOrigin,
   runSendEmailExclusive,
@@ -73,6 +76,8 @@ import {
   attachProcessFailureHandlers,
   attachWorkerFailureHandlers,
 } from "./job-failure.js"
+import { captureWorkerException, initWorkerSentry } from "./sentry.js"
+import { createImapSeedMailboxClient } from "./seed-imap.js"
 import {
   QUEUE_WATCHDOG_JOB_NAME,
   processQueueWatchdogJob,
@@ -200,7 +205,8 @@ async function main(): Promise<void> {
   const transport = createMailTransport(env)
   const sesRegion = env.SES_REGION?.trim() || ""
 
-  attachProcessFailureHandlers()
+  initWorkerSentry()
+  attachProcessFailureHandlers(captureWorkerException)
 
   const connection = new Redis(env.REDIS_URL, {
     maxRetriesPerRequest: null,
@@ -376,6 +382,17 @@ async function main(): Promise<void> {
               blocklists: parseBlocklists(env.BLOCKLISTS),
               checkIps: parseBlocklistCheckIps(env.BLOCKLIST_CHECK_IPS),
             })
+            return
+          }
+          if (job.name === SEED_PLACEMENT_CHECK_JOB_NAME) {
+            await processSeedPlacementCheckJob(
+              {},
+              {
+                db,
+                encryptionKey: readAppEncryptionKeyFromEnv(env),
+                mailbox: createImapSeedMailboxClient(),
+              }
+            )
             return
           }
           logger.warn(
@@ -555,7 +572,10 @@ async function main(): Promise<void> {
   )
 
   for (const worker of workers) {
-    attachWorkerFailureHandlers(worker, { db })
+    attachWorkerFailureHandlers(worker, {
+      db,
+      captureException: captureWorkerException,
+    })
   }
 
   const limiterLabel = sendOptions.limiter

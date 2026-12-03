@@ -44,8 +44,19 @@ export function mapToAppError(error: unknown): AppError {
   return AppError.internal()
 }
 
+function captureReportableError(error: unknown): void {
+  void import("@/lib/sentry")
+    .then(({ captureWebException }) => {
+      captureWebException(error)
+    })
+    .catch(() => undefined)
+}
+
 export function toErrorResponse(error: unknown): NextResponse {
   if (isAppError(error)) {
+    if (error.status >= 500) {
+      captureReportableError(error)
+    }
     return jsonAppError(error)
   }
 
@@ -64,6 +75,8 @@ export function toErrorResponse(error: unknown): NextResponse {
       "Unhandled request error"
     )
   }
+
+  captureReportableError(error)
   return jsonAppError(AppError.internal())
 }
 

@@ -1,6 +1,7 @@
 "use client"
 
-import { useSyncExternalStore } from "react"
+import * as Sentry from "@sentry/nextjs"
+import { useEffect, useSyncExternalStore } from "react"
 
 import { InlineErrorCard } from "@/components/app/inline-error-card"
 import { readClientRequestId } from "@/lib/client-request-id"
@@ -14,13 +15,22 @@ function subscribe() {
   return () => undefined
 }
 
-/** Root shell error UI (SD#12.8 / SD#15.6): own html/body, request id + Try again. */
-export default function GlobalError({ reset }: GlobalErrorProps) {
+export default function GlobalError({ error, reset }: GlobalErrorProps) {
   const requestId = useSyncExternalStore(
     subscribe,
     readClientRequestId,
     () => null
   )
+
+  useEffect(() => {
+    Sentry.withScope((scope) => {
+      scope.setTag("service", "web")
+      if (requestId) {
+        scope.setTag("request_id", requestId)
+      }
+      Sentry.captureException(error)
+    })
+  }, [error, requestId])
 
   return (
     <html lang="en">
