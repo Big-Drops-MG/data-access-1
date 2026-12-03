@@ -1,17 +1,21 @@
 ﻿import type { Metadata } from "next"
 import { Suspense } from "react"
 
+import { ForbiddenPage } from "@/components/app/full-page-message"
 import { AlertsPage } from "@/features/alerts/alerts-page"
-import { getSession } from "@/lib/auth"
-import { hasAtLeastRole } from "@/lib/permissions"
+import { requireRoleForPage } from "@/lib/auth/require-role"
 
 export const metadata: Metadata = {
   title: "Alerts",
 }
 
 export default async function Page() {
-  const session = await getSession()
-  const canAck = session ? hasAtLeastRole(session, "operator") : false
+  const access = await requireRoleForPage("operator", {
+    nextPath: "/alerts",
+  })
+  if ("forbidden" in access) {
+    return <ForbiddenPage />
+  }
 
   return (
     <Suspense
@@ -23,7 +27,7 @@ export default async function Page() {
         />
       }
     >
-      <AlertsPage canAck={canAck} currentUserId={session?.id ?? null} />
+      <AlertsPage canAck currentUserId={access.user.id} />
     </Suspense>
   )
 }

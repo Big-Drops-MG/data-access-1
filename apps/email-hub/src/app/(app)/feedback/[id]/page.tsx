@@ -1,9 +1,8 @@
 import type { Metadata } from "next"
-import { redirect } from "next/navigation"
 
+import { ForbiddenPage } from "@/components/app/full-page-message"
 import { FeedbackDetailPage } from "@/features/feedback/feedback-detail-page"
-import { getSession } from "@/lib/auth"
-import { hasAtLeastRole } from "@/lib/permissions"
+import { requireRoleForPage } from "@/lib/auth/require-role"
 
 export const metadata: Metadata = {
   title: "Feedback",
@@ -15,17 +14,18 @@ type PageProps = {
 
 export default async function Page({ params }: PageProps) {
   const { id } = await params
-  const session = await getSession()
-  if (!session) {
-    redirect("/login")
+  const access = await requireRoleForPage("operator", {
+    nextPath: `/feedback/${id}`,
+  })
+  if ("forbidden" in access) {
+    return <ForbiddenPage />
   }
-  const canWrite = hasAtLeastRole(session, "operator")
 
   return (
     <FeedbackDetailPage
       feedbackId={id}
-      currentUserId={session.id}
-      canWrite={canWrite}
+      currentUserId={access.user.id}
+      canWrite
       backHref="/feedback"
       backLabel="Feedback"
     />

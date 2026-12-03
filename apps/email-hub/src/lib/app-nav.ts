@@ -5,6 +5,7 @@ export type AppNavTab = {
   title: string
   href: string
   documentTitle: string
+  minRole?: AppRole
 }
 
 export type AppAdminNavItem = {
@@ -25,8 +26,18 @@ export const APP_PRIMARY_TABS = [
   { title: "Domains", href: "/domains", documentTitle: "Domains" },
   { title: "Recipients", href: "/recipients", documentTitle: "Recipients" },
   { title: "Suppression", href: "/suppression", documentTitle: "Suppression" },
-  { title: "Feedback", href: "/feedback", documentTitle: "Feedback" },
-  { title: "Alerts", href: "/alerts", documentTitle: "Alerts" },
+  {
+    title: "Feedback",
+    href: "/feedback",
+    documentTitle: "Feedback",
+    minRole: "operator",
+  },
+  {
+    title: "Alerts",
+    href: "/alerts",
+    documentTitle: "Alerts",
+    minRole: "operator",
+  },
 ] as const satisfies readonly AppNavTab[]
 
 /** Nested screens that should highlight their parent tab. */
@@ -47,7 +58,7 @@ export const APP_ADMIN_NAV_ITEMS = [
     title: "Audit log",
     href: "/admin/audit-log",
     documentTitle: "Audit log",
-    minRole: "operator",
+    minRole: "admin",
   },
   {
     title: "Users",
@@ -99,4 +110,11 @@ export function visibleAdminNavItems(role: AppRole): AppAdminNavItem[] {
   return APP_ADMIN_NAV_ITEMS.filter(
     (item) => ROLE_RANK[role] >= ROLE_RANK[item.minRole]
   )
+}
+
+export function visiblePrimaryTabs(role: AppRole): AppNavTab[] {
+  return APP_PRIMARY_TABS.filter((tab) => {
+    const minRole = tab.minRole ?? "viewer"
+    return ROLE_RANK[role] >= ROLE_RANK[minRole]
+  })
 }

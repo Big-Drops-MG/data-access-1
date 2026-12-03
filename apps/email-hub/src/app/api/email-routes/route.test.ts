@@ -64,8 +64,25 @@ describe("GET/POST /api/email-routes", () => {
     expect(createEmailRoute).not.toHaveBeenCalled()
   })
 
-  it("creates for an operator", async () => {
+  it("rejects an operator on create (admin writes)", async () => {
     getSession.mockResolvedValue(session("operator"))
+    const response = await POST(
+      new Request("http://localhost/api/email-routes", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email_type: "thank_you",
+          template_id: templateId,
+          sender_id: senderId,
+        }),
+      })
+    )
+    expect(response.status).toBe(403)
+    expect(createEmailRoute).not.toHaveBeenCalled()
+  })
+
+  it("creates for an admin", async () => {
+    getSession.mockResolvedValue(session("admin"))
     createEmailRoute.mockResolvedValue({ id: "route-1", status: "active" })
     const response = await POST(
       new Request("http://localhost/api/email-routes", {
@@ -90,7 +107,7 @@ describe("GET/POST /api/email-routes", () => {
         templateId,
         senderId,
       },
-      { userId: session("operator").id, requestId: "req-1" }
+      { userId: session("admin").id, requestId: "req-1" }
     )
   })
 

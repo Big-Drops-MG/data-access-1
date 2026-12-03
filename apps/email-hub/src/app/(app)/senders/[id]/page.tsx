@@ -14,7 +14,7 @@ type PageProps = {
 
 export default async function Page({ params }: PageProps) {
   const { id } = await params
-  const access = await requireRoleForPage("operator", {
+  const access = await requireRoleForPage("admin", {
     nextPath: `/senders/${id}`,
   })
   if ("forbidden" in access) {

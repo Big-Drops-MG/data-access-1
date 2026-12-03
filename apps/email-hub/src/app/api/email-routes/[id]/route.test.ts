@@ -57,8 +57,22 @@ describe("GET/PATCH /api/email-routes/{id}", () => {
     expect(response.status).toBe(403)
   })
 
-  it("archives for an operator", async () => {
+  it("rejects an operator on patch (admin writes)", async () => {
     getSession.mockResolvedValue(session("operator"))
+    const response = await PATCH(
+      new Request(`http://localhost/api/email-routes/${routeId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ version: 1, status: "inactive" }),
+      }),
+      { params: Promise.resolve({ id: routeId }) }
+    )
+    expect(response.status).toBe(403)
+    expect(updateEmailRoute).not.toHaveBeenCalled()
+  })
+
+  it("updates for an admin", async () => {
+    getSession.mockResolvedValue(session("admin"))
     updateEmailRoute.mockResolvedValue({
       id: routeId,
       status: "inactive",
@@ -86,12 +100,12 @@ describe("GET/PATCH /api/email-routes/{id}", () => {
         senderId: undefined,
         status: "inactive",
       },
-      { userId: session("operator").id, requestId: "req-2" }
+      { userId: session("admin").id, requestId: "req-2" }
     )
   })
 
   it("requires a change on patch", async () => {
-    getSession.mockResolvedValue(session("operator"))
+    getSession.mockResolvedValue(session("admin"))
     const response = await PATCH(
       new Request(`http://localhost/api/email-routes/${routeId}`, {
         method: "PATCH",

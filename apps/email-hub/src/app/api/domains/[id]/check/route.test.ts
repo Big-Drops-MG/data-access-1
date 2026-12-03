@@ -30,8 +30,8 @@ describe("POST /api/domains/{id}/check", () => {
     enqueueDomainDnsCheck.mockReset()
   })
 
-  it("rejects operator (admin-only)", async () => {
-    getSession.mockResolvedValue(session("operator"))
+  it("rejects viewer (operator writes)", async () => {
+    getSession.mockResolvedValue(session("viewer"))
     const response = await POST(
       new Request(`http://localhost/api/domains/${domainId}/check`, {
         method: "POST",
@@ -41,8 +41,8 @@ describe("POST /api/domains/{id}/check", () => {
     expect(response.status).toBe(403)
   })
 
-  it("enqueues DNS check for an admin", async () => {
-    getSession.mockResolvedValue(session("admin"))
+  it("enqueues DNS check for an operator", async () => {
+    getSession.mockResolvedValue(session("operator"))
     enqueueDomainDnsCheck.mockResolvedValue({
       status: "queued",
       domain_id: domainId,
@@ -60,7 +60,7 @@ describe("POST /api/domains/{id}/check", () => {
       domain_id: domainId,
     })
     expect(enqueueDomainDnsCheck).toHaveBeenCalledWith(domainId, {
-      userId: session("admin").id,
+      userId: session("operator").id,
       requestId: "req-check",
     })
   })

@@ -43,7 +43,7 @@ export default async function AppShellLayout({
             role={session.role}
             canViewAlerts={hasAtLeastRole(session, "operator")}
           />
-          <AppTabs />
+          <AppTabs role={session.role} />
           <div className="w-full flex-1 p-6">{children}</div>
         </div>
       </OfferProvider>

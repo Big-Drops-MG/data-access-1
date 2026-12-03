@@ -69,13 +69,13 @@ describe("minRoleForStaffApi", () => {
     ).toBe("admin")
   })
 
-  it("restricts manual DNS check to admin", () => {
+  it("allows operators to re-check domain DNS (SD#4)", () => {
     expect(
       minRoleForStaffApi(
         "POST",
         "/api/domains/019a0000-0000-7000-8000-000000000001/check"
       )
-    ).toBe("admin")
+    ).toBe("operator")
   })
 
   it("maps templates staff routes (viewer read, operator write)", () => {
@@ -120,9 +120,9 @@ describe("minRoleForStaffApi", () => {
     ).toBeNull()
   })
 
-  it("maps senders staff routes (viewer read, operator write)", () => {
+  it("maps senders staff routes (viewer read, admin write)", () => {
     expect(minRoleForStaffApi("GET", "/api/senders")).toBe("viewer")
-    expect(minRoleForStaffApi("POST", "/api/senders")).toBe("operator")
+    expect(minRoleForStaffApi("POST", "/api/senders")).toBe("admin")
     expect(
       minRoleForStaffApi(
         "GET",
@@ -134,7 +134,7 @@ describe("minRoleForStaffApi", () => {
         "PATCH",
         "/api/senders/019a0000-0000-7000-8000-000000000001"
       )
-    ).toBe("operator")
+    ).toBe("admin")
     expect(
       minRoleForStaffApi(
         "DELETE",
@@ -143,9 +143,9 @@ describe("minRoleForStaffApi", () => {
     ).toBeNull()
   })
 
-  it("maps email route staff routes (viewer read, operator write)", () => {
+  it("maps email route staff routes (viewer read, admin write)", () => {
     expect(minRoleForStaffApi("GET", "/api/email-routes")).toBe("viewer")
-    expect(minRoleForStaffApi("POST", "/api/email-routes")).toBe("operator")
+    expect(minRoleForStaffApi("POST", "/api/email-routes")).toBe("admin")
     expect(
       minRoleForStaffApi(
         "GET",
@@ -157,7 +157,7 @@ describe("minRoleForStaffApi", () => {
         "PATCH",
         "/api/email-routes/019a0000-0000-7000-8000-000000000001"
       )
-    ).toBe("operator")
+    ).toBe("admin")
     expect(
       minRoleForStaffApi(
         "DELETE",
@@ -169,7 +169,7 @@ describe("minRoleForStaffApi", () => {
         "POST",
         "/api/email-routes/019a0000-0000-7000-8000-000000000001/archive"
       )
-    ).toBe("operator")
+    ).toBe("admin")
     expect(
       minRoleForStaffApi(
         "GET",
@@ -195,9 +195,9 @@ describe("minRoleForStaffApi", () => {
     expect(minRoleForStaffApi("DELETE", "/api/sends")).toBeNull()
   })
 
-  it("maps audit-log list to operator+", () => {
-    expect(minRoleForStaffApi("GET", "/api/audit-log")).toBe("operator")
-    expect(minRoleForStaffApi("GET", "/api/audit-log/actors")).toBe("operator")
+  it("maps audit-log list to admin only (SD#4)", () => {
+    expect(minRoleForStaffApi("GET", "/api/audit-log")).toBe("admin")
+    expect(minRoleForStaffApi("GET", "/api/audit-log/actors")).toBe("admin")
     expect(minRoleForStaffApi("POST", "/api/audit-log")).toBeNull()
   })
 
@@ -243,10 +243,10 @@ describe("minRoleForStaffApi", () => {
     expect(minRoleForStaffApi("POST", "/api/dashboard")).toBeNull()
   })
 
-  it("maps feedback routes (viewer read, operator claim/decide)", () => {
+  it("maps feedback routes to operator+ (SD#4)", () => {
     const id = "019a0000-0000-7000-8000-000000000001"
-    expect(minRoleForStaffApi("GET", "/api/feedback")).toBe("viewer")
-    expect(minRoleForStaffApi("GET", `/api/feedback/${id}`)).toBe("viewer")
+    expect(minRoleForStaffApi("GET", "/api/feedback")).toBe("operator")
+    expect(minRoleForStaffApi("GET", `/api/feedback/${id}`)).toBe("operator")
     expect(minRoleForStaffApi("POST", `/api/feedback/${id}/claim`)).toBe(
       "operator"
     )
