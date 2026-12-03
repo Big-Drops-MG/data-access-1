@@ -4,6 +4,7 @@
   "globalEnv": [
     "DATABASE_URL",
     "DATABASE_MIGRATION_URL",
+    "MIGRATION_COMPAT_BASE_SHA",
     "CLICKHOUSE_URL",
     "REDIS_URL",
     "NODE_ENV",

@@ -168,7 +168,7 @@ Schema changes ship only as Drizzle migrations under `packages/db`. Never edit a
    Dev catalog data is separate from migrate. `pnpm --filter @workspace/db db:seed` inserts missing categories, frequency rules, one offer, and sample recipients from `packages/db/seed/email-catalog.v1.json` without overwriting local edits. It only runs when `DATABASE_URL` points at a loopback host. Non-dev environments can reconcile the same catalog with `pnpm --filter @workspace/db db:seed-catalog` (attributes rows to an active admin; optional `CATALOG_SEED_ACTOR_EMAIL`).
 
 4. Commit the SQL under `packages/db/drizzle/`, snapshots under `packages/db/drizzle/meta/`, and schema sources together.
-5. Migrations must stay backward compatible with the previous app version.
+5. Migrations must stay backward compatible with the previous app version. CI runs `pnpm --filter @workspace/db db:migration-compatibility` (fresh empty DB + upgrade from a clone of the PR base schema). Never edit or delete a shipped migration.
 
 ClickHouse DDL lives under `packages/db/clickhouse/` as numbered files (`0001_….sql`). Ensure `apps/email-hub/.env` has `CLICKHOUSE_URL`. Run ClickHouse alone with `pnpm --filter @workspace/db db:ch:migrate`. Never rewrite a shipped migration.
 
