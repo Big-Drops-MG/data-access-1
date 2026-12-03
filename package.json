@@ -20,6 +20,7 @@
     "ops:reset-2fa": "pnpm --filter @workspace/shared reset:2fa",
     "ops:seed-accounts": "pnpm --filter @workspace/shared seed-accounts",
     "ops:smoke": "pnpm --filter @workspace/shared smoke",
+    "ops:load-test": "pnpm --filter @workspace/shared load-test",
     "prepare": "husky"
   },
   "lint-staged": {
