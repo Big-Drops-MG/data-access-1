@@ -180,13 +180,18 @@ jobs:
         if: steps.scope.outputs.run_coverage == 'true'
         run: pnpm test:coverage
 
+      - name: Migration compatibility (empty + previous release)
+        env:
+          MIGRATION_COMPAT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: pnpm --filter @workspace/db db:migration-compatibility
+
       - name: Database role, seed, and factories
         if: steps.scope.outputs.run_db_int == 'true'
         run: pnpm exec vitest run --config vitest.int.config.ts packages/db/src/app-role.int.test.ts packages/db/src/dev-seed.int.test.ts packages/db/test/factories.int.test.ts packages/db/test/test-database.int.test.ts
 
       - name: ClickHouse schema, ET days, and report MVs
         if: steps.scope.outputs.run_db_int == 'true'
-        run: pnpm exec vitest run --config vitest.int.config.ts packages/db/src/clickhouse
+        run: pnpm exec vitest run --config vitest.int.config.ts packages/db/src/clickhouse packages/db/src/migration-compatibility.int.test.ts
 
       - name: Per-worker test databases
         if: steps.scope.outputs.run_workers_int == 'true'
