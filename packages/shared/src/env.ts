@@ -84,6 +84,8 @@ const baseEnvSchema = z
     CLOUDFLARE_ZONE_ID: optionalString,
     E2E: e2eSchema,
     SENTRY_DSN: optionalString,
+    SENTRY_RELEASE: optionalString,
+    NEXT_PUBLIC_SENTRY_DSN: optionalString,
     APP_ENCRYPTION_KEY: optionalString,
     UNSUBSCRIBE_TOKEN_SECRET: optionalString,
     UNSUBSCRIBE_TOKEN_SECRET_PREVIOUS: optionalString,

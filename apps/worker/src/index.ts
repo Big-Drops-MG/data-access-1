@@ -73,6 +73,7 @@ import {
   attachProcessFailureHandlers,
   attachWorkerFailureHandlers,
 } from "./job-failure.js"
+import { captureWorkerException, initWorkerSentry } from "./sentry.js"
 import {
   QUEUE_WATCHDOG_JOB_NAME,
   processQueueWatchdogJob,
@@ -200,7 +201,8 @@ async function main(): Promise<void> {
   const transport = createMailTransport(env)
   const sesRegion = env.SES_REGION?.trim() || ""
 
-  attachProcessFailureHandlers()
+  initWorkerSentry()
+  attachProcessFailureHandlers(captureWorkerException)
 
   const connection = new Redis(env.REDIS_URL, {
     maxRetriesPerRequest: null,
@@ -555,7 +557,10 @@ async function main(): Promise<void> {
   )
 
   for (const worker of workers) {
-    attachWorkerFailureHandlers(worker, { db })
+    attachWorkerFailureHandlers(worker, {
+      db,
+      captureException: captureWorkerException,
+    })
   }
 
   const limiterLabel = sendOptions.limiter

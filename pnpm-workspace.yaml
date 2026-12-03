@@ -8,6 +8,7 @@ allowBuilds:
   unrs-resolver: true
   msw: false
   msgpackr-extract: true
+  "@sentry/cli": true
 
 overrides:
   undici: 7.30.1

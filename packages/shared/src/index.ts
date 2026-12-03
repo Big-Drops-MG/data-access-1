@@ -368,6 +368,15 @@ export {
   type ErrorCode,
 } from "./errors.js"
 export {
+  errorTypeName,
+  resolveSentryEnvironment,
+  resolveSentryRelease,
+  sanitizeSentryEvent,
+  shouldIgnoreSentryError,
+  workerErrorFingerprint,
+  type SentryEnvironment,
+} from "./sentry-policy.js"
+export {
   PG_FOREIGN_KEY_VIOLATION,
   PG_UNIQUE_VIOLATION,
   appErrorFromPostgresConstraint,
