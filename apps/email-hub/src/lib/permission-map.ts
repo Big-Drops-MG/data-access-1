@@ -1,4 +1,4 @@
-import type { AppRole } from "@/lib/permissions"
+import { ROLE_RANK, type AppRole } from "@/lib/permissions"
 
 export const STAFF_API_MIN_ROLE: Readonly<Record<string, AppRole>> = {
   "GET /api/admin/users": "admin",
@@ -52,6 +52,7 @@ export const STAFF_API_MIN_ROLE: Readonly<Record<string, AppRole>> = {
   "GET /api/recipients": "viewer",
   "GET /api/recipients/*": "viewer",
   "POST /api/recipients/import": "operator",
+  "GET /api/recipients/import/latest": "viewer",
   "GET /api/reports/*": "viewer",
   "GET /api/dashboard": "viewer",
   "GET /api/feedback": "viewer",
@@ -62,6 +63,33 @@ export const STAFF_API_MIN_ROLE: Readonly<Record<string, AppRole>> = {
   "POST /api/alerts/*/ack": "operator",
   "GET /api/audit-log": "operator",
   "GET /api/audit-log/actors": "operator",
+}
+
+export const STAFF_PAGE_MIN_ROLE: Readonly<Record<string, AppRole>> = {
+  "/admin/users": "admin",
+  "/admin/audit-log": "operator",
+  "/admin/queues": "admin",
+  "/offers": "operator",
+  "/offers/new": "admin",
+  "/domains/new": "admin",
+  "/templates/new": "operator",
+  "/senders/new": "operator",
+  "/senders/*": "operator",
+  "/sends/new": "operator",
+  "/sends/*/edit": "operator",
+  "/dashboard": "viewer",
+  "/reports": "viewer",
+  "/sends": "viewer",
+  "/templates": "viewer",
+  "/email-routes": "viewer",
+  "/recipients": "viewer",
+  "/suppression": "viewer",
+  "/unsubscribe": "viewer",
+  "/domains": "viewer",
+  "/senders": "viewer",
+  "/feedback": "viewer",
+  "/alerts": "viewer",
+  "/settings/security": "viewer",
 }
 
 function normalizePath(pathname: string): string {
@@ -105,6 +133,33 @@ export function minRoleForStaffApi(
   }
 
   return null
+}
+
+export function minRoleForStaffPage(pathname: string): AppRole | null {
+  const path = normalizePath(pathname)
+
+  for (const [pattern, role] of Object.entries(STAFF_PAGE_MIN_ROLE)) {
+    if (patternMatches(pattern, path) || pattern === path) {
+      return role
+    }
+  }
+
+  return null
+}
+
+export type StaffAccessOutcome = "allow" | "unauthorized" | "forbidden"
+
+export function staffAccessOutcome(
+  principal: AppRole | null,
+  minimum: AppRole | null
+): StaffAccessOutcome {
+  if (!principal) {
+    return "unauthorized"
+  }
+  if (!minimum) {
+    return "forbidden"
+  }
+  return ROLE_RANK[principal] >= ROLE_RANK[minimum] ? "allow" : "forbidden"
 }
 
 export function isWriteMethod(method: string): boolean {
