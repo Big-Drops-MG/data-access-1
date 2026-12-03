@@ -84,6 +84,8 @@ jobs:
 
       - name: Trivy vulnerability scan
         uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_DB_REPOSITORY: ghcr.io/aquasecurity/trivy-db:2
         with:
           image-ref: emailhub-trivy:${{ github.sha }}
           format: table
@@ -91,7 +93,17 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL
+          scanners: vuln
           output: trivy-image.txt
+
+      - name: Show Trivy report
+        if: always()
+        run: |
+          if [ -f trivy-image.txt ]; then
+            cat trivy-image.txt
+          else
+            echo "No Trivy report file produced"
+          fi
 
       - name: Upload Trivy report
         if: always()

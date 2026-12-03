@@ -3,7 +3,8 @@ ARG ALPINE_VERSION=3.22
 ARG PNPM_VERSION=11.25.0
 
 FROM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS base
-RUN apk add --no-cache libc6-compat
+RUN apk add --no-cache libc6-compat \
+  && apk upgrade --no-cache libssl3 libcrypto3
 ENV PNPM_HOME="/pnpm" \
     PATH="/pnpm:$PATH" \
     NEXT_TELEMETRY_DISABLED=1 \
@@ -41,8 +42,10 @@ RUN UI_SRC="$(node -p "require('path').dirname(require.resolve('@bull-board/ui/p
 
 FROM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS runner
 RUN apk add --no-cache libc6-compat \
-    && addgroup --system --gid 1001 nodejs \
-    && adduser --system --uid 1001 --ingroup nodejs appuser
+  && apk upgrade --no-cache libssl3 libcrypto3 \
+  && addgroup --system --gid 1001 nodejs \
+  && adduser --system --uid 1001 --ingroup nodejs appuser \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /app
 
 ARG SENTRY_RELEASE=
