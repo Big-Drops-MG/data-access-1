@@ -21,7 +21,7 @@ import {
 } from "@/features/senders/senders-ui"
 import { applyServerErrors, useAppForm } from "@/lib/form"
 import { listQueryKey, detailQueryKey } from "@/lib/query-keys"
-import { localPartSchema } from "@/lib/senders/schemas"
+import { localPartSchema, postalAddressSchema } from "@/lib/senders/schemas"
 import { emailSchema } from "@workspace/shared/client"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -33,6 +33,7 @@ const senderFormSchema = z
     from_name: z.string().trim().min(1, "From name is required").max(200),
     local_part: localPartSchema,
     domain_id: z.string().uuid("Select a domain"),
+    postal_address: postalAddressSchema,
     reply_to: z
       .string()
       .trim()
@@ -86,6 +87,7 @@ export function SenderForm({
     from_name: initial?.from_name ?? "",
     local_part: initial ? localPartFromEmail(initial.from_email) : "",
     domain_id: initial?.domain_id ?? "",
+    postal_address: initial?.postal_address ?? "",
     reply_to: initial?.reply_to ?? "",
   }
 
@@ -129,6 +131,7 @@ export function SenderForm({
         version: initial.version,
         from_name: values.from_name,
         local_part: values.local_part,
+        postal_address: values.postal_address,
         reply_to: values.reply_to.trim() ? values.reply_to.trim() : null,
       })
     },
@@ -174,6 +177,7 @@ export function SenderForm({
             domain_id: values.domain_id,
             from_name: values.from_name,
             local_part: values.local_part,
+            postal_address: values.postal_address,
             reply_to: values.reply_to.trim() ? values.reply_to.trim() : null,
             ...(mode === "create" && selectedOfferId
               ? { offer_id: selectedOfferId }
@@ -295,6 +299,27 @@ export function SenderForm({
             Could not load active domains.
           </p>
         ) : null}
+
+        <FormField
+          id="senders-postal-address"
+          name="postal_address"
+          label="Postal address"
+          required
+          description="Physical mailing address required in the email footer."
+          error={form.formState.errors.postal_address?.message}
+          testIdPrefix="senders"
+        >
+          <textarea
+            id="senders-postal-address"
+            rows={3}
+            autoComplete="street-address"
+            aria-invalid={Boolean(form.formState.errors.postal_address)}
+            data-testid="senders-postal-address"
+            disabled={pending || mutationDisabled.disabled}
+            className={sendersFieldControlClass}
+            {...form.register("postal_address")}
+          />
+        </FormField>
 
         <FormField
           id="senders-reply-to"

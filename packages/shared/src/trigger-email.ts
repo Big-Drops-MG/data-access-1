@@ -319,6 +319,19 @@ export function assertMergeDataHasRequiredTags(
   }
 }
 
+export function assertSenderHasPostalAddress(fromSender: Sender): void {
+  if (fromSender.postalAddress?.trim()) {
+    return
+  }
+  throw AppError.validationFailed([
+    {
+      path: "postal_address",
+      message:
+        "Sender postal address is required before sending. Edit the sender and add a postal address.",
+    },
+  ])
+}
+
 export async function loadRouteSendAssets(
   db: EmailHubDb | EmailHubTx,
   route: EmailRoute
@@ -591,6 +604,7 @@ export async function triggerEmail(
     const fromSender = requestedSenderId
       ? await loadSenderById(tx, requestedSenderId)
       : assets.sender
+    assertSenderHasPostalAddress(fromSender)
     const selected = requestedVersionId
       ? await loadRequestedTemplateVersion(tx, requestedVersionId, emailType)
       : {

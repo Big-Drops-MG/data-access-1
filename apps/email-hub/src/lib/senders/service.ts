@@ -42,6 +42,7 @@ export type CreateSenderInput = {
   domainId: string
   fromName: string
   localPart: string
+  postalAddress: string
   replyTo?: string | null
   offerId?: string
 }
@@ -50,6 +51,7 @@ export type UpdateSenderInput = {
   version: number
   fromName?: string
   localPart?: string
+  postalAddress?: string
   replyTo?: string | null
   status?: Sender["status"]
 }
@@ -270,6 +272,7 @@ export async function createSender(
           fromName: input.fromName,
           fromEmail,
           replyTo: input.replyTo ?? null,
+          postalAddress: input.postalAddress,
           status: "active",
           version: 1,
           offerId,
@@ -356,6 +359,9 @@ export async function updateSender(
         .set({
           ...(input.fromName !== undefined ? { fromName: input.fromName } : {}),
           ...(input.localPart !== undefined ? { fromEmail } : {}),
+          ...(input.postalAddress !== undefined
+            ? { postalAddress: input.postalAddress }
+            : {}),
           ...(input.replyTo !== undefined ? { replyTo: input.replyTo } : {}),
           ...(input.status !== undefined ? { status: input.status } : {}),
           deactivatedAt,

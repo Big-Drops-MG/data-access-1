@@ -45,6 +45,7 @@ async function handlePatch(
       version: body.version,
       fromName: body.from_name,
       localPart: body.local_part,
+      postalAddress: body.postal_address,
       replyTo: body.reply_to,
       status: body.status,
     },

@@ -40,6 +40,7 @@ async function handlePost(request: Request): Promise<Response> {
       domainId: body.domain_id,
       fromName: body.from_name,
       localPart: body.local_part,
+      postalAddress: body.postal_address,
       replyTo: body.reply_to,
       offerId: body.offer_id,
     },

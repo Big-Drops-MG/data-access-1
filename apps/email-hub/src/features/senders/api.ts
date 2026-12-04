@@ -77,6 +77,7 @@ export type CreateSenderInput = {
   domain_id: string
   from_name: string
   local_part: string
+  postal_address: string
   reply_to?: string | null
   offer_id?: string
 }
@@ -95,6 +96,7 @@ export type UpdateSenderInput = {
   version: number
   from_name?: string
   local_part?: string
+  postal_address?: string
   reply_to?: string | null
   status?: "active" | "inactive" | "pending_verification"
 }
