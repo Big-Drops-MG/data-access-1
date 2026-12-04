@@ -14,6 +14,7 @@ import {
   setFallbackLogger,
 } from "@workspace/logger"
 import {
+  AROHAA_FEEDBACK_SYNC_JOB_NAME,
   AROHAA_TIER_SYNC_JOB_NAME,
   CSV_INGEST_JOB_NAME,
   DISPATCH_QUEUE_NAME,
@@ -55,6 +56,7 @@ import {
   type DispatchSendJobData,
   type DnsCheckJobData,
   type EventsJobData,
+  type ArohaaFeedbackSyncJobData,
   type EverflowRefreshJobData,
   type OptizmoSyncJobData,
   type SendEmailJobData,
@@ -62,6 +64,7 @@ import {
 import { Queue, Worker, type Job } from "bullmq"
 import { Redis } from "ioredis"
 
+import { handleArohaaFeedbackSyncJob } from "./arohaa-feedback-sync.js"
 import { handleArohaaTierSyncJob } from "./arohaa-tier-sync.js"
 import {
   CLEANUP_EXPIRED_JOB_NAME,
@@ -442,6 +445,16 @@ async function main(): Promise<void> {
               db,
               enqueueSendEmail,
             })
+            return
+          }
+          if (job.name === AROHAA_FEEDBACK_SYNC_JOB_NAME) {
+            await handleArohaaFeedbackSyncJob(
+              job.data as ArohaaFeedbackSyncJobData,
+              {
+                db,
+                env,
+              }
+            )
             return
           }
           logger.warn(

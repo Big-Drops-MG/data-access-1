@@ -447,6 +447,10 @@ const KNOWN_KEYS = new Set(["optizmo", "google_postmaster", "snds"])
 const EXTRA_COPY: Record<string, { name: string; detail: string }> = {
   everflow: { name: "Everflow", detail: "Offer import / refresh" },
   arohaa_webhook: { name: "Arohaa webhook", detail: "Recipient tier updates" },
+  arohaa_feedback: {
+    name: "Arohaa feedback",
+    detail: "Feedback form submission ingest",
+  },
 }
 
 export function buildIntegrationItems(input: {

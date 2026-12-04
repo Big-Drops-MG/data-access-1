@@ -29,6 +29,7 @@ import {
   shortFeedbackId,
   waitingMs,
 } from "@/features/feedback/feedback-status"
+import { feedbackAnswerRows } from "@/lib/feedback/serialize"
 import {
   feedbackCardBodyClass,
   feedbackCardClass,
@@ -186,6 +187,10 @@ export function FeedbackDetailPage({
   const claimMs = item ? claimExpiresInMs(item) : null
   const canDecide = canWrite && item?.status === "in_review" && claimedByYou
   const recipientRef = shortRecipientRef(item?.recipient_id ?? null)
+  const answerRows = useMemo(
+    () => feedbackAnswerRows(item?.response_payload),
+    [item?.response_payload]
+  )
 
   const claimMutation = useMutation({
     mutationFn: () => claimFeedback(feedbackId),
@@ -388,21 +393,42 @@ export function FeedbackDetailPage({
             </MetaRow>
           </DetailCard>
 
-          <DetailCard title="Report" headingId="feedback-report">
-            <div className="py-3">
-              <pre
-                className="overflow-x-auto rounded-md bg-surface-2 px-4 py-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-fg-muted"
-                data-testid="feedback-report-raw"
-              >
-                {[
-                  `Source: ${feedbackSourceLabel(item)}`,
-                  `Provider: ${item.provider ?? "—"}`,
-                  `Type: ${feedbackTypeLabel(item)}`,
-                  `Received: ${item.created_at}`,
-                ].join("\n")}
-              </pre>
-            </div>
-          </DetailCard>
+          {item.source === "feedback_form" ? (
+            <DetailCard title="Answers" headingId="feedback-answers">
+              {answerRows.length === 0 ? (
+                <MetaRow label="Responses">No answers stored yet</MetaRow>
+              ) : (
+                answerRows.map((answer) => (
+                  <MetaRow key={answer.key} label={answer.label}>
+                    {answer.value}
+                  </MetaRow>
+                ))
+              )}
+              {item.arohaa_submission_id ? (
+                <MetaRow label="Arohaa id">
+                  <span className="font-mono text-[13px] break-all text-fg-muted">
+                    {item.arohaa_submission_id}
+                  </span>
+                </MetaRow>
+              ) : null}
+            </DetailCard>
+          ) : (
+            <DetailCard title="Report" headingId="feedback-report">
+              <div className="py-3">
+                <pre
+                  className="overflow-x-auto rounded-md bg-surface-2 px-4 py-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-fg-muted"
+                  data-testid="feedback-report-raw"
+                >
+                  {[
+                    `Source: ${feedbackSourceLabel(item)}`,
+                    `Provider: ${item.provider ?? "—"}`,
+                    `Type: ${feedbackTypeLabel(item)}`,
+                    `Received: ${item.created_at}`,
+                  ].join("\n")}
+                </pre>
+              </div>
+            </DetailCard>
+          )}
 
           <DetailCard
             title="Recipient history"

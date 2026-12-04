@@ -84,6 +84,8 @@ function feedbackItemRow(overrides: Record<string, unknown> = {}) {
     decidedBy: null,
     decidedAt: null,
     dedupeHash: "abc",
+    responsePayload: null,
+    arohaaSubmissionId: null,
     createdAt: at,
     updatedAt: at,
     ...overrides,

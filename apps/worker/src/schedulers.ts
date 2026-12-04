@@ -118,6 +118,18 @@ export const SCHEDULER_DEFINITIONS: readonly SchedulerDefinition[] = [
     },
   },
   {
+    id: "arohaa-feedback-sync",
+    queue: "sync",
+    jobName: "arohaa-feedback-sync",
+    repeat: { pattern: "*/15 * * * *", tz: ET_TIME_ZONE },
+    enabledInDev: false,
+    opts: {
+      attempts: 3,
+      backoff: { type: "exponential", delay: 60_000 },
+      ...SCHEDULER_DEFAULT_JOB_OPTIONS,
+    },
+  },
+  {
     id: "cleanup-expired",
     queue: "maintenance",
     jobName: "cleanup-expired",
