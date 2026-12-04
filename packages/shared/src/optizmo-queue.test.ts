@@ -13,7 +13,7 @@ const OFFER_ID = "019a0000-0000-7000-8000-0000000000aa"
 const REQUEST_ID = "019a0000-0000-7000-8000-0000000000ff"
 
 describe("optizmo-queue", () => {
-  it("builds daily job ids and caps concurrency at 3", () => {
+  it("builds daily job ids and caps Optizmo download concurrency at 3", () => {
     expect(optizmoSyncJobId(OFFER_ID, "2026-11-17")).toBe(
       `optizmo-${OFFER_ID}-2026-11-17`
     )
@@ -21,7 +21,12 @@ describe("optizmo-queue", () => {
       new RegExp(`^optizmo-${OFFER_ID}-\\d{4}-\\d{2}-\\d{2}$`)
     )
     expect(OPTIZMO_SYNC_WORKER_CONCURRENCY).toBe(3)
+    expect(OPTIZMO_SYNC_WORKER_CONCURRENCY).toBeLessThanOrEqual(3)
     expect(OPTIZMO_SYNC_JOB_OPTIONS.attempts).toBe(3)
+    expect(OPTIZMO_SYNC_JOB_OPTIONS.backoff).toEqual({
+      type: "exponential",
+      delay: 60_000,
+    })
   })
 
   it("enqueues one job per offer with retry backoff", async () => {
