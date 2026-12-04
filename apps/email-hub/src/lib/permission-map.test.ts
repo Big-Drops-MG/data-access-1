@@ -83,6 +83,12 @@ describe("minRoleForStaffApi", () => {
     expect(minRoleForStaffApi("GET", "/api/offers")).toBe("viewer")
     expect(minRoleForStaffApi("POST", "/api/offers")).toBe("admin")
     expect(minRoleForStaffApi("GET", "/api/offers/2049")).toBe("viewer")
+    expect(
+      minRoleForStaffApi(
+        "POST",
+        "/api/offers/019a0000-0000-7000-8000-0000000000aa/refresh"
+      )
+    ).toBe("admin")
     expect(minRoleForStaffApi("GET", "/api/templates")).toBe("viewer")
     expect(minRoleForStaffApi("POST", "/api/templates")).toBe("operator")
     expect(minRoleForStaffApi("POST", "/api/templates/preview")).toBe(

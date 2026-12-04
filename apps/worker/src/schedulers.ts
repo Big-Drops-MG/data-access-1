@@ -94,6 +94,18 @@ export const SCHEDULER_DEFINITIONS: readonly SchedulerDefinition[] = [
     },
   },
   {
+    id: "everflow-refresh",
+    queue: "sync",
+    jobName: "everflow-refresh",
+    repeat: { pattern: "0 2 * * *", tz: ET_TIME_ZONE },
+    enabledInDev: false,
+    opts: {
+      attempts: 3,
+      backoff: { type: "exponential", delay: 60_000 },
+      ...SCHEDULER_DEFAULT_JOB_OPTIONS,
+    },
+  },
+  {
     id: "optizmo-sync",
     queue: "sync",
     jobName: "optizmo-sync",

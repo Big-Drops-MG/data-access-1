@@ -38,6 +38,7 @@ describe("schedulers catalog", () => {
     const ids = schedulersForEnv("dev").map((entry) => entry.id)
     expect(ids).not.toContain("provider-metrics-pull")
     expect(ids).not.toContain("optizmo-sync")
+    expect(ids).not.toContain("everflow-refresh")
     expect(ids).not.toContain(BLOCKLIST_CHECK_JOB_NAME)
     expect(ids).toContain("schedule-promoter")
     expect(ids).toContain("queue-watchdog")

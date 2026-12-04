@@ -24,6 +24,7 @@ import {
   EVENTS_QUEUE_NAME,
   INTAKE_QUEUE_NAME,
   MONITORING_QUEUE_NAME,
+  EVERFLOW_REFRESH_JOB_NAME,
   OPTIZMO_SYNC_JOB_NAME,
   OPTIZMO_SYNC_WORKER_CONCURRENCY,
   SCHEDULE_PROMOTER_JOB_NAME,
@@ -55,6 +56,7 @@ import {
   type DispatchSendJobData,
   type DnsCheckJobData,
   type EventsJobData,
+  type EverflowRefreshJobData,
   type OptizmoSyncJobData,
   type SendEmailJobData,
 } from "@workspace/shared"
@@ -70,6 +72,7 @@ import { processCsvIngestJob } from "./csv-ingest.js"
 import { processDispatchSendJob } from "./dispatch-send.js"
 import { processEventsJob } from "./events-writer.js"
 import { enqueueSmtpDeliveryEvent } from "./smtp-delivery-event.js"
+import { handleEverflowRefreshJob } from "./everflow-refresh.js"
 import { handleOptizmoSyncJob } from "./optizmo-sync.js"
 import { processProviderMetricsPull } from "./provider-metrics-pull.js"
 import {
@@ -419,6 +422,14 @@ async function main(): Promise<void> {
         withJobLogs(SYNC_QUEUE_NAME, job, async () => {
           if (job.name === OPTIZMO_SYNC_JOB_NAME) {
             await handleOptizmoSyncJob(job.data as OptizmoSyncJobData, {
+              db,
+              env,
+              syncQueue: activeSyncQueue,
+            })
+            return
+          }
+          if (job.name === EVERFLOW_REFRESH_JOB_NAME) {
+            await handleEverflowRefreshJob(job.data as EverflowRefreshJobData, {
               db,
               env,
               syncQueue: activeSyncQueue,

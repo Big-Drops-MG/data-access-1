@@ -1,11 +1,12 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
+import { useState } from "react"
 
 import { InlineErrorCard } from "@/components/app/inline-error-card"
 import { PageHeader } from "@/components/app/page-header"
-import { fetchOffers } from "@/features/offers/api"
+import { fetchOffers, refreshOffer } from "@/features/offers/api"
 import {
   offersOutlineControl,
   offersPrimaryControl,
@@ -18,9 +19,34 @@ type OffersPageProps = {
 }
 
 export function OffersPage({ canImportOffer = false }: OffersPageProps) {
+  const queryClient = useQueryClient()
+  const [refreshError, setRefreshError] = useState<string | null>(null)
+  const [refreshingId, setRefreshingId] = useState<string | null>(null)
+
   const list = useQuery({
     queryKey: listQueryKey("offers", { status: "active", limit: 200 }),
     queryFn: () => fetchOffers({ status: "active", limit: 200 }),
+  })
+
+  const refresh = useMutation({
+    mutationFn: (offerId: string) => refreshOffer(offerId),
+    onMutate: (offerId) => {
+      setRefreshError(null)
+      setRefreshingId(offerId)
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: listQueryKey("offers", { status: "active", limit: 200 }),
+      })
+    },
+    onError: (error) => {
+      setRefreshError(
+        isApiError(error) ? error.message : "Could not refresh offer."
+      )
+    },
+    onSettled: () => {
+      setRefreshingId(null)
+    },
   })
 
   const rows = list.data?.data ?? []
@@ -57,6 +83,13 @@ export function OffersPage({ canImportOffer = false }: OffersPageProps) {
         />
       ) : null}
 
+      {refreshError ? (
+        <InlineErrorCard
+          message={refreshError}
+          onRetry={() => setRefreshError(null)}
+        />
+      ) : null}
+
       <section
         aria-label="Offer list"
         className="overflow-hidden rounded-xl border border-border bg-surface"
@@ -79,13 +112,18 @@ export function OffersPage({ canImportOffer = false }: OffersPageProps) {
               <th scope="col" className="px-4 py-3 font-medium">
                 Last synced
               </th>
+              {canImportOffer ? (
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Actions
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
             {list.isLoading ? (
               <tr>
                 <td
-                  colSpan={5}
+                  colSpan={canImportOffer ? 6 : 5}
                   className="px-4 py-8 text-fg-muted"
                   data-testid="offers-list-loading"
                 >
@@ -95,7 +133,10 @@ export function OffersPage({ canImportOffer = false }: OffersPageProps) {
             ) : null}
             {!list.isLoading && rows.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-fg-muted">
+                <td
+                  colSpan={canImportOffer ? 6 : 5}
+                  className="px-4 py-8 text-fg-muted"
+                >
                   No offers yet.
                   {canImportOffer ? (
                     <>
@@ -128,6 +169,27 @@ export function OffersPage({ canImportOffer = false }: OffersPageProps) {
                     ? new Date(row.last_synced_at).toLocaleString()
                     : "—"}
                 </td>
+                {canImportOffer ? (
+                  <td className="px-4 py-3">
+                    {row.everflow_offer_id != null ? (
+                      <button
+                        type="button"
+                        className={offersOutlineControl()}
+                        data-testid={`offers-refresh-${row.id}`}
+                        disabled={refreshingId === row.id || refresh.isPending}
+                        onClick={() => {
+                          refresh.mutate(row.id)
+                        }}
+                      >
+                        {refreshingId === row.id
+                          ? "Refreshing…"
+                          : "Refresh from Everflow"}
+                      </button>
+                    ) : (
+                      <span className="text-fg-muted">—</span>
+                    )}
+                  </td>
+                ) : null}
               </tr>
             ))}
           </tbody>

@@ -11,6 +11,7 @@ import {
   enqueueOptizmoSyncJob,
   isUniqueViolation,
   recordIntegrationResult,
+  refreshOfferFromEverflow,
   writeAudit,
 } from "@workspace/shared"
 import { getContextLogger } from "@workspace/logger"
@@ -269,4 +270,48 @@ export async function importOfferFromEverflow(
     }
     throw error
   }
+}
+
+type RefreshDeps = {
+  db?: Database
+  fetchOffer?: (offerId: number) => Promise<EverflowOfferDetail>
+  encryptionKey?: string
+  now?: Date
+  enqueueOptizmoSync?: (offerId: string) => Promise<void>
+}
+
+export async function refreshOfferById(
+  offerId: string,
+  actor: OfferActor,
+  deps: RefreshDeps = {}
+): Promise<OfferJson> {
+  const db = deps.db ?? getDb()
+  let syncQueue: ReturnType<typeof getSyncQueue> | undefined
+  try {
+    syncQueue = getSyncQueue()
+  } catch {
+    syncQueue = undefined
+  }
+  const result = await refreshOfferFromEverflow(offerId, {
+    db,
+    env: {
+      EVERFLOW_API_KEY: process.env.EVERFLOW_API_KEY,
+      EVERFLOW_API_BASE_URL: process.env.EVERFLOW_API_BASE_URL,
+      APP_ENCRYPTION_KEY: process.env.APP_ENCRYPTION_KEY,
+    },
+    actor: {
+      type: "user",
+      id: actor.userId,
+      requestId: actor.requestId ?? null,
+    },
+    trigger: "manual",
+    ...(syncQueue ? { syncQueue } : {}),
+    ...(deps.fetchOffer ? { fetchOffer: deps.fetchOffer } : {}),
+    ...(deps.encryptionKey ? { encryptionKey: deps.encryptionKey } : {}),
+    ...(deps.now ? { now: deps.now } : {}),
+    ...(deps.enqueueOptizmoSync
+      ? { enqueueOptizmoSync: deps.enqueueOptizmoSync }
+      : {}),
+  })
+  return serializeOffer(result.row)
 }
