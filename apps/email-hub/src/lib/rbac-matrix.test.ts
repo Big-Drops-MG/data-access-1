@@ -104,6 +104,11 @@ const SD4_API_EXPECTATIONS: ReadonlyArray<{
   },
   { method: "POST", path: "/api/templates", sd4MinRole: "operator" },
   { method: "POST", path: "/api/offers", sd4MinRole: "admin" },
+  {
+    method: "POST",
+    path: `/api/offers/${SAMPLE_ID}/refresh`,
+    sd4MinRole: "admin",
+  },
   { method: "GET", path: "/api/suppressions", sd4MinRole: "viewer" },
   { method: "POST", path: "/api/suppressions", sd4MinRole: "operator" },
   {

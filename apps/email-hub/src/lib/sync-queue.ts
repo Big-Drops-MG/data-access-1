@@ -5,10 +5,12 @@ import {
   BULLMQ_PREFIX,
   SYNC_QUEUE_NAME,
   type ArohaaTierSyncJobData,
+  type EverflowRefreshJobData,
   type OptizmoSyncJobData,
 } from "@workspace/shared"
 
-export type SyncQueueJobData = OptizmoSyncJobData | ArohaaTierSyncJobData
+export type SyncQueueJobData =
+  OptizmoSyncJobData | ArohaaTierSyncJobData | EverflowRefreshJobData
 
 let queue: Queue<SyncQueueJobData> | undefined
 

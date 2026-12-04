@@ -6,8 +6,10 @@ import { AppError } from "@workspace/shared"
 
 const writeAudit = vi.hoisted(() => vi.fn())
 const recordIntegrationResult = vi.hoisted(() => vi.fn())
+const refreshOfferFromEverflow = vi.hoisted(() => vi.fn())
 const encryptWithAppKey = vi.hoisted(() => vi.fn())
 const readAppEncryptionKeyFromEnv = vi.hoisted(() => vi.fn())
+const getSyncQueue = vi.hoisted(() => vi.fn())
 
 vi.mock("@workspace/shared", async (importOriginal) => {
   const actual = (await importOriginal()) as typeof SharedModule
@@ -15,6 +17,7 @@ vi.mock("@workspace/shared", async (importOriginal) => {
     ...actual,
     writeAudit,
     recordIntegrationResult,
+    refreshOfferFromEverflow,
   }
 })
 
@@ -23,10 +26,15 @@ vi.mock("@/lib/crypto/app-encryption", () => ({
   readAppEncryptionKeyFromEnv,
 }))
 
+vi.mock("@/lib/sync-queue", () => ({
+  getSyncQueue,
+}))
+
 import {
   getOfferByEverflowId,
   importOfferFromEverflow,
   listOffers,
+  refreshOfferById,
 } from "./service"
 
 function query(result: unknown) {
@@ -230,5 +238,101 @@ describe("importOfferFromEverflow", () => {
       })
     )
     expect(db.transaction).not.toHaveBeenCalled()
+  })
+})
+
+describe("refreshOfferById", () => {
+  beforeEach(() => {
+    refreshOfferFromEverflow.mockReset()
+    getSyncQueue.mockReset()
+  })
+
+  it("refreshes through shared Everflow refresh and serializes the row", async () => {
+    const syncQueue = { add: vi.fn(), getJob: vi.fn() }
+    getSyncQueue.mockReturnValue(syncQueue)
+    refreshOfferFromEverflow.mockResolvedValue({
+      kind: "offer",
+      offerId: storedOffer.id,
+      everflowOfferId: 2049,
+      unsubscribeUrlChanged: false,
+      mailerKeyUpdated: false,
+      row: storedOffer,
+    })
+
+    const result = await refreshOfferById(
+      storedOffer.id,
+      { userId: "user-1", requestId: "req-1" },
+      {
+        db: {} as never as Database,
+        now: at,
+        encryptionKey: "enc-key",
+        enqueueOptizmoSync: async () => undefined,
+        fetchOffer: async () => ({
+          network_offer_id: 2049,
+          name: "Q4 relaunch",
+          offer_status: "active",
+          tracking_url: "https://track.example/x",
+          impression_tracking_url: null,
+          redirect_tracking_url: null,
+          subject_lines: ["Subject A"],
+          from_lines: ["From A"],
+          creatives: [],
+          urls: [],
+          unsubscribe_url: "https://unsub.example/o",
+          suppression_file_url: null,
+          optizmo_mailer_access_key: null,
+        }),
+      }
+    )
+
+    expect(refreshOfferFromEverflow).toHaveBeenCalledWith(
+      storedOffer.id,
+      expect.objectContaining({
+        trigger: "manual",
+        syncQueue,
+        actor: {
+          type: "user",
+          id: "user-1",
+          requestId: "req-1",
+        },
+        encryptionKey: "enc-key",
+        now: at,
+      })
+    )
+    expect(result).toMatchObject({
+      id: storedOffer.id,
+      everflow_offer_id: 2049,
+      has_optizmo_mailer_access_key: true,
+    })
+    expect(JSON.stringify(result)).not.toContain("enc.key")
+  })
+
+  it("continues when sync queue is unavailable", async () => {
+    getSyncQueue.mockImplementation(() => {
+      throw new Error("REDIS_URL is not configured")
+    })
+    refreshOfferFromEverflow.mockResolvedValue({
+      kind: "offer",
+      offerId: storedOffer.id,
+      everflowOfferId: 2049,
+      unsubscribeUrlChanged: false,
+      mailerKeyUpdated: false,
+      row: storedOffer,
+    })
+
+    await refreshOfferById(
+      storedOffer.id,
+      { userId: "user-1" },
+      {
+        db: {} as never as Database,
+      }
+    )
+
+    expect(refreshOfferFromEverflow).toHaveBeenCalledWith(
+      storedOffer.id,
+      expect.not.objectContaining({
+        syncQueue: expect.anything(),
+      })
+    )
   })
 })
