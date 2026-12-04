@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { uuidSchema } from "@workspace/shared"
+
 export const offerListQuerySchema = z
   .object({
     limit: z.coerce.number().int().min(1).max(200).default(100),
@@ -22,5 +24,11 @@ export const everflowOfferIdParamSchema = z
       .number()
       .int()
       .positive("Everflow offer ID must be a positive integer"),
+  })
+  .strict()
+
+export const offerIdParamSchema = z
+  .object({
+    id: uuidSchema,
   })
   .strict()

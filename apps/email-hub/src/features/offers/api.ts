@@ -35,3 +35,12 @@ export function fetchOfferByEverflowId(
     `/api/offers/${encodeURIComponent(String(everflowOfferId))}`
   )
 }
+
+export function refreshOffer(offerId: string): Promise<OfferJson> {
+  return apiJson<OfferJson>(
+    `/api/offers/${encodeURIComponent(offerId)}/refresh`,
+    {
+      method: "POST",
+    }
+  )
+}
