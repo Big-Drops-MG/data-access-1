@@ -115,16 +115,22 @@ export function buildUnsubscribeUrl(input: {
   const origin = input.origin?.trim().replace(/\/+$/, "") ?? ""
   const secret = input.secret?.trim() ?? ""
   if (origin === "" || secret === "") {
-    throw new UnsubscribeTokenError("Unsubscribe URL is not configured")
+    throw new UnsubscribeTokenError(
+      "Hub unsubscribe origin or secret is not configured"
+    )
   }
   let parsed: URL
   try {
     parsed = new URL(origin)
   } catch {
-    throw new UnsubscribeTokenError("Unsubscribe URL is not configured")
+    throw new UnsubscribeTokenError(
+      "Hub unsubscribe origin must be an http(s) URL"
+    )
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new UnsubscribeTokenError("Unsubscribe URL is not configured")
+    throw new UnsubscribeTokenError(
+      "Hub unsubscribe origin must be an http(s) URL"
+    )
   }
   const token = signUnsubscribeToken(secret, input.messageId, {
     now: input.now,
@@ -153,7 +159,7 @@ function normalizeSecrets(
 function canonicalMessageId(messageId: string): string {
   const parsed = uuidSchema.safeParse(messageId)
   if (!parsed.success) {
-    throw new UnsubscribeTokenError("Unsubscribe URL is not configured")
+    throw new UnsubscribeTokenError("Invalid message id for unsubscribe token")
   }
   return parsed.data
 }

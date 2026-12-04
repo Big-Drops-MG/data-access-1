@@ -12,6 +12,7 @@ import {
   SEND_EMAIL_WORKER_CONCURRENCY,
   SendingSafetyBlockedError,
   sendEmailWorkerOptions,
+  sendFailureReason,
   type QueuedSendContext,
   type SendEmailJobDeps,
 } from "./send-email.js"
@@ -196,18 +197,44 @@ describe("renderQueuedEmail", { timeout: 20_000 }, () => {
         ...queuedContext(),
         unsubscribeUrl: undefined,
       })
-    ).rejects.toMatchObject({ code: "compliance" })
+    ).rejects.toMatchObject({
+      code: "compliance",
+      message: "Offer unsubscribe URL is missing",
+    })
   })
 
-  it("does not render when compliance data is missing", async () => {
+  it("surfaces Hub unsubscribe config failures distinctly", async () => {
     await expect(
       renderQueuedEmail({
         ...queuedContext(),
         emailType: "thank_you",
         unsubscribeUrl: undefined,
-        postalAddress: undefined,
+        postalAddress: "100 Test Street, Austin, TX 78701",
       })
-    ).rejects.toMatchObject({ code: "compliance" })
+    ).rejects.toMatchObject({
+      code: "compliance",
+      message: "Hub unsubscribe origin or secret is not configured",
+    })
+  })
+
+  it("rejects a blank postal address after Hub unsubscribe is configured", async () => {
+    await expect(
+      renderQueuedEmail(
+        {
+          ...queuedContext(),
+          emailType: "thank_you",
+          unsubscribeUrl: undefined,
+          postalAddress: undefined,
+        },
+        {
+          origin: "http://127.0.0.1:3000",
+          secret: "test-unsubscribe-secret",
+        }
+      )
+    ).rejects.toMatchObject({
+      code: "compliance",
+      message: "Postal address is required",
+    })
   })
 })
 
@@ -230,6 +257,25 @@ describe("classifySendFailure", () => {
         new TemplateRenderError("timeout", "Rendering exceeded 5000ms")
       )
     ).toBe("rejected")
+  })
+
+  it("keeps distinct compliance reasons in failure_reason", () => {
+    const postal = new TemplateRenderError(
+      "compliance",
+      "Postal address is required"
+    )
+    expect(classifySendFailure(postal)).toBe("rejected")
+    expect(sendFailureReason(postal)).toBe(
+      "TemplateRenderError: Postal address is required"
+    )
+    expect(
+      sendFailureReason(
+        new TemplateRenderError(
+          "compliance",
+          "Offer unsubscribe URL is missing"
+        )
+      )
+    ).toBe("TemplateRenderError: Offer unsubscribe URL is missing")
   })
 
   it("rejects MessageRejected and local transport errors", () => {

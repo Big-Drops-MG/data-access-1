@@ -107,10 +107,7 @@ export async function renderEmailTemplate(
 function assertUnsubscribeUrl(value: string): string {
   const trimmed = value.trim()
   if (trimmed === "") {
-    throw new TemplateRenderError(
-      "compliance",
-      "Unsubscribe URL and postal address are required"
-    )
+    throw new TemplateRenderError("compliance", "Unsubscribe URL is required")
   }
   let url: URL
   try {
@@ -133,10 +130,7 @@ function assertUnsubscribeUrl(value: string): string {
 function assertPostalAddress(value: string): string {
   const trimmed = value.trim()
   if (trimmed === "") {
-    throw new TemplateRenderError(
-      "compliance",
-      "Unsubscribe URL and postal address are required"
-    )
+    throw new TemplateRenderError("compliance", "Postal address is required")
   }
   if (hasControlCharacter(trimmed)) {
     throw new TemplateRenderError(
