@@ -10,6 +10,7 @@ export type SenderJson = {
   from_name: string
   from_email: string
   reply_to: string | null
+  postal_address: string | null
   status: Sender["status"]
   version: number
   offer_id: string | null
@@ -30,6 +31,7 @@ export function serializeSender(
     from_name: row.fromName,
     from_email: row.fromEmail,
     reply_to: row.replyTo,
+    postal_address: row.postalAddress ?? null,
     status: row.status,
     version: row.version,
     offer_id: row.offerId ?? null,

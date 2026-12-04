@@ -31,6 +31,26 @@ export const senderStatusSchema = z.enum([
   "pending_verification",
 ])
 
+function hasControlCharacter(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+    if (code <= 31 || code === 127) {
+      return true
+    }
+  }
+  return false
+}
+
+export const postalAddressSchema = z
+  .string()
+  .trim()
+  .min(1, "Postal address is required")
+  .max(500)
+  .refine(
+    (value) => !hasControlCharacter(value),
+    "Postal address contains invalid characters"
+  )
+
 export const senderListQuerySchema = paginationSchema
   .extend({
     cursor: uuidSchema.optional(),
@@ -45,6 +65,7 @@ export const createSenderBodySchema = z
     domain_id: uuidSchema,
     from_name: z.string().trim().min(1).max(200),
     local_part: localPartSchema,
+    postal_address: postalAddressSchema,
     reply_to: emailSchema.nullable().optional(),
     offer_id: uuidSchema.optional(),
   })
@@ -55,6 +76,7 @@ export const updateSenderBodySchema = z
     version: z.number().int().positive(),
     from_name: z.string().trim().min(1).max(200).optional(),
     local_part: localPartSchema.optional(),
+    postal_address: postalAddressSchema.optional(),
     reply_to: emailSchema.nullable().optional(),
     status: senderStatusSchema.optional(),
   })
@@ -63,11 +85,12 @@ export const updateSenderBodySchema = z
     (body) =>
       body.from_name !== undefined ||
       body.local_part !== undefined ||
+      body.postal_address !== undefined ||
       body.reply_to !== undefined ||
       body.status !== undefined,
     {
       message:
-        "At least one of from_name, local_part, reply_to, or status is required",
+        "At least one of from_name, local_part, postal_address, reply_to, or status is required",
     }
   )
 

@@ -39,6 +39,7 @@ export {
 } from "./audit.js"
 export {
   assertMergeDataHasRequiredTags,
+  assertSenderHasPostalAddress,
   findOrCreateRecipient,
   insertQueuedMessage,
   loadRouteSendAssets,

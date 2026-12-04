@@ -13,6 +13,7 @@ import type * as SendChecks from "./send-checks.js"
 import { insertSkippedSendCheckMessage, runSendChecks } from "./send-checks.js"
 import {
   assertMergeDataHasRequiredTags,
+  assertSenderHasPostalAddress,
   findOrCreateRecipient,
   lockRecipientTx,
   noRouteAlertDedupeKey,
@@ -98,6 +99,7 @@ const senderRow = {
   fromName: "Ops",
   fromEmail: "ops@example.com",
   replyTo: null,
+  postalAddress: "100 Test Street, Austin, TX 78701",
   status: "active",
   version: 1,
   createdBy: routeRow.createdBy,
@@ -423,6 +425,29 @@ describe("requiredMergeTagNames / assertMergeDataHasRequiredTags", () => {
         { count: "number", opted_in: "boolean" }
       )
     ).not.toThrow()
+  })
+})
+
+describe("assertSenderHasPostalAddress", () => {
+  it("passes when postal address is present", () => {
+    expect(() => assertSenderHasPostalAddress(senderRow)).not.toThrow()
+  })
+
+  it("throws 422 when postal address is missing", () => {
+    let thrown: unknown
+    try {
+      assertSenderHasPostalAddress({
+        ...senderRow,
+        postalAddress: "   ",
+      })
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown).toMatchObject({
+      code: "validation_failed",
+      status: 422,
+      details: [{ path: "postal_address" }],
+    } satisfies Partial<AppError>)
   })
 })
 
