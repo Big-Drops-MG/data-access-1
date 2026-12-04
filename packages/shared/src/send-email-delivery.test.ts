@@ -227,6 +227,48 @@ describe("loadQueuedSend", () => {
       }
     )
   })
+
+  it("reads the current offer unsubscribe URL after an Everflow URL change", async () => {
+    const withOffer = {
+      ...queuedMessage,
+      offerId: "0192f6c0-7a3e-7c1e-8d2b-3f6a5b8c1d49",
+    }
+    const db = fakeDb([
+      { value: [withOffer] },
+      { value: [recipient] },
+      {
+        value: [
+          {
+            subject: "Hello",
+            bodySource: "<p>Hi</p>",
+            categoryId: context.categoryId,
+          },
+        ],
+      },
+      {
+        value: [
+          {
+            fromName: "Hub",
+            fromEmail: "news@example.com",
+            replyTo: null,
+            postalAddress: "100 Factory Street",
+          },
+        ],
+      },
+      {
+        value: [{ unsubscribeUrl: "https://everflow.example/unsub/new" }],
+      },
+    ])
+    await expect(loadQueuedSend(db as never, messageId)).resolves.toMatchObject(
+      {
+        state: "queued",
+        context: {
+          offerId: withOffer.offerId,
+          unsubscribeUrl: "https://everflow.example/unsub/new",
+        },
+      }
+    )
+  })
 })
 
 describe("queued send writes", () => {
