@@ -43,6 +43,7 @@ describe("schedulers catalog", () => {
     expect(ids).toContain("schedule-promoter")
     expect(ids).toContain("queue-watchdog")
     expect(ids).toContain(SES_HEALTH_JOB_NAME)
+    expect(ids).toContain("arohaa-feedback-sync")
   })
 
   it("schedules blocklist-check every 6 hours in prod only", () => {
