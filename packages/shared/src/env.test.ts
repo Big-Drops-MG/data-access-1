@@ -16,12 +16,13 @@ const baseWorkerEnv = {
   MAIL_TRANSPORT: "smtp",
   SMTP_HOST: "localhost",
   SMTP_PORT: "1025",
+  BETTER_AUTH_URL: "http://localhost:3000",
+  UNSUBSCRIBE_TOKEN_SECRET: "dev-unsubscribe-token-secret-change-me",
 } as const
 
 const baseWebEnv = {
   ...baseWorkerEnv,
   BETTER_AUTH_SECRET: "dev-better-auth-secret-change-me",
-  BETTER_AUTH_URL: "http://localhost:3000",
   GOOGLE_CLIENT_ID: "google-client-id",
   GOOGLE_CLIENT_SECRET: "google-client-secret",
 } as const
@@ -190,6 +191,18 @@ describe("parseServerEnv", () => {
     expect(() => parseServerEnv({ ...baseWorkerEnv }, "web")).toThrow(
       /BETTER_AUTH_SECRET/
     )
+  })
+
+  it("requires BETTER_AUTH_URL and UNSUBSCRIBE_TOKEN_SECRET for worker", () => {
+    expect(() =>
+      parseServerEnv({ ...baseWorkerEnv, BETTER_AUTH_URL: undefined }, "worker")
+    ).toThrow(/BETTER_AUTH_URL/)
+    expect(() =>
+      parseServerEnv(
+        { ...baseWorkerEnv, UNSUBSCRIBE_TOKEN_SECRET: undefined },
+        "worker"
+      )
+    ).toThrow(/UNSUBSCRIBE_TOKEN_SECRET/)
   })
 })
 
