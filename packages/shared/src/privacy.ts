@@ -77,6 +77,8 @@ export type PrivacyExport = {
     provider: string | null
     status: FeedbackItem["status"]
     decision: FeedbackItem["decision"]
+    response_payload: Record<string, unknown> | null
+    arohaa_submission_id: string | null
     created_at: string
     updated_at: string
   }>
@@ -251,6 +253,8 @@ export async function exportPrivacyData(
       provider: item.provider,
       status: item.status,
       decision: item.decision,
+      response_payload: item.responsePayload ?? null,
+      arohaa_submission_id: item.arohaaSubmissionId ?? null,
       created_at: item.createdAt.toISOString(),
       updated_at: item.updatedAt.toISOString(),
     })),

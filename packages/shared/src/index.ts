@@ -291,6 +291,37 @@ export {
   type ProcessArohaaTierSyncDeps,
 } from "./arohaa-tier-sync.js"
 export {
+  AROHAA_FEEDBACK_SYNC_JOB_NAME,
+  AROHAA_FEEDBACK_SYNC_JOB_OPTIONS,
+  arohaaFeedbackSyncJobId,
+  createEnqueueArohaaFeedbackSync,
+  enqueueArohaaFeedbackSync,
+  type ArohaaFeedbackSyncJobData,
+  type ArohaaFeedbackSyncTrigger,
+} from "./arohaa-feedback-queue.js"
+export {
+  AROHAA_FEEDBACK_DEFAULT_PATH,
+  AROHAA_FEEDBACK_HTTP_TIMEOUT_MS,
+  AROHAA_FEEDBACK_PAGE_LIMIT,
+  ArohaaFeedbackClientError,
+  arohaaFeedbackListResponseSchema,
+  arohaaFeedbackSubmissionSchema,
+  createArohaaFeedbackClient,
+  type ArohaaFeedbackClient,
+  type ArohaaFeedbackListResponse,
+  type ArohaaFeedbackSubmission,
+} from "./arohaa-feedback-client.js"
+export {
+  AROHAA_FEEDBACK_INTEGRATION_NAME,
+  buildFeedbackResponsePayload,
+  feedbackFormDedupeHash,
+  insertFeedbackFormSubmission,
+  processArohaaFeedbackSyncJob,
+  type ArohaaFeedbackSyncEnv,
+  type ArohaaFeedbackSyncResult,
+  type ProcessArohaaFeedbackSyncDeps,
+} from "./arohaa-feedback-sync.js"
+export {
   OPTIZMO_DEFAULT_BASE_URL,
   OPTIZMO_GETFILE_TIMEOUT_MS,
   OPTIZMO_HTTP_TIMEOUT_MS,

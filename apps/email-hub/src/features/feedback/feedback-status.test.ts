@@ -30,6 +30,8 @@ function item(overrides: Partial<FeedbackListItem> = {}): FeedbackListItem {
     decision: null,
     decided_by: null,
     decided_at: null,
+    response_payload: null,
+    arohaa_submission_id: null,
     created_at: "2026-11-10T12:00:00.000Z",
     updated_at: "2026-11-10T12:00:00.000Z",
     ...overrides,

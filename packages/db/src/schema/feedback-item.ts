@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm"
 import {
   check,
   index,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -62,6 +63,8 @@ export const feedbackItem = pgTable(
     }),
     decidedAt: timestamp("decided_at", { withTimezone: true, mode: "date" }),
     dedupeHash: text("dedupe_hash").notNull(),
+    responsePayload: jsonb("response_payload").$type<Record<string, unknown>>(),
+    arohaaSubmissionId: text("arohaa_submission_id"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .notNull()
       .defaultNow(),
@@ -71,6 +74,9 @@ export const feedbackItem = pgTable(
   },
   (table) => [
     uniqueIndex("feedback_item_dedupe_hash_unique").on(table.dedupeHash),
+    uniqueIndex("feedback_item_arohaa_submission_id_unique").on(
+      table.arohaaSubmissionId
+    ),
     index("feedback_item_status_created_at_idx").on(
       table.status,
       table.createdAt

@@ -25,6 +25,8 @@ export const MOCK_FEEDBACK_RESPONSES: readonly FeedbackListItem[] = [
     decided_by: null,
     decided_at: null,
     created_at: isoHoursAgo(54),
+    response_payload: null,
+    arohaa_submission_id: null,
     updated_at: isoHoursAgo(54),
   },
   {
@@ -44,6 +46,8 @@ export const MOCK_FEEDBACK_RESPONSES: readonly FeedbackListItem[] = [
     decided_by: null,
     decided_at: null,
     created_at: isoHoursAgo(6),
+    response_payload: null,
+    arohaa_submission_id: null,
     updated_at: isoHoursAgo(6),
   },
   {
@@ -63,6 +67,8 @@ export const MOCK_FEEDBACK_RESPONSES: readonly FeedbackListItem[] = [
     decided_by: null,
     decided_at: null,
     created_at: isoHoursAgo(14),
+    response_payload: null,
+    arohaa_submission_id: null,
     updated_at: isoHoursAgo(0.2),
   },
   {
@@ -82,6 +88,8 @@ export const MOCK_FEEDBACK_RESPONSES: readonly FeedbackListItem[] = [
     decided_by: "019a0000-0000-7000-8000-00000000d001",
     decided_at: isoHoursAgo(3),
     created_at: isoHoursAgo(28),
+    response_payload: null,
+    arohaa_submission_id: null,
     updated_at: isoHoursAgo(3),
   },
   {
@@ -101,6 +109,8 @@ export const MOCK_FEEDBACK_RESPONSES: readonly FeedbackListItem[] = [
     decided_by: "019a0000-0000-7000-8000-00000000d001",
     decided_at: isoHoursAgo(10),
     created_at: isoHoursAgo(36),
+    response_payload: null,
+    arohaa_submission_id: null,
     updated_at: isoHoursAgo(10),
   },
 ]
