@@ -207,6 +207,20 @@ describe("dashboard lists", () => {
     )
   })
 
+  it("surfaces Everflow unsubscribe URL change messages", () => {
+    expect(
+      alertHeadline(
+        alert({
+          type: "offer_unsubscribe_url_changed",
+          payload: {
+            message: "Offer unsubscribe URL changed on Everflow refresh",
+            unsubscribe_url: "https://unsub.example/new",
+          },
+        })
+      )
+    ).toBe("Offer unsubscribe URL changed on Everflow refresh")
+  })
+
   it("filters sends by the schedule control and newest first", () => {
     const recent = [
       send({

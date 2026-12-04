@@ -298,6 +298,58 @@ describe("refreshOfferFromEverflow", () => {
     )
   })
 
+  it("reuses one dedupe key when the unsubscribe URL changes again", async () => {
+    const first = {
+      ...storedOffer,
+      unsubscribeUrl: "https://unsub.example/new",
+    }
+    const second = {
+      ...storedOffer,
+      unsubscribeUrl: "https://unsub.example/newer",
+    }
+    const dbFirst = dbWithOffer(storedOffer, first)
+    const dbSecond = dbWithOffer(first, second)
+
+    await refreshOfferFromEverflow(OFFER_ID, {
+      db: dbFirst as never as Database,
+      env: { EVERFLOW_API_KEY: "key" },
+      now: at,
+      fetchOffer: async () =>
+        detail({ unsubscribe_url: "https://unsub.example/new" }),
+    })
+    await refreshOfferFromEverflow(OFFER_ID, {
+      db: dbSecond as never as Database,
+      env: { EVERFLOW_API_KEY: "key" },
+      now: at,
+      fetchOffer: async () =>
+        detail({ unsubscribe_url: "https://unsub.example/newer" }),
+    })
+
+    const urlChangeAlerts = openAlert.mock.calls.filter(
+      (call) => call[1]?.type === OFFER_UNSUBSCRIBE_URL_CHANGED_ALERT_TYPE
+    )
+    expect(urlChangeAlerts).toHaveLength(2)
+    expect(urlChangeAlerts[0]?.[1]).toMatchObject({
+      dedupeKey: offerUnsubscribeUrlChangedDedupeKey(OFFER_ID),
+      severity: "warning",
+      refreshPayload: true,
+      payload: expect.objectContaining({
+        offer_id: OFFER_ID,
+        everflow_offer_id: 2049,
+        previous_unsubscribe_url: "https://unsub.example/old",
+        unsubscribe_url: "https://unsub.example/new",
+      }),
+    })
+    expect(urlChangeAlerts[1]?.[1]).toMatchObject({
+      dedupeKey: offerUnsubscribeUrlChangedDedupeKey(OFFER_ID),
+      refreshPayload: true,
+      payload: expect.objectContaining({
+        previous_unsubscribe_url: "https://unsub.example/new",
+        unsubscribe_url: "https://unsub.example/newer",
+      }),
+    })
+  })
+
   it("rejects missing offers", async () => {
     const db = {
       select: vi.fn(() => query([])),
