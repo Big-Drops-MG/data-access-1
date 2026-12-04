@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   mapEverflowOfferPayload,
@@ -99,9 +99,48 @@ describe("mapEverflowOfferPayload", () => {
       optizmo_mailer_access_key: "m-tqcj-w38-abc",
     })
   })
+
+  it("falls back to email_optout unsub_link and skips invalid entries", () => {
+    const mapped = mapEverflowOfferPayload({
+      network_offer_id: "2050",
+      name: "Fallback",
+      relationship: {
+        email_optout: {
+          suppression_file_link: "https://suppress.example/f",
+          unsub_link: "https://unsub.example/fallback",
+        },
+        creatives: {
+          entries: [{ name: "no-id" }, null, "bad"],
+        },
+        urls: {
+          entries: [{ name: "no-id" }, null],
+        },
+      },
+    })
+    expect(mapped.unsubscribe_url).toBe("https://unsub.example/fallback")
+    expect(mapped.suppression_file_url).toBe("https://suppress.example/f")
+    expect(mapped.offer_status).toBe("inactive")
+    expect(mapped.creatives).toEqual([])
+    expect(mapped.urls).toEqual([])
+    expect(mapped.optizmo_mailer_access_key).toBeNull()
+  })
+
+  it("rejects payloads missing required fields", () => {
+    expect(() =>
+      mapEverflowOfferPayload({ network_offer_id: 1, name: "" })
+    ).toThrow(
+      expect.objectContaining({
+        code: "unavailable",
+      })
+    )
+  })
 })
 
 describe("fetchEverflowOfferById", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
   it("calls the affiliate offer endpoint with the API key header", async () => {
     const fetchImpl = vi.fn(async () =>
       Response.json({
@@ -141,6 +180,130 @@ describe("fetchEverflowOfferById", () => {
     ).rejects.toMatchObject({ code: "not_found" })
   })
 
+  it("maps non-ok responses to unavailable", async () => {
+    await expect(
+      fetchEverflowOfferById(1, {
+        apiKey: "test-key",
+        fetchImpl: vi.fn(async () => new Response(null, { status: 503 })),
+      })
+    ).rejects.toMatchObject({
+      code: "unavailable",
+      details: [
+        expect.objectContaining({
+          message: "Everflow request failed (503)",
+        }),
+      ],
+    })
+  })
+
+  it("maps AbortError to timeout unavailable", async () => {
+    await expect(
+      fetchEverflowOfferById(1, {
+        apiKey: "test-key",
+        fetchImpl: vi.fn(async () => {
+          const error = new Error("aborted")
+          error.name = "AbortError"
+          throw error
+        }),
+      })
+    ).rejects.toMatchObject({
+      code: "unavailable",
+      details: [
+        expect.objectContaining({
+          message: "Everflow request timed out",
+        }),
+      ],
+    })
+  })
+
+  it("maps generic fetch failures with cause detail", async () => {
+    await expect(
+      fetchEverflowOfferById(1, {
+        apiKey: "test-key",
+        fetchImpl: vi.fn(async () => {
+          throw Object.assign(new Error("socket hung"), {
+            cause: { code: "ECONNRESET", message: "reset" },
+          })
+        }),
+      })
+    ).rejects.toMatchObject({
+      code: "unavailable",
+      details: [
+        expect.objectContaining({
+          message: expect.stringContaining("Everflow request failed"),
+        }),
+      ],
+    })
+  })
+
+  it("maps unknown thrown values to generic failure", async () => {
+    await expect(
+      fetchEverflowOfferById(1, {
+        apiKey: "test-key",
+        fetchImpl: vi.fn(async () => {
+          throw "boom"
+        }),
+      })
+    ).rejects.toMatchObject({
+      code: "unavailable",
+      details: [
+        expect.objectContaining({
+          message: "Everflow request failed",
+        }),
+      ],
+    })
+  })
+
+  it("maps failures that only include a cause message", async () => {
+    await expect(
+      fetchEverflowOfferById(1, {
+        apiKey: "test-key",
+        fetchImpl: vi.fn(async () => {
+          throw Object.assign(new Error("request failed"), {
+            cause: { message: "ENETUNREACH" },
+          })
+        }),
+      })
+    ).rejects.toMatchObject({
+      code: "unavailable",
+      details: [
+        expect.objectContaining({
+          message: expect.stringContaining("ENETUNREACH"),
+        }),
+      ],
+    })
+  })
+
+  it("maps object failures without a useful message to the generic text", async () => {
+    await expect(
+      fetchEverflowOfferById(1, {
+        apiKey: "test-key",
+        fetchImpl: vi.fn(async () => {
+          throw { cause: { code: 123 } }
+        }),
+      })
+    ).rejects.toMatchObject({
+      code: "unavailable",
+      details: [
+        expect.objectContaining({
+          message: "Everflow request failed",
+        }),
+      ],
+    })
+  })
+
+  it("requires EVERFLOW_API_KEY", async () => {
+    vi.stubEnv("EVERFLOW_API_KEY", "")
+    await expect(fetchEverflowOfferById(1, {})).rejects.toMatchObject({
+      code: "unavailable",
+      details: [
+        expect.objectContaining({
+          message: "EVERFLOW_API_KEY is not configured",
+        }),
+      ],
+    })
+  })
+
   it("treats empty EVERFLOW_API_BASE_URL as unset", async () => {
     vi.stubEnv("EVERFLOW_API_BASE_URL", "")
     const fetchImpl = vi.fn(async () =>
@@ -161,6 +324,5 @@ describe("fetchEverflowOfferById", () => {
       "https://api.eflow.team/v1/affiliates/offers/2049",
       expect.objectContaining({ method: "GET" })
     )
-    vi.unstubAllEnvs()
   })
 })

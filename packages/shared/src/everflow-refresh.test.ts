@@ -9,6 +9,7 @@ const writeAudit = vi.hoisted(() => vi.fn())
 const recordIntegrationResult = vi.hoisted(() => vi.fn())
 const encryptWithAppKey = vi.hoisted(() => vi.fn())
 const readAppEncryptionKeyFromEnv = vi.hoisted(() => vi.fn())
+const enqueueOptizmoSyncJob = vi.hoisted(() => vi.fn())
 
 vi.mock("./alerts.js", () => ({
   openAlert,
@@ -23,6 +24,10 @@ vi.mock("./integration-sync-state.js", () => ({
   recordIntegrationResult,
 }))
 
+vi.mock("./optizmo-queue.js", () => ({
+  enqueueOptizmoSyncJob,
+}))
+
 vi.mock("./app-encryption.js", () => ({
   AppEncryptionError: class AppEncryptionError extends Error {
     constructor(message: string) {
@@ -34,6 +39,7 @@ vi.mock("./app-encryption.js", () => ({
   readAppEncryptionKeyFromEnv,
 }))
 
+import { AppEncryptionError } from "./app-encryption.js"
 import {
   EVERFLOW_OFFER_REFRESH_FAILED_ALERT_TYPE,
   OFFER_UNSUBSCRIBE_URL_CHANGED_ALERT_TYPE,
@@ -71,6 +77,39 @@ const storedOffer = {
   updatedAt: at,
 }
 
+function detail(overrides: Record<string, unknown> = {}) {
+  return {
+    network_offer_id: 2049,
+    name: "Q4 relaunch v2",
+    offer_status: "active",
+    tracking_url: "https://track.example/x",
+    impression_tracking_url: null,
+    redirect_tracking_url: null,
+    subject_lines: ["Subject A"],
+    from_lines: ["From A"],
+    creatives: [
+      {
+        network_offer_creative_id: 1,
+        name: "CR1",
+        creative_type: "html",
+        creative_status: "active",
+        resource_url: "https://cdn.example/c",
+      },
+    ],
+    urls: [
+      {
+        network_offer_url_id: 10,
+        name: "Default",
+        preview_url: "https://preview.example",
+      },
+    ],
+    unsubscribe_url: "https://unsub.example/new",
+    suppression_file_url: "https://suppress.example/f",
+    optizmo_mailer_access_key: null as string | null,
+    ...overrides,
+  }
+}
+
 function query(result: unknown) {
   const q: Record<string, unknown> = {}
   const self = () => q
@@ -95,6 +134,18 @@ function query(result: unknown) {
   return q
 }
 
+function dbWithOffer(row: unknown, updated = row) {
+  return {
+    select: vi.fn(() => query([row])),
+    transaction: vi.fn(async (fn: (tx: Database) => Promise<unknown>) => {
+      const tx = {
+        update: vi.fn(() => query([updated])),
+      }
+      return fn(tx as never as Database)
+    }),
+  }
+}
+
 describe("normalizeStoredUnsubscribeUrl", () => {
   it("trims and nulls empty values", () => {
     expect(normalizeStoredUnsubscribeUrl(" https://a.example/u ")).toBe(
@@ -102,6 +153,7 @@ describe("normalizeStoredUnsubscribeUrl", () => {
     )
     expect(normalizeStoredUnsubscribeUrl("   ")).toBeNull()
     expect(normalizeStoredUnsubscribeUrl(null)).toBeNull()
+    expect(normalizeStoredUnsubscribeUrl(undefined)).toBeNull()
   })
 })
 
@@ -113,6 +165,7 @@ describe("refreshOfferFromEverflow", () => {
     recordIntegrationResult.mockReset()
     encryptWithAppKey.mockReset()
     readAppEncryptionKeyFromEnv.mockReset()
+    enqueueOptizmoSyncJob.mockReset()
     writeAudit.mockResolvedValue(undefined)
     openAlert.mockResolvedValue({ created: true })
     closeAlert.mockResolvedValue({ closed: true })
@@ -121,6 +174,7 @@ describe("refreshOfferFromEverflow", () => {
     readAppEncryptionKeyFromEnv.mockReturnValue(
       "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
     )
+    enqueueOptizmoSyncJob.mockResolvedValue(undefined)
   })
 
   it("updates the offer, alerts on unsubscribe URL change, and closes refresh-failed", async () => {
@@ -128,39 +182,18 @@ describe("refreshOfferFromEverflow", () => {
       ...storedOffer,
       unsubscribeUrl: "https://unsub.example/new",
       name: "Q4 relaunch v2",
+      status: "inactive" as const,
       updatedAt: at,
       lastSyncedAt: at,
     }
-    const db = {
-      select: vi.fn(() => query([storedOffer])),
-      transaction: vi.fn(async (fn: (tx: Database) => Promise<unknown>) => {
-        const tx = {
-          update: vi.fn(() => query([updated])),
-        }
-        return fn(tx as never as Database)
-      }),
-    }
+    const db = dbWithOffer(storedOffer, updated)
 
     const result = await refreshOfferFromEverflow(OFFER_ID, {
       db: db as never as Database,
       env: { EVERFLOW_API_KEY: "key" },
       now: at,
       actor: { type: "user", id: OFFER_ID },
-      fetchOffer: async () => ({
-        network_offer_id: 2049,
-        name: "Q4 relaunch v2",
-        offer_status: "active",
-        tracking_url: "https://track.example/x",
-        impression_tracking_url: null,
-        redirect_tracking_url: null,
-        subject_lines: ["Subject A"],
-        from_lines: ["From A"],
-        creatives: [],
-        urls: [],
-        unsubscribe_url: "https://unsub.example/new",
-        suppression_file_url: null,
-        optizmo_mailer_access_key: null,
-      }),
+      fetchOffer: async () => detail({ offer_status: "paused" }),
     })
 
     expect(result.unsubscribeUrlChanged).toBe(true)
@@ -215,37 +248,45 @@ describe("refreshOfferFromEverflow", () => {
     expect(db.transaction).not.toHaveBeenCalled()
   })
 
-  it("does not alert when unsubscribe URL is unchanged", async () => {
-    const updated = { ...storedOffer, name: "Same URL" }
+  it("opens refresh-failed for non-AppError fetch failures", async () => {
     const db = {
       select: vi.fn(() => query([storedOffer])),
-      transaction: vi.fn(async (fn: (tx: Database) => Promise<unknown>) => {
-        const tx = {
-          update: vi.fn(() => query([updated])),
-        }
-        return fn(tx as never as Database)
-      }),
+      transaction: vi.fn(),
     }
+
+    await expect(
+      refreshOfferFromEverflow(OFFER_ID, {
+        db: db as never as Database,
+        env: { EVERFLOW_API_KEY: "key" },
+        now: at,
+        fetchOffer: async () => {
+          throw new Error("network down")
+        },
+      })
+    ).rejects.toThrow("network down")
+
+    expect(openAlert).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({
+        payload: expect.objectContaining({ message: "network down" }),
+      })
+    )
+  })
+
+  it("does not alert when unsubscribe URL is unchanged", async () => {
+    const updated = { ...storedOffer, name: "Same URL" }
+    const db = dbWithOffer(storedOffer, updated)
 
     const result = await refreshOfferFromEverflow(OFFER_ID, {
       db: db as never as Database,
       env: { EVERFLOW_API_KEY: "key" },
       now: at,
-      fetchOffer: async () => ({
-        network_offer_id: 2049,
-        name: "Same URL",
-        offer_status: "active",
-        tracking_url: null,
-        impression_tracking_url: null,
-        redirect_tracking_url: null,
-        subject_lines: [],
-        from_lines: [],
-        creatives: [],
-        urls: [],
-        unsubscribe_url: " https://unsub.example/old ",
-        suppression_file_url: null,
-        optizmo_mailer_access_key: null,
-      }),
+      actor: { type: "system" },
+      fetchOffer: async () =>
+        detail({
+          name: "Same URL",
+          unsubscribe_url: " https://unsub.example/old ",
+        }),
     })
 
     expect(result.unsubscribeUrlChanged).toBe(false)
@@ -256,6 +297,244 @@ describe("refreshOfferFromEverflow", () => {
       })
     )
   })
+
+  it("rejects missing offers", async () => {
+    const db = {
+      select: vi.fn(() => query([])),
+      transaction: vi.fn(),
+    }
+    await expect(
+      refreshOfferFromEverflow(OFFER_ID, {
+        db: db as never as Database,
+        env: {},
+        fetchOffer: async () => detail(),
+      })
+    ).rejects.toMatchObject({ code: "not_found" })
+  })
+
+  it("rejects offers without an Everflow id", async () => {
+    const db = {
+      select: vi.fn(() => query([{ ...storedOffer, everflowOfferId: null }])),
+      transaction: vi.fn(),
+    }
+    await expect(
+      refreshOfferFromEverflow(OFFER_ID, {
+        db: db as never as Database,
+        env: {},
+        fetchOffer: async () => detail(),
+      })
+    ).rejects.toMatchObject({ code: "validation_failed" })
+  })
+
+  it("re-encrypts mailer key and enqueues Optizmo sync", async () => {
+    const updated = {
+      ...storedOffer,
+      hasOptizmoMailerAccessKey: true,
+      optizmoMailerAccessKeyEncrypted: "enc.new",
+    }
+    const db = dbWithOffer(storedOffer, updated)
+    const enqueueOptizmoSync = vi.fn(async () => undefined)
+
+    await refreshOfferFromEverflow(OFFER_ID, {
+      db: db as never as Database,
+      env: {
+        EVERFLOW_API_KEY: "key",
+        APP_ENCRYPTION_KEY: "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      },
+      now: at,
+      actor: { type: "user", id: OFFER_ID, requestId: OFFER_ID },
+      enqueueOptizmoSync,
+      fetchOffer: async () =>
+        detail({
+          unsubscribe_url: "https://unsub.example/old",
+          optizmo_mailer_access_key: "fresh-key",
+        }),
+    })
+
+    expect(encryptWithAppKey).toHaveBeenCalledWith(
+      "fresh-key",
+      "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    )
+    expect(enqueueOptizmoSync).toHaveBeenCalledWith(OFFER_ID)
+  })
+
+  it("uses syncQueue to enqueue Optizmo when no enqueue helper is provided", async () => {
+    const updated = {
+      ...storedOffer,
+      hasOptizmoMailerAccessKey: true,
+      optizmoMailerAccessKeyEncrypted: "enc.new",
+    }
+    const db = dbWithOffer(storedOffer, updated)
+    const syncQueue = { add: vi.fn(), getJob: vi.fn() }
+
+    await refreshOfferFromEverflow(OFFER_ID, {
+      db: db as never as Database,
+      env: {},
+      encryptionKey: "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      now: at,
+      syncQueue,
+      fetchOffer: async () =>
+        detail({
+          unsubscribe_url: "https://unsub.example/old",
+          optizmo_mailer_access_key: "fresh-key",
+        }),
+    })
+
+    expect(enqueueOptizmoSyncJob).toHaveBeenCalledWith(
+      syncQueue,
+      expect.objectContaining({
+        offerId: OFFER_ID,
+        trigger: "manual",
+      })
+    )
+  })
+
+  it("swallows Optizmo enqueue failures after refresh", async () => {
+    const updated = {
+      ...storedOffer,
+      hasOptizmoMailerAccessKey: true,
+      optizmoMailerAccessKeyEncrypted: "enc.new",
+    }
+    const db = dbWithOffer(storedOffer, updated)
+
+    await expect(
+      refreshOfferFromEverflow(OFFER_ID, {
+        db: db as never as Database,
+        env: {},
+        encryptionKey: "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        now: at,
+        enqueueOptizmoSync: async () => {
+          throw new Error("redis down")
+        },
+        fetchOffer: async () =>
+          detail({
+            unsubscribe_url: "https://unsub.example/old",
+            optizmo_mailer_access_key: "fresh-key",
+          }),
+      })
+    ).resolves.toMatchObject({ kind: "offer", offerId: OFFER_ID })
+  })
+
+  it("fails when encryption key cannot be read", async () => {
+    const db = {
+      select: vi.fn(() => query([storedOffer])),
+      transaction: vi.fn(),
+    }
+    readAppEncryptionKeyFromEnv.mockImplementation(() => {
+      throw new AppEncryptionError("APP_ENCRYPTION_KEY is not configured")
+    })
+
+    await expect(
+      refreshOfferFromEverflow(OFFER_ID, {
+        db: db as never as Database,
+        env: {},
+        now: at,
+        fetchOffer: async () =>
+          detail({ optizmo_mailer_access_key: "fresh-key" }),
+      })
+    ).rejects.toMatchObject({ code: "unavailable" })
+
+    expect(openAlert).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({
+        type: EVERFLOW_OFFER_REFRESH_FAILED_ALERT_TYPE,
+      })
+    )
+  })
+
+  it("fails when encrypting the mailer key fails", async () => {
+    const db = {
+      select: vi.fn(() => query([storedOffer])),
+      transaction: vi.fn(),
+    }
+    encryptWithAppKey.mockImplementation(() => {
+      throw new AppEncryptionError("bad key")
+    })
+
+    await expect(
+      refreshOfferFromEverflow(OFFER_ID, {
+        db: db as never as Database,
+        env: {},
+        encryptionKey: "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        now: at,
+        fetchOffer: async () =>
+          detail({ optizmo_mailer_access_key: "fresh-key" }),
+      })
+    ).rejects.toMatchObject({ code: "unavailable" })
+  })
+
+  it("marks non-active Everflow status as inactive and uses system audit actor", async () => {
+    const updated = {
+      ...storedOffer,
+      name: "Paused offer",
+      status: "inactive" as const,
+      unsubscribeUrl: "https://unsub.example/old",
+    }
+    const db = dbWithOffer(storedOffer, updated)
+
+    await refreshOfferFromEverflow(OFFER_ID, {
+      db: db as never as Database,
+      env: { EVERFLOW_API_KEY: "key" },
+      now: at,
+      fetchOffer: async () =>
+        detail({
+          name: "Paused offer",
+          offer_status: "paused",
+          unsubscribe_url: "https://unsub.example/old",
+        }),
+    })
+
+    expect(writeAudit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        actor: { type: "system" },
+        after: expect.objectContaining({ status: "inactive" }),
+      })
+    )
+  })
+
+  it("throws when the update returning set is empty", async () => {
+    const db = {
+      select: vi.fn(() => query([storedOffer])),
+      transaction: vi.fn(async (fn: (tx: Database) => Promise<unknown>) => {
+        const tx = {
+          update: vi.fn(() => query([])),
+        }
+        return fn(tx as never as Database)
+      }),
+    }
+
+    await expect(
+      refreshOfferFromEverflow(OFFER_ID, {
+        db: db as never as Database,
+        env: { EVERFLOW_API_KEY: "key" },
+        now: at,
+        fetchOffer: async () =>
+          detail({ unsubscribe_url: "https://unsub.example/old" }),
+      })
+    ).rejects.toMatchObject({ code: "internal" })
+  })
+
+  it("skips Optizmo enqueue when mailer key is unchanged and no sync queue exists", async () => {
+    const updated = {
+      ...storedOffer,
+      unsubscribeUrl: "https://unsub.example/old",
+    }
+    const db = dbWithOffer(storedOffer, updated)
+
+    await refreshOfferFromEverflow(OFFER_ID, {
+      db: db as never as Database,
+      env: { EVERFLOW_API_KEY: "key" },
+      now: at,
+      fetchOffer: async () =>
+        detail({
+          unsubscribe_url: "https://unsub.example/old",
+          optizmo_mailer_access_key: null,
+        }),
+    })
+
+    expect(enqueueOptizmoSyncJob).not.toHaveBeenCalled()
+  })
 })
 
 describe("processEverflowRefreshJob", () => {
@@ -264,10 +543,13 @@ describe("processEverflowRefreshJob", () => {
     closeAlert.mockReset()
     writeAudit.mockReset()
     recordIntegrationResult.mockReset()
+    encryptWithAppKey.mockReset()
+    enqueueOptizmoSyncJob.mockReset()
     writeAudit.mockResolvedValue(undefined)
     openAlert.mockResolvedValue({ created: true })
     closeAlert.mockResolvedValue({ closed: true })
     recordIntegrationResult.mockResolvedValue(undefined)
+    encryptWithAppKey.mockReturnValue("enc.new")
   })
 
   it("fans out to active Everflow-linked offers", async () => {
@@ -293,5 +575,154 @@ describe("processEverflowRefreshJob", () => {
 
     expect(result).toEqual({ kind: "fanout", enqueued: 2 })
     expect(add).toHaveBeenCalledTimes(2)
+  })
+
+  it("requires a sync queue for fan-out", async () => {
+    await expect(
+      processEverflowRefreshJob(
+        {},
+        {
+          db: { select: vi.fn() } as never as Database,
+          env: {},
+        }
+      )
+    ).rejects.toMatchObject({
+      name: "EverflowPermanentFailure",
+      message: "Sync queue is required for everflow-refresh fan-out",
+    })
+  })
+
+  it("refreshes one offer with scheduled trigger", async () => {
+    const updated = {
+      ...storedOffer,
+      unsubscribeUrl: "https://unsub.example/old",
+    }
+    const db = dbWithOffer(storedOffer, updated)
+
+    const result = await processEverflowRefreshJob(
+      {
+        offer_id: OFFER_ID,
+        trigger: "scheduled",
+        request_id: OFFER_ID,
+      },
+      {
+        db: db as never as Database,
+        env: { EVERFLOW_API_KEY: "key" },
+        now: at,
+        fetchOffer: async () =>
+          detail({ unsubscribe_url: "https://unsub.example/old" }),
+      }
+    )
+
+    expect(result).toMatchObject({
+      kind: "offer",
+      offerId: OFFER_ID,
+      unsubscribeUrlChanged: false,
+    })
+  })
+
+  it("maps not_found to permanent failure", async () => {
+    const permanentFailure = vi.fn((message: string) => {
+      const error = new Error(message)
+      error.name = "UnrecoverableError"
+      return error
+    })
+    const db = {
+      select: vi.fn(() => query([])),
+      transaction: vi.fn(),
+    }
+
+    await expect(
+      processEverflowRefreshJob(
+        { offer_id: OFFER_ID },
+        {
+          db: db as never as Database,
+          env: {},
+          permanentFailure,
+          fetchOffer: async () => detail(),
+        }
+      )
+    ).rejects.toMatchObject({
+      name: "UnrecoverableError",
+      message: "Offer not found",
+    })
+  })
+
+  it("maps validation_failed to permanent failure", async () => {
+    const permanentFailure = vi.fn((message: string) => {
+      const error = new Error(message)
+      error.name = "UnrecoverableError"
+      return error
+    })
+    const db = {
+      select: vi.fn(() => query([{ ...storedOffer, everflowOfferId: null }])),
+      transaction: vi.fn(),
+    }
+
+    await expect(
+      processEverflowRefreshJob(
+        { offer_id: OFFER_ID, trigger: "manual" },
+        {
+          db: db as never as Database,
+          env: {},
+          permanentFailure,
+          fetchOffer: async () => detail(),
+        }
+      )
+    ).rejects.toMatchObject({
+      name: "UnrecoverableError",
+      message: "Offer is not linked to an Everflow offer ID",
+    })
+  })
+
+  it("rethrows retryable unavailable errors", async () => {
+    const db = {
+      select: vi.fn(() => query([storedOffer])),
+      transaction: vi.fn(),
+    }
+
+    await expect(
+      processEverflowRefreshJob(
+        { offer_id: OFFER_ID },
+        {
+          db: db as never as Database,
+          env: {},
+          now: at,
+          fetchOffer: async () => {
+            throw AppError.unavailable([
+              { path: "everflow", message: "Everflow request timed out" },
+            ])
+          },
+        }
+      )
+    ).rejects.toMatchObject({ code: "unavailable" })
+  })
+
+  it("rethrows already-permanent failures", async () => {
+    const permanent = new Error("already permanent")
+    permanent.name = "UnrecoverableError"
+    const db = {
+      select: vi.fn(() => query([storedOffer])),
+      transaction: vi.fn(),
+    }
+
+    await expect(
+      processEverflowRefreshJob(
+        { offer_id: OFFER_ID },
+        {
+          db: db as never as Database,
+          env: {},
+          now: at,
+          permanentFailure: (message) => {
+            const error = new Error(message)
+            error.name = "UnrecoverableError"
+            return error
+          },
+          fetchOffer: async () => {
+            throw permanent
+          },
+        }
+      )
+    ).rejects.toBe(permanent)
   })
 })
