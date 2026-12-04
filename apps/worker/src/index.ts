@@ -26,7 +26,6 @@ import {
   MONITORING_QUEUE_NAME,
   EVERFLOW_REFRESH_JOB_NAME,
   OPTIZMO_SYNC_JOB_NAME,
-  OPTIZMO_SYNC_WORKER_CONCURRENCY,
   SCHEDULE_PROMOTER_JOB_NAME,
   SYNC_QUEUE_NAME,
   claimQueuedMessage,
@@ -98,6 +97,7 @@ import {
   processSesHealthJob,
   type SesHealthRedis,
 } from "./ses-health.js"
+import { syncWorkerOptions } from "./sync-worker-options.js"
 
 const DISPATCH_WORKER_CONCURRENCY = 2
 const INTAKE_WORKER_CONCURRENCY = 1
@@ -204,6 +204,7 @@ async function withJobLogs(
 async function main(): Promise<void> {
   const env = loadServerEnv("worker")
   const sendOptions = sendEmailWorkerOptions(env)
+  const syncOptions = syncWorkerOptions()
   const db = getDb()
   const transport = createMailTransport(env)
   const sesRegion = env.SES_REGION?.trim() || ""
@@ -455,7 +456,7 @@ async function main(): Promise<void> {
       {
         connection,
         prefix: BULLMQ_PREFIX,
-        concurrency: OPTIZMO_SYNC_WORKER_CONCURRENCY,
+        concurrency: syncOptions.concurrency,
       }
     )
   )
@@ -602,7 +603,7 @@ async function main(): Promise<void> {
       events_concurrency: 10,
       dispatch_concurrency: DISPATCH_WORKER_CONCURRENCY,
       intake_concurrency: INTAKE_WORKER_CONCURRENCY,
-      sync_concurrency: OPTIZMO_SYNC_WORKER_CONCURRENCY,
+      sync_concurrency: syncOptions.concurrency,
       monitoring_concurrency: DNS_CHECK_WORKER_CONCURRENCY,
       maintenance_concurrency: MAINTENANCE_WORKER_CONCURRENCY,
     },

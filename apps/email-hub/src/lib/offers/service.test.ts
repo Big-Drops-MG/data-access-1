@@ -239,6 +239,101 @@ describe("importOfferFromEverflow", () => {
     )
     expect(db.transaction).not.toHaveBeenCalled()
   })
+
+  it("does not enqueue Optizmo sync when the mailer key is missing", async () => {
+    const withoutKey = {
+      ...storedOffer,
+      optizmoMailerAccessKeyEncrypted: null,
+      hasOptizmoMailerAccessKey: false,
+    }
+    const insertReturning = vi.fn().mockResolvedValue([withoutKey])
+    const tx = {
+      insert: vi.fn(() => ({
+        values: vi.fn(() => ({
+          returning: insertReturning,
+        })),
+      })),
+    }
+    const db = {
+      transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn(tx)
+      ),
+    }
+    const enqueueOptizmoSync = vi.fn(async () => undefined)
+
+    await importOfferFromEverflow(
+      2049,
+      { userId: "user-1" },
+      {
+        db: db as never as Database,
+        now: at,
+        enqueueOptizmoSync,
+        fetchOffer: async () => ({
+          network_offer_id: 2049,
+          name: "Q4 relaunch",
+          offer_status: "active",
+          tracking_url: "https://track.example/x",
+          impression_tracking_url: null,
+          redirect_tracking_url: null,
+          subject_lines: ["Subject A"],
+          from_lines: ["From A"],
+          creatives: [],
+          urls: [],
+          unsubscribe_url: "https://unsub.example/o",
+          suppression_file_url: null,
+          optizmo_mailer_access_key: null,
+        }),
+      }
+    )
+
+    expect(enqueueOptizmoSync).not.toHaveBeenCalled()
+  })
+
+  it("still returns the imported offer when Optizmo enqueue fails", async () => {
+    const insertReturning = vi.fn().mockResolvedValue([storedOffer])
+    const tx = {
+      insert: vi.fn(() => ({
+        values: vi.fn(() => ({
+          returning: insertReturning,
+        })),
+      })),
+    }
+    const db = {
+      transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn(tx)
+      ),
+    }
+
+    const result = await importOfferFromEverflow(
+      2049,
+      { userId: "user-1" },
+      {
+        db: db as never as Database,
+        now: at,
+        enqueueOptizmoSync: async () => {
+          throw new Error("redis down")
+        },
+        fetchOffer: async () => ({
+          network_offer_id: 2049,
+          name: "Q4 relaunch",
+          offer_status: "active",
+          tracking_url: "https://track.example/x",
+          impression_tracking_url: null,
+          redirect_tracking_url: null,
+          subject_lines: ["Subject A"],
+          from_lines: ["From A"],
+          creatives: [],
+          urls: [],
+          unsubscribe_url: "https://unsub.example/o",
+          suppression_file_url: null,
+          optizmo_mailer_access_key: "m-test-key",
+        }),
+      }
+    )
+
+    expect(result.id).toBe(storedOffer.id)
+    expect(result.has_optizmo_mailer_access_key).toBe(true)
+  })
 })
 
 describe("refreshOfferById", () => {
