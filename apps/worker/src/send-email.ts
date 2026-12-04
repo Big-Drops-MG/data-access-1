@@ -368,7 +368,7 @@ function unsubscribeLinksFor(
   if (!isTransactionalEmailType(context.emailType)) {
     throw new TemplateRenderError(
       "compliance",
-      "Unsubscribe URL is not configured"
+      "Offer unsubscribe URL is missing"
     )
   }
 
