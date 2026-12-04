@@ -280,7 +280,7 @@ const scratchSchema = [
   "CREATE UNIQUE INDEX template_version_template_version_no_unique ON template_version (template_id, version_no)",
   "CREATE TYPE message_status AS ENUM ('queued', 'sending', 'sent', 'delivered', 'bounced', 'complained', 'skipped', 'failed')",
   "CREATE TYPE message_environment AS ENUM ('production', 'test')",
-  "CREATE TYPE message_skip_reason AS ENUM ('recipient_bounced', 'suppressed', 'opted_out', 'not_premium', 'collision', 'frequency_cap', 'no_route')",
+  "CREATE TYPE message_skip_reason AS ENUM ('missing_unsubscribe_url', 'recipient_bounced', 'suppressed', 'opted_out', 'not_premium', 'collision', 'frequency_cap', 'no_route')",
   `CREATE TABLE message (
      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
      send_id uuid,

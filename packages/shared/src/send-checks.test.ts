@@ -5,6 +5,7 @@ import type { Message, Recipient } from "@workspace/db"
 import { type AppError } from "./errors.js"
 import {
   firstFailedSendCheck,
+  hasUsableOfferUnsubscribeUrl,
   insertSkippedSendCheckMessage,
   isTransactionalEmailType,
   runSendChecks,
@@ -60,10 +61,13 @@ function createTx(selectResults: unknown[][]): EmailHubTx {
   } as unknown as EmailHubTx
 }
 
+const OFFER_WITH_UNSUB = [{ unsubscribeUrl: "https://everflow.example/unsub" }]
+
 const baseFacts = (): SendCheckFacts => ({
   emailType: "engagement",
   recipientStatus: "active",
   recipientTier: "standard",
+  missingOfferUnsubscribeUrl: false,
   hardOrComplaintSuppressed: false,
   engagementSuppressed: false,
   categoryOptedOut: false,
@@ -79,9 +83,46 @@ describe("isTransactionalEmailType", () => {
   })
 })
 
+describe("hasUsableOfferUnsubscribeUrl", () => {
+  it("rejects null, empty, and whitespace-only URLs", () => {
+    expect(hasUsableOfferUnsubscribeUrl(null)).toBe(false)
+    expect(hasUsableOfferUnsubscribeUrl(undefined)).toBe(false)
+    expect(hasUsableOfferUnsubscribeUrl("")).toBe(false)
+    expect(hasUsableOfferUnsubscribeUrl("   ")).toBe(false)
+  })
+
+  it("accepts a non-empty Everflow URL", () => {
+    expect(hasUsableOfferUnsubscribeUrl("https://everflow.example/unsub")).toBe(
+      true
+    )
+  })
+})
+
 describe("firstFailedSendCheck", () => {
   it("returns null when every check passes", () => {
     expect(firstFailedSendCheck(baseFacts())).toBeNull()
+  })
+
+  it("returns missing_unsubscribe_url for engagement before other checks", () => {
+    expect(
+      firstFailedSendCheck({
+        ...baseFacts(),
+        missingOfferUnsubscribeUrl: true,
+        recipientStatus: "bounced",
+        hardOrComplaintSuppressed: true,
+        engagementSuppressed: true,
+      })
+    ).toBe("missing_unsubscribe_url")
+  })
+
+  it("ignores missingOfferUnsubscribeUrl for transactional types", () => {
+    expect(
+      firstFailedSendCheck({
+        ...baseFacts(),
+        emailType: "thank_you",
+        missingOfferUnsubscribeUrl: true,
+      })
+    ).toBeNull()
   })
 
   it("returns recipient_bounced when status is not active", () => {
@@ -316,10 +357,22 @@ describe("runSendChecks", () => {
     ).resolves.toBe("suppressed")
   })
 
-  it("returns suppressed for engagement Optizmo without checking opt-out first", async () => {
-    // Parallel: hard/complaint miss, engagement hit, opt-out unused for order
-    // Cap still runs: category miss, global miss
-    const tx = createTx([[], [{ id: "eng-sup" }], [], [], []])
+  it("returns missing_unsubscribe_url when engagement offer has no URL", async () => {
+    const tx = createTx([[{ unsubscribeUrl: null }], [], [], [], [], []])
+
+    await expect(
+      runSendChecks(tx, {
+        recipient: recipientRow,
+        emailType: "engagement",
+        offerId: "offer-1",
+        categoryId: "cat-1",
+        now,
+      })
+    ).resolves.toBe("missing_unsubscribe_url")
+  })
+
+  it("returns missing_unsubscribe_url when engagement has no offerId", async () => {
+    const tx = createTx([[], [], [], [], []])
 
     await expect(
       runSendChecks(tx, {
@@ -329,11 +382,33 @@ describe("runSendChecks", () => {
         categoryId: "cat-1",
         now,
       })
+    ).resolves.toBe("missing_unsubscribe_url")
+  })
+
+  it("returns suppressed for engagement Optizmo without checking opt-out first", async () => {
+    // Offer URL present, hard/complaint miss, engagement hit; cap still runs
+    const tx = createTx([OFFER_WITH_UNSUB, [], [{ id: "eng-sup" }], [], [], []])
+
+    await expect(
+      runSendChecks(tx, {
+        recipient: recipientRow,
+        emailType: "engagement",
+        offerId: "offer-1",
+        categoryId: "cat-1",
+        now,
+      })
     ).resolves.toBe("suppressed")
   })
 
   it("checks offer-scoped engagement suppression when offerId is set", async () => {
-    const tx = createTx([[], [{ id: "offer-sup" }], [], [], []])
+    const tx = createTx([
+      OFFER_WITH_UNSUB,
+      [],
+      [{ id: "offer-sup" }],
+      [],
+      [],
+      [],
+    ])
 
     await expect(
       runSendChecks(tx, {
@@ -347,13 +422,13 @@ describe("runSendChecks", () => {
   })
 
   it("returns opted_out for engagement category preference", async () => {
-    const tx = createTx([[], [], [{ id: "pref-1" }], [], []])
+    const tx = createTx([OFFER_WITH_UNSUB, [], [], [{ id: "pref-1" }], [], []])
 
     await expect(
       runSendChecks(tx, {
         recipient: recipientRow,
         emailType: "engagement",
-        offerId: null,
+        offerId: "offer-1",
         categoryId: "cat-1",
         now,
       })
@@ -466,6 +541,7 @@ describe("runSendChecks", () => {
 
   it("returns frequency_cap when the category cap is already reached", async () => {
     const tx = createTx([
+      OFFER_WITH_UNSUB,
       [],
       [],
       [],
@@ -477,7 +553,7 @@ describe("runSendChecks", () => {
       runSendChecks(tx, {
         recipient: recipientRow,
         emailType: "engagement",
-        offerId: null,
+        offerId: "offer-1",
         categoryId: "cat-1",
         now,
       })
@@ -486,6 +562,7 @@ describe("runSendChecks", () => {
 
   it("uses the global frequency cap when no category cap exists", async () => {
     const tx = createTx([
+      OFFER_WITH_UNSUB,
       [],
       [],
       [],
@@ -498,7 +575,7 @@ describe("runSendChecks", () => {
       runSendChecks(tx, {
         recipient: recipientRow,
         emailType: "engagement",
-        offerId: null,
+        offerId: "offer-1",
         categoryId: "cat-1",
         now,
       })
@@ -507,6 +584,7 @@ describe("runSendChecks", () => {
 
   it("treats a missing count row as zero under the cap", async () => {
     const tx = createTx([
+      OFFER_WITH_UNSUB,
       [],
       [],
       [],
@@ -518,7 +596,7 @@ describe("runSendChecks", () => {
       runSendChecks(tx, {
         recipient: recipientRow,
         emailType: "engagement",
-        offerId: null,
+        offerId: "offer-1",
         categoryId: "cat-1",
         now,
       })
@@ -527,6 +605,7 @@ describe("runSendChecks", () => {
 
   it("allows delivery when the only counted row is the excluded message", async () => {
     const tx = createTx([
+      OFFER_WITH_UNSUB,
       [],
       [],
       [],
@@ -538,7 +617,7 @@ describe("runSendChecks", () => {
       runSendChecks(tx, {
         recipient: recipientRow,
         emailType: "engagement",
-        offerId: null,
+        offerId: "offer-1",
         categoryId: "cat-1",
         now,
         excludeMessageId: "01900000-0000-7000-8000-000000000099",
