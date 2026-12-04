@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 
 import {
+  AROHAA_FEEDBACK_DEFAULT_PATH,
   ArohaaFeedbackClientError,
   createArohaaFeedbackClient,
 } from "./arohaa-feedback-client.js"
@@ -20,6 +21,49 @@ describe("createArohaaFeedbackClient", () => {
         baseUrl: "https://arohaa.example",
       })
     ).toThrow(ArohaaFeedbackClientError)
+  })
+
+  it("rejects missing base URL", () => {
+    expect(() =>
+      createArohaaFeedbackClient({
+        apiKey: "secret",
+        baseUrl: "   ",
+      })
+    ).toThrow(ArohaaFeedbackClientError)
+  })
+
+  it("normalizes custom paths without a leading slash", async () => {
+    const fetchImpl = vi.fn(async () =>
+      Response.json({ items: [SUBMISSION], next_cursor: null })
+    )
+    const client = createArohaaFeedbackClient({
+      apiKey: "secret",
+      baseUrl: "https://arohaa.example",
+      path: "custom/submissions",
+      fetchImpl,
+    })
+
+    await client.listSubmissions()
+    expect(String(fetchImpl.mock.calls[0]![0])).toContain(
+      "https://arohaa.example/custom/submissions?"
+    )
+  })
+
+  it("falls back to the default path when path is blank", async () => {
+    const fetchImpl = vi.fn(async () =>
+      Response.json({ items: [SUBMISSION], next_cursor: null })
+    )
+    const client = createArohaaFeedbackClient({
+      apiKey: "secret",
+      baseUrl: "https://arohaa.example",
+      path: "  ",
+      fetchImpl,
+    })
+
+    await client.listSubmissions({ limit: 0 })
+    const url = String(fetchImpl.mock.calls[0]![0])
+    expect(url).toContain(AROHAA_FEEDBACK_DEFAULT_PATH)
+    expect(url).toContain("limit=1")
   })
 
   it("lists submissions with bearer auth and since cursor", async () => {
@@ -57,6 +101,21 @@ describe("createArohaaFeedbackClient", () => {
     })
   })
 
+  it("maps fetch failures to retryable http errors", async () => {
+    const client = createArohaaFeedbackClient({
+      apiKey: "secret",
+      baseUrl: "https://arohaa.example",
+      fetchImpl: vi.fn(async () => {
+        throw new Error("network down")
+      }),
+    })
+
+    await expect(client.listSubmissions()).rejects.toMatchObject({
+      code: "http",
+      retryable: true,
+    })
+  })
+
   it("maps non-OK responses to retryable http errors", async () => {
     const client = createArohaaFeedbackClient({
       apiKey: "secret",
@@ -71,11 +130,68 @@ describe("createArohaaFeedbackClient", () => {
     })
   })
 
+  it("marks 4xx responses as non-retryable", async () => {
+    const client = createArohaaFeedbackClient({
+      apiKey: "secret",
+      baseUrl: "https://arohaa.example",
+      fetchImpl: vi.fn(async () => new Response("nope", { status: 401 })),
+    })
+
+    await expect(client.listSubmissions()).rejects.toMatchObject({
+      code: "http",
+      status: 401,
+      retryable: false,
+    })
+  })
+
+  it("rejects invalid JSON bodies", async () => {
+    const client = createArohaaFeedbackClient({
+      apiKey: "secret",
+      baseUrl: "https://arohaa.example",
+      fetchImpl: vi.fn(
+        async () =>
+          new Response("not-json", {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          })
+      ),
+    })
+
+    await expect(client.listSubmissions()).rejects.toMatchObject({
+      code: "invalid_response",
+    })
+  })
+
   it("rejects invalid response bodies", async () => {
     const client = createArohaaFeedbackClient({
       apiKey: "secret",
       baseUrl: "https://arohaa.example",
       fetchImpl: vi.fn(async () => Response.json({ items: [{ bad: true }] })),
+    })
+
+    await expect(client.listSubmissions()).rejects.toMatchObject({
+      code: "invalid_response",
+    })
+  })
+
+  it("rejects submissions missing both email and external_user_id", async () => {
+    const client = createArohaaFeedbackClient({
+      apiKey: "secret",
+      baseUrl: "https://arohaa.example",
+      fetchImpl: vi.fn(async () =>
+        Response.json({
+          items: [
+            {
+              submission_id: "sub_missing_identity",
+              email: "  ",
+              external_user_id: null,
+              answers: { rating: "ok" },
+              submitted_at: "2026-12-04T12:00:00.000Z",
+            },
+          ],
+          next_cursor: null,
+        })
+      ),
     })
 
     await expect(client.listSubmissions()).rejects.toMatchObject({
