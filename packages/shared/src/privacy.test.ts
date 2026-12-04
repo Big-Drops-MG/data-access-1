@@ -231,6 +231,8 @@ describe("exportPrivacyData", () => {
             provider: "ses",
             status: "pending",
             decision: null,
+            responsePayload: null,
+            arohaaSubmissionId: null,
             createdAt: new Date("2026-01-04T00:00:00.000Z"),
             updatedAt: new Date("2026-01-04T00:00:00.000Z"),
           },
