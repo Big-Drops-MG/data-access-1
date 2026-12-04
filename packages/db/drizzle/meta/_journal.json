@@ -169,6 +169,13 @@
       "when": 1794000000000,
       "tag": "0023_recipient_names",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794100000000,
+      "tag": "0024_message_skip_missing_unsubscribe_url",
+      "breakpoints": true
     }
   ]
 }

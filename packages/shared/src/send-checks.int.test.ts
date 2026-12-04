@@ -97,6 +97,7 @@ describe.skipIf(!databaseUrl)("triggerEmail send checks (int)", () => {
           name: `T-036 offer ${suffix}`,
           externalRef: `t036-${suffix}`,
           status: "active",
+          unsubscribeUrl: `https://everflow.example/unsub/${suffix}`,
         })
         .returning()
       offerId = brand!.id
@@ -301,6 +302,7 @@ describe.skipIf(!databaseUrl)("triggerEmail send checks (int)", () => {
         email,
         idempotencyKey: `t036-complaint-${suffix}`,
         emailType: "engagement",
+        offerId,
         mergeData: { name: "Ada" },
       },
       enqueueDeps
@@ -333,6 +335,7 @@ describe.skipIf(!databaseUrl)("triggerEmail send checks (int)", () => {
         email,
         idempotencyKey: `t036-optizmo-eng-${suffix}`,
         emailType: "engagement",
+        offerId,
         mergeData: { name: "Ada" },
       },
       enqueueDeps
@@ -427,6 +430,7 @@ describe.skipIf(!databaseUrl)("triggerEmail send checks (int)", () => {
         email,
         idempotencyKey: `t036-optout-eng-${suffix}`,
         emailType: "engagement",
+        offerId,
         mergeData: { name: "Ada" },
       },
       enqueueDeps
@@ -558,11 +562,65 @@ describe.skipIf(!databaseUrl)("triggerEmail send checks (int)", () => {
         email,
         idempotencyKey: `t036-cap-3-${suffix}`,
         emailType: "engagement",
+        offerId,
         mergeData: { name: "Ada" },
       },
       enqueueDeps
     )
 
     expect(result.message.skipReason).toBe("frequency_cap")
+  }, 30_000)
+
+  it("skips engagement with missing_unsubscribe_url when offer has no Everflow URL", async ({
+    skip,
+  }) => {
+    if (!seeded) {
+      skip()
+    }
+    const db = getDb()
+    const [bareOffer] = await db
+      .insert(offer)
+      .values({
+        name: `T-036 bare offer ${suffix}`,
+        externalRef: `t036-bare-${suffix}`,
+        status: "active",
+        unsubscribeUrl: null,
+      })
+      .returning()
+
+    await db.insert(emailRoute).values({
+      emailType: "engagement",
+      offerId: bareOffer!.id,
+      templateId: (
+        await db
+          .select({ id: template.id })
+          .from(template)
+          .where(eq(template.name, `t036-engagement-${suffix}`))
+      )[0]!.id,
+      senderId: engagementSenderId,
+      status: "active",
+      createdBy: staffId,
+    })
+
+    const email = `missing-unsub-${suffix}@example.com`
+    await db.insert(recipient).values({
+      email,
+      emailHash: hashEmail(email),
+    })
+
+    const result = await triggerEmail(
+      db,
+      {
+        email,
+        idempotencyKey: `t036-missing-unsub-${suffix}`,
+        emailType: "engagement",
+        offerId: bareOffer!.id,
+        mergeData: { name: "Ada" },
+      },
+      enqueueDeps
+    )
+
+    expect(result.message.status).toBe("skipped")
+    expect(result.message.skipReason).toBe("missing_unsubscribe_url")
   }, 30_000)
 })

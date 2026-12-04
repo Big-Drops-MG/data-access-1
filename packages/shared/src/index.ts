@@ -417,6 +417,7 @@ export {
 } from "./send-email-delivery.js"
 export {
   firstFailedSendCheck,
+  hasUsableOfferUnsubscribeUrl,
   insertSkippedSendCheckMessage,
   isTransactionalEmailType,
   runSendChecks,

@@ -1,6 +1,7 @@
 import {
   frequencyRule,
   message,
+  offer,
   recipientPreference,
   suppressionEntry,
   template,
@@ -15,6 +16,7 @@ import { AppError } from "./errors.js"
 import type { EmailHubTx, TriggerEmailType } from "./trigger-email.js"
 
 export type SendCheckSkipReason =
+  | "missing_unsubscribe_url"
   | "recipient_bounced"
   | "suppressed"
   | "opted_out"
@@ -26,6 +28,7 @@ export type SendCheckFacts = {
   emailType: TriggerEmailType
   recipientStatus: Recipient["status"]
   recipientTier: Recipient["tier"]
+  missingOfferUnsubscribeUrl: boolean
   hardOrComplaintSuppressed: boolean
   engagementSuppressed: boolean
   categoryOptedOut: boolean
@@ -55,9 +58,21 @@ export function isTransactionalEmailType(emailType: TriggerEmailType): boolean {
   return TRANSACTIONAL_TYPES.has(emailType)
 }
 
+export function hasUsableOfferUnsubscribeUrl(
+  url: string | null | undefined
+): boolean {
+  return (url?.trim() ?? "") !== ""
+}
+
 export function firstFailedSendCheck(
   facts: SendCheckFacts
 ): SendCheckSkipReason | null {
+  const transactional = isTransactionalEmailType(facts.emailType)
+
+  if (!transactional && facts.missingOfferUnsubscribeUrl) {
+    return "missing_unsubscribe_url"
+  }
+
   if (facts.recipientStatus !== "active") {
     return "recipient_bounced"
   }
@@ -65,8 +80,6 @@ export function firstFailedSendCheck(
   if (facts.hardOrComplaintSuppressed) {
     return "suppressed"
   }
-
-  const transactional = isTransactionalEmailType(facts.emailType)
 
   if (!transactional && facts.engagementSuppressed) {
     return "suppressed"
@@ -121,6 +134,10 @@ export async function gatherSendCheckFacts(
   const optizmoMd5Hash = md5HashEmail(input.recipient.email)
   const transactional = isTransactionalEmailType(input.emailType)
 
+  const missingOfferUnsubscribeUrl = transactional
+    ? false
+    : await isOfferUnsubscribeUrlMissing(tx, input.offerId)
+
   const hardOrComplaintSuppressed = await hasActiveSuppression(
     tx,
     emailHash,
@@ -160,12 +177,30 @@ export async function gatherSendCheckFacts(
     emailType: input.emailType,
     recipientStatus: input.recipient.status,
     recipientTier: input.recipient.tier,
+    missingOfferUnsubscribeUrl,
     hardOrComplaintSuppressed,
     engagementSuppressed,
     categoryOptedOut,
     collisionHit,
     frequencyCapHit,
   }
+}
+
+async function isOfferUnsubscribeUrlMissing(
+  tx: EmailHubTx,
+  offerId: string | null
+): Promise<boolean> {
+  if (!offerId) {
+    return true
+  }
+
+  const [row] = await tx
+    .select({ unsubscribeUrl: offer.unsubscribeUrl })
+    .from(offer)
+    .where(eq(offer.id, offerId))
+    .limit(1)
+
+  return !hasUsableOfferUnsubscribeUrl(row?.unsubscribeUrl)
 }
 
 async function hasActiveSuppression(

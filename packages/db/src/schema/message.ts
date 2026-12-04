@@ -37,6 +37,7 @@ export const messageEnvironment = pgEnum("message_environment", [
 ])
 
 export const messageSkipReason = pgEnum("message_skip_reason", [
+  "missing_unsubscribe_url",
   "recipient_bounced",
   "suppressed",
   "opted_out",
