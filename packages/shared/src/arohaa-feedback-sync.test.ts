@@ -267,7 +267,7 @@ describe("processArohaaFeedbackSyncJob", () => {
       })
       .mockResolvedValueOnce({
         items: [],
-        next_cursor: "page-3",
+        next_cursor: null,
       })
 
     const client: ArohaaFeedbackClient = { listSubmissions }
