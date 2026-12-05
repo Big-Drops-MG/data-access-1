@@ -162,19 +162,25 @@ describe("createArohaaFeedbackClient", () => {
     })
   })
 
-  it("rejects invalid response bodies", async () => {
+  it("skips invalid item bodies instead of failing the page", async () => {
     const client = createArohaaFeedbackClient({
       apiKey: "secret",
       baseUrl: "https://arohaa.example",
-      fetchImpl: vi.fn(async () => Response.json({ items: [{ bad: true }] })),
+      fetchImpl: vi.fn(async () =>
+        Response.json({
+          items: [{ bad: true }, SUBMISSION],
+          next_cursor: "cursor-next",
+        })
+      ),
     })
 
-    await expect(client.listSubmissions()).rejects.toMatchObject({
-      code: "invalid_response",
+    await expect(client.listSubmissions()).resolves.toEqual({
+      items: [SUBMISSION],
+      next_cursor: "cursor-next",
     })
   })
 
-  it("rejects submissions missing both email and external_user_id", async () => {
+  it("skips submissions missing both email and external_user_id", async () => {
     const client = createArohaaFeedbackClient({
       apiKey: "secret",
       baseUrl: "https://arohaa.example",
@@ -194,8 +200,43 @@ describe("createArohaaFeedbackClient", () => {
       ),
     })
 
-    await expect(client.listSubmissions()).rejects.toMatchObject({
-      code: "invalid_response",
+    await expect(client.listSubmissions()).resolves.toEqual({
+      items: [],
+      next_cursor: null,
+    })
+  })
+
+  it("keeps dirty emails by clearing them when external_user_id is present", async () => {
+    const client = createArohaaFeedbackClient({
+      apiKey: "secret",
+      baseUrl: "https://arohaa.example",
+      fetchImpl: vi.fn(async () =>
+        Response.json({
+          items: [
+            {
+              submission_id: "sub_dirty_email",
+              email: "Gedegaxx@att..net",
+              external_user_id: "user-1",
+              answers: { zip: "92325" },
+              submitted_at: "2026-09-30T23:59:39.200Z",
+            },
+          ],
+          next_cursor: null,
+        })
+      ),
+    })
+
+    await expect(client.listSubmissions()).resolves.toEqual({
+      items: [
+        {
+          submission_id: "sub_dirty_email",
+          email: null,
+          external_user_id: "user-1",
+          answers: { zip: "92325" },
+          submitted_at: "2026-09-30T23:59:39.200Z",
+        },
+      ],
+      next_cursor: null,
     })
   })
 })

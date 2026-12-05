@@ -58,6 +58,11 @@ export const arohaaFeedbackSubmissionSchema = z
     { message: "email or external_user_id is required" }
   )
 
+export const arohaaFeedbackListEnvelopeSchema = z.object({
+  items: z.array(z.unknown()),
+  next_cursor: z.string().trim().min(1).max(512).optional().nullable(),
+})
+
 export const arohaaFeedbackListResponseSchema = z.object({
   items: z.array(arohaaFeedbackSubmissionSchema),
   next_cursor: z.string().trim().min(1).max(512).optional().nullable(),
@@ -69,6 +74,69 @@ export type ArohaaFeedbackSubmission = z.infer<
 export type ArohaaFeedbackListResponse = z.infer<
   typeof arohaaFeedbackListResponseSchema
 >
+
+function normalizeSubmissionCandidate(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return raw
+  }
+  const row = { ...(raw as Record<string, unknown>) }
+  if (typeof row.email === "string") {
+    const trimmed = row.email.trim()
+    if (!trimmed) {
+      row.email = null
+    } else {
+      const emailCheck = z.string().email().safeParse(trimmed)
+      row.email = emailCheck.success ? emailCheck.data : null
+    }
+  }
+  if (typeof row.form_version_id === "string" && !row.form_version_id.trim()) {
+    row.form_version_id = null
+  }
+  if (
+    typeof row.external_user_id === "string" &&
+    !row.external_user_id.trim()
+  ) {
+    row.external_user_id = null
+  }
+  if (typeof row.message_id === "string" && !row.message_id.trim()) {
+    row.message_id = null
+  }
+  return row
+}
+
+export function parseArohaaFeedbackListResponse(body: unknown): {
+  items: ArohaaFeedbackSubmission[]
+  next_cursor: string | null | undefined
+  skippedInvalid: number
+} {
+  const envelope = arohaaFeedbackListEnvelopeSchema.safeParse(body)
+  if (!envelope.success) {
+    throw new ArohaaFeedbackClientError(
+      "invalid_response",
+      "Arohaa feedback submissions response failed schema validation",
+      { retryable: false }
+    )
+  }
+
+  const items: ArohaaFeedbackSubmission[] = []
+  let skippedInvalid = 0
+  for (const candidate of envelope.data.items) {
+    const parsed = arohaaFeedbackSubmissionSchema.safeParse(
+      normalizeSubmissionCandidate(candidate)
+    )
+    if (!parsed.success) {
+      skippedInvalid += 1
+      continue
+    }
+    items.push(parsed.data)
+  }
+
+  return {
+    items,
+    next_cursor: envelope.data.next_cursor,
+    skippedInvalid,
+  }
+}
 
 export type ArohaaFeedbackClientDeps = {
   apiKey: string
@@ -177,16 +245,11 @@ export function createArohaaFeedbackClient(deps: ArohaaFeedbackClientDeps) {
       )
     }
 
-    const parsed = arohaaFeedbackListResponseSchema.safeParse(body)
-    if (!parsed.success) {
-      throw new ArohaaFeedbackClientError(
-        "invalid_response",
-        "Arohaa feedback submissions response failed schema validation",
-        { retryable: false }
-      )
+    const parsed = parseArohaaFeedbackListResponse(body)
+    return {
+      items: parsed.items,
+      next_cursor: parsed.next_cursor ?? null,
     }
-
-    return parsed.data
   }
 
   return { listSubmissions }

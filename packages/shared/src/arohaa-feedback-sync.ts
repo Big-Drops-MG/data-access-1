@@ -187,7 +187,7 @@ export async function processArohaaFeedbackSyncJob(
     const lastSuccessAt = await readLastSuccessAt(deps.db)
     const since = parseSince(data.since, lastSuccessAt)
 
-    for (let page = 0; page < 100; page += 1) {
+    for (let page = 0; page < 1000; page += 1) {
       const response = await client.listSubmissions({
         since,
         cursor,
@@ -225,7 +225,7 @@ export async function processArohaaFeedbackSyncJob(
       }
 
       const next = response.next_cursor?.trim() || null
-      if (!next || response.items.length === 0) {
+      if (!next) {
         break
       }
       cursor = next
