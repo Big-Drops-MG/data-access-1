@@ -158,8 +158,8 @@ function KpiCard({
     >
       <p
         className={cn(
-          "text-base font-semibold transition-colors duration-300",
-          selected ? "text-on-primary/80" : "text-fg"
+          "text-sm font-medium transition-colors duration-300",
+          selected ? "text-on-primary/70" : "text-fg-muted"
         )}
       >
         {label}
