@@ -18,6 +18,11 @@ import {
   type DateRangeSelection,
 } from "@/components/app/date-range-picker"
 import { PageHeader } from "@/components/app/page-header"
+import {
+  appSelectContentClass,
+  appSelectItemClass,
+  appSelectTriggerClass,
+} from "@/components/app/select-styles"
 
 import {
   buildEngagementView,
@@ -213,13 +218,6 @@ export function ReportsPage() {
     }
   }
 
-  const domainTriggerClass =
-    "h-9 min-w-[15rem] max-w-[22rem] rounded-md border-border bg-surface px-3 text-sm text-fg shadow-none transition-colors hover:bg-surface-2 focus-visible:border-border focus-visible:ring-0 focus-visible:shadow-[0_0_0_3px_var(--ring)]"
-  const selectContentClass =
-    "min-w-[14rem] rounded-lg border border-border bg-surface p-1 text-fg shadow-md ring-0"
-  const selectItemClass =
-    "rounded-md py-1.5 pr-8 pl-2.5 text-sm text-fg focus:bg-surface-2 focus:text-fg"
-
   const activeDomainValue =
     domains.includes(domain) || domain === "all" ? domain : "all"
   const activeDomainLabel =
@@ -242,7 +240,7 @@ export function ReportsPage() {
           aria-label="Postmaster domain"
           size="default"
           data-testid="reports-provider-domain"
-          className={domainTriggerClass}
+          className={cn(appSelectTriggerClass, "min-w-[15rem]")}
         >
           <SelectValue placeholder="No domains">
             {activeProviderDomain || "No domains"}
@@ -252,10 +250,10 @@ export function ReportsPage() {
           align="end"
           side="bottom"
           sideOffset={6}
-          className={selectContentClass}
+          className={cn(appSelectContentClass, "min-w-[14rem]")}
         >
           {providerDomains.map((item) => (
-            <SelectItem key={item} value={item} className={selectItemClass}>
+            <SelectItem key={item} value={item} className={appSelectItemClass}>
               {item}
             </SelectItem>
           ))}
@@ -274,7 +272,7 @@ export function ReportsPage() {
           aria-label="Sending domain"
           size="default"
           data-testid="reports-domain"
-          className={domainTriggerClass}
+          className={cn(appSelectTriggerClass, "min-w-[15rem]")}
         >
           <SelectValue placeholder="All domains">
             {activeDomainLabel}
@@ -284,13 +282,13 @@ export function ReportsPage() {
           align="end"
           side="bottom"
           sideOffset={6}
-          className={selectContentClass}
+          className={cn(appSelectContentClass, "min-w-[14rem]")}
         >
-          <SelectItem value="all" className={selectItemClass}>
+          <SelectItem value="all" className={appSelectItemClass}>
             All domains
           </SelectItem>
           {domains.map((item) => (
-            <SelectItem key={item} value={item} className={selectItemClass}>
+            <SelectItem key={item} value={item} className={appSelectItemClass}>
               {item}
             </SelectItem>
           ))}

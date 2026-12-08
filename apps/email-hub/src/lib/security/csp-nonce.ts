@@ -28,8 +28,13 @@ export function sentryIngestHostFromDsn(
 
 export function buildContentSecurityPolicy(
   nonce: string,
-  options: { sentryIngestHost?: string | null } = {}
+  options: { sentryIngestHost?: string | null; allowUnsafeEval?: boolean } = {}
 ): string {
+  const scriptSrc = ["'self'", `'nonce-${nonce}'`]
+  if (options.allowUnsafeEval) {
+    scriptSrc.push("'unsafe-eval'")
+  }
+
   const connectSrc = ["'self'"]
   const sentryHost = options.sentryIngestHost?.trim()
   if (sentryHost) {
@@ -38,7 +43,7 @@ export function buildContentSecurityPolicy(
 
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}'`,
+    `script-src ${scriptSrc.join(" ")}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     `connect-src ${connectSrc.join(" ")}`,
