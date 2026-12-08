@@ -9,10 +9,12 @@ import { EtDateTime } from "@/components/app/et-datetime"
 import { InlineErrorCard } from "@/components/app/inline-error-card"
 import { PageHeader } from "@/components/app/page-header"
 import {
+  fetchDigitalBulldogsSeedList,
   fetchDigitalBulldogsSyncStatus,
   fetchSeedAccounts,
   importSeedAccountsJson,
   refreshDigitalBulldogsSeeds,
+  type DigitalBulldogsSeedListItem,
 } from "@/features/recipients/api"
 import { RecipientsTabs } from "@/features/recipients/recipients-tabs"
 import { recipientsOutlineControl } from "@/features/recipients/recipients-ui"
@@ -24,12 +26,24 @@ type RecipientsSeedsPageProps = {
   canImport?: boolean
 }
 
+function formatSeedName(row: DigitalBulldogsSeedListItem): string {
+  const parts = [row.first_name, row.last_name].filter((part): part is string =>
+    Boolean(part?.trim())
+  )
+  return parts.length > 0 ? parts.join(" ") : "—"
+}
+
 export function RecipientsSeedsPage({
   canImport = false,
 }: RecipientsSeedsPageProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
   const [dragOver, setDragOver] = useState(false)
+  const [seedPage, setSeedPage] = useState<{
+    syncedAt: number
+    extraRows: DigitalBulldogsSeedListItem[]
+    cursor: string | null
+  }>({ syncedAt: 0, extraRows: [], cursor: null })
 
   const seedsQuery = useQuery({
     queryKey: listQueryKey("seeds"),
@@ -41,6 +55,32 @@ export function RecipientsSeedsPage({
     queryKey: listQueryKey("digital-bulldogs-sync"),
     queryFn: fetchDigitalBulldogsSyncStatus,
   })
+
+  const digitalBulldogsListQuery = useQuery({
+    queryKey: listQueryKey("digital-bulldogs-seeds"),
+    queryFn: () => fetchDigitalBulldogsSeedList({ limit: 50 }),
+  })
+
+  const listData = digitalBulldogsListQuery.data
+  const listUpdatedAt = digitalBulldogsListQuery.dataUpdatedAt
+  if (listData && seedPage.syncedAt !== listUpdatedAt) {
+    setSeedPage({
+      syncedAt: listUpdatedAt,
+      extraRows: [],
+      cursor: listData.next_cursor,
+    })
+  }
+
+  const seedRows = [...(listData?.data ?? []), ...seedPage.extraRows]
+  const seedCursor =
+    seedPage.syncedAt === listUpdatedAt
+      ? seedPage.cursor
+      : (listData?.next_cursor ?? null)
+  const seedTotals = {
+    total: listData?.total ?? 0,
+    active: listData?.active ?? 0,
+    bounced: listData?.bounced ?? 0,
+  }
 
   const importMutation = useMutation({
     mutationFn: (file: File) => importSeedAccountsJson(file),
@@ -66,12 +106,39 @@ export function RecipientsSeedsPage({
       await queryClient.invalidateQueries({
         queryKey: listQueryKey("digital-bulldogs-sync"),
       })
+      window.setTimeout(() => {
+        void queryClient.invalidateQueries({
+          queryKey: listQueryKey("digital-bulldogs-seeds"),
+        })
+      }, 3000)
     },
     onError: (error) => {
       toast.error(
         isApiError(error)
           ? error.message
           : "Could not refresh Digital Bulldogs seeds"
+      )
+    },
+  })
+
+  const loadMoreMutation = useMutation({
+    mutationFn: () =>
+      fetchDigitalBulldogsSeedList({
+        limit: 50,
+        cursor: seedCursor,
+      }),
+    onSuccess: (result) => {
+      setSeedPage((prev) => ({
+        ...prev,
+        extraRows: [...prev.extraRows, ...result.data],
+        cursor: result.next_cursor,
+      }))
+    },
+    onError: (error) => {
+      toast.error(
+        isApiError(error)
+          ? error.message
+          : "Could not load more Digital Bulldogs seeds"
       )
     },
   })
@@ -86,6 +153,8 @@ export function RecipientsSeedsPage({
   const digitalBulldogs = digitalBulldogsQuery.data
   const lastSuccess = digitalBulldogs?.sync?.last_success_at ?? null
   const syncStatus = digitalBulldogs?.sync?.status ?? null
+  const listLoading =
+    digitalBulldogsListQuery.isLoading && seedRows.length === 0
 
   return (
     <div className="space-y-6">
@@ -99,12 +168,39 @@ export function RecipientsSeedsPage({
         className="rounded-xl border border-border bg-surface p-5"
         data-testid="recipients-digital-bulldogs"
       >
-        <h2 className="text-sm font-semibold text-fg">Digital Bulldogs</h2>
-        <p className="mt-1 text-[13px] text-fg-muted">
-          Engagement seed addresses synced into Recipients every 24 hours. Soft
-          removals keep history (no wipe-and-recreate).
-        </p>
-        <dl className="mt-4 grid gap-3 text-[13px] sm:grid-cols-3">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-semibold text-fg">Digital Bulldogs</h2>
+            <p className="mt-1 text-[13px] text-fg-muted">
+              Engagement seed addresses synced into Recipients every 24 hours.
+              Soft removals keep history (no wipe-and-recreate).
+            </p>
+          </div>
+          <button
+            type="button"
+            className={cn(
+              recipientsOutlineControl,
+              "inline-flex items-center gap-2"
+            )}
+            disabled={
+              !canImport ||
+              digitalBulldogsMutation.isPending ||
+              digitalBulldogs?.configured === false
+            }
+            onClick={() => digitalBulldogsMutation.mutate()}
+            data-testid="recipients-digital-bulldogs-refresh"
+          >
+            <RefreshCw
+              className={cn(
+                "size-4",
+                digitalBulldogsMutation.isPending && "animate-spin"
+              )}
+              aria-hidden
+            />
+            Refresh Digital Bulldogs
+          </button>
+        </div>
+        <dl className="mt-4 grid gap-3 text-[13px] sm:grid-cols-2 lg:grid-cols-5">
           <div>
             <dt className="text-fg-muted">Configured</dt>
             <dd className="mt-0.5 font-medium text-fg">
@@ -127,6 +223,18 @@ export function RecipientsSeedsPage({
               {syncStatus ?? "—"}
             </dd>
           </div>
+          <div>
+            <dt className="text-fg-muted">Active seeds</dt>
+            <dd className="mt-0.5 font-medium text-fg">
+              {listLoading ? "…" : seedTotals.active.toLocaleString()}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-fg-muted">Total tracked</dt>
+            <dd className="mt-0.5 font-medium text-fg">
+              {listLoading ? "…" : seedTotals.total.toLocaleString()}
+            </dd>
+          </div>
         </dl>
         {digitalBulldogsQuery.isError ? (
           <div className="mt-4">
@@ -139,29 +247,87 @@ export function RecipientsSeedsPage({
             />
           </div>
         ) : null}
-        <button
-          type="button"
-          className={cn(
-            recipientsOutlineControl,
-            "mt-5 inline-flex items-center gap-2"
-          )}
-          disabled={
-            !canImport ||
-            digitalBulldogsMutation.isPending ||
-            digitalBulldogs?.configured === false
-          }
-          onClick={() => digitalBulldogsMutation.mutate()}
-          data-testid="recipients-digital-bulldogs-refresh"
-        >
-          <RefreshCw
-            className={cn(
-              "size-4",
-              digitalBulldogsMutation.isPending && "animate-spin"
-            )}
-            aria-hidden
-          />
-          Refresh Digital Bulldogs
-        </button>
+        {digitalBulldogsListQuery.isError ? (
+          <div className="mt-4">
+            <InlineErrorCard
+              message={
+                isApiError(digitalBulldogsListQuery.error)
+                  ? digitalBulldogsListQuery.error.message
+                  : "Could not load Digital Bulldogs seed list."
+              }
+            />
+          </div>
+        ) : null}
+
+        <h3 className="mt-6 text-sm font-semibold text-fg">Seed list</h3>
+        {listLoading ? (
+          <p className="mt-3 text-[13px] text-fg-muted">Loading seeds…</p>
+        ) : seedRows.length === 0 ? (
+          <p
+            className="mt-3 text-[13px] text-fg-muted"
+            data-testid="recipients-digital-bulldogs-empty"
+          >
+            No Digital Bulldogs seeds synced yet.
+          </p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table
+              className="w-full min-w-[32rem] text-left text-[13px]"
+              data-testid="recipients-digital-bulldogs-table"
+            >
+              <thead>
+                <tr className="border-b border-border text-caption font-medium tracking-wide text-fg-muted uppercase">
+                  <th className="pr-3 pb-2 font-medium">Email</th>
+                  <th className="pr-3 pb-2 font-medium">Name</th>
+                  <th className="pr-3 pb-2 font-medium">Status</th>
+                  <th className="pb-2 font-medium">Updated</th>
+                </tr>
+              </thead>
+              <tbody>
+                {seedRows.map((row) => (
+                  <tr
+                    key={row.id}
+                    className="border-b border-border/70 last:border-0"
+                    data-testid="recipients-digital-bulldogs-row"
+                  >
+                    <td className="py-2.5 pr-3 font-medium text-fg">
+                      {row.email}
+                    </td>
+                    <td className="py-2.5 pr-3 text-fg-muted">
+                      {formatSeedName(row)}
+                    </td>
+                    <td className="py-2.5 pr-3 text-fg capitalize">
+                      {row.status}
+                    </td>
+                    <td className="py-2.5 text-fg-muted">
+                      <EtDateTime value={row.updated_at} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {seedCursor ? (
+          <button
+            type="button"
+            className={cn(recipientsOutlineControl, "mt-4")}
+            disabled={loadMoreMutation.isPending}
+            onClick={() => loadMoreMutation.mutate()}
+            data-testid="recipients-digital-bulldogs-load-more"
+          >
+            {loadMoreMutation.isPending ? "Loading…" : "Load more"}
+          </button>
+        ) : null}
+        {seedRows.length > 0 ? (
+          <p className="mt-3 text-[12px] text-fg-muted">
+            Showing {seedRows.length.toLocaleString()} of{" "}
+            {seedTotals.total.toLocaleString()}
+            {seedTotals.bounced > 0
+              ? ` (${seedTotals.bounced.toLocaleString()} inactive)`
+              : ""}
+          </p>
+        ) : null}
       </section>
 
       {!canImport ? (

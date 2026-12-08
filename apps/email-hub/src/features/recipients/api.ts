@@ -185,3 +185,43 @@ export function refreshDigitalBulldogsSeeds(): Promise<DigitalBulldogsSyncEnqueu
     { method: "POST" }
   )
 }
+
+export type DigitalBulldogsSeedListItem = {
+  id: string
+  email: string
+  first_name: string | null
+  last_name: string | null
+  status: "active" | "bounced"
+  updated_at: string
+}
+
+export type DigitalBulldogsSeedListResponse = {
+  data: DigitalBulldogsSeedListItem[]
+  next_cursor: string | null
+  total: number
+  active: number
+  bounced: number
+}
+
+export function fetchDigitalBulldogsSeedList(input?: {
+  limit?: number
+  cursor?: string | null
+  status?: "active" | "bounced"
+}): Promise<DigitalBulldogsSeedListResponse> {
+  const params = new URLSearchParams()
+  if (input?.limit != null) {
+    params.set("limit", String(input.limit))
+  }
+  if (input?.cursor) {
+    params.set("cursor", input.cursor)
+  }
+  if (input?.status) {
+    params.set("status", input.status)
+  }
+  const query = params.toString()
+  return apiJson<DigitalBulldogsSeedListResponse>(
+    query
+      ? `/api/seeds/digital-bulldogs?${query}`
+      : "/api/seeds/digital-bulldogs"
+  )
+}
