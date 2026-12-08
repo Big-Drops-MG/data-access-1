@@ -11,6 +11,7 @@ import {
   YAxis,
 } from "recharts"
 
+import { appCardHeaderClass } from "@/components/app/card-styles"
 import { formatCount } from "@/features/reports/reports-widgets"
 
 const DELIVERED_COLOR = "#00acc1"
@@ -226,7 +227,7 @@ export function DeliveredBouncedChart({
       data-testid={testId}
     >
       <header className="mb-4 grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_auto_1fr]">
-        <h2 className="text-sm font-semibold text-fg">{heading}</h2>
+        <h2 className={appCardHeaderClass}>{heading}</h2>
         <div className="flex items-center gap-4 text-[12px] text-fg-muted sm:justify-center">
           <span className="inline-flex items-center gap-1.5">
             <span

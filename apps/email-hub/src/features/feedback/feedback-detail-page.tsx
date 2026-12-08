@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 
+import { appCardHeaderClass } from "@/components/app/card-styles"
 import { EtDateTime } from "@/components/app/et-datetime"
 import { InlineErrorCard } from "@/components/app/inline-error-card"
 import { StatusBadge } from "@/components/app/status-badge"
@@ -444,9 +445,7 @@ export function FeedbackDetailPage({
         <aside
           className={cn(feedbackDecisionPanelClass, "h-fit lg:sticky lg:top-6")}
         >
-          <h2 className="text-[16px] font-semibold tracking-tight text-fg">
-            Decision
-          </h2>
+          <h2 className={appCardHeaderClass}>Decision</h2>
 
           {!canWrite ? (
             <p className="text-[14px] text-fg-muted">

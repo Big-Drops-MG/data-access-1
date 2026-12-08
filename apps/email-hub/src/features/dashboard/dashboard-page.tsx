@@ -24,6 +24,7 @@ import {
 import { EtDateTime } from "@/components/app/et-datetime"
 import { InlineErrorCard } from "@/components/app/inline-error-card"
 import { PageHeader } from "@/components/app/page-header"
+import { appCardHeaderClass } from "@/components/app/card-styles"
 import {
   appSelectContentClass,
   appSelectItemClass,
@@ -35,6 +36,11 @@ import {
   type DashboardSummary,
 } from "@/features/dashboard/api"
 import {
+  mockEngagementRows,
+  mockSendingRows,
+} from "@/features/dashboard/dashboard-mock"
+import { DashboardKpiChart } from "@/features/dashboard/dashboard-kpi-chart"
+import {
   BOUNCE_PAUSE_PERCENT,
   BOUNCE_WARN_PERCENT,
   CLICK_TARGET_PERCENT,
@@ -44,17 +50,16 @@ import {
   UNSUBSCRIBE_PAUSE_PERCENT,
   alertHeadline,
   buildIntegrationItems,
-  chartAxis,
   dashboardSends,
-  formatAxis,
   formatRate,
+  kpiSeriesPerDay,
   meterFill,
   normalizeEngagementRows,
   normalizeSendingRows,
-  sentPerDay,
+  queuedSeriesPerDay,
   summarizeRange,
+  type DashboardKpiId,
   type ScheduleFilter,
-  type SentDay,
 } from "@/features/dashboard/model"
 import { useDashboardSummary } from "@/features/dashboard/use-dashboard-summary"
 import type { AlertJson } from "@/lib/alerts/serialize"
@@ -117,7 +122,7 @@ function Panel({
     >
       <header className="mb-4 flex shrink-0 items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold text-fg">{title}</h2>
+          <h2 className={appCardHeaderClass}>{title}</h2>
           {description ? (
             <p className="mt-0.5 text-sm text-fg-muted">{description}</p>
           ) : null}
@@ -128,8 +133,6 @@ function Panel({
     </section>
   )
 }
-
-type KpiId = "sent" | "delivered" | "bounced" | "complaints" | "queued"
 
 function KpiCard({
   label,
@@ -274,29 +277,28 @@ function RateMeter({
   )
 }
 
-function SentChart({
-  days,
+function DashboardSendChart({
+  kpi,
+  rows,
+  from,
+  to,
   rangeLabel,
   pending,
   error,
   onRetry,
 }: {
-  days: SentDay[]
+  kpi: DashboardKpiId
+  rows: ReturnType<typeof kpiSeriesPerDay>
+  from: string
+  to: string
   rangeLabel: string
   pending: boolean
   error: unknown
   onRetry: () => void
 }) {
-  const axis = chartAxis(Math.max(0, ...days.map((day) => day.sent)))
-  return (
-    <Panel
-      title="Sent per day"
-      testId="dashboard-sent-chart"
-      className="flex h-[28.5rem] flex-col"
-      bodyClassName="min-h-0 flex-1"
-      action={<p className="text-caption text-fg-muted">{rangeLabel}</p>}
-    >
-      {error ? (
+  if (error) {
+    return (
+      <Panel title="Volume" testId="dashboard-sent-chart">
         <InlineErrorCard
           message={
             isApiError(error) ? error.message : "Could not load sent volume."
@@ -304,64 +306,27 @@ function SentChart({
           requestId={isApiError(error) ? error.requestId : null}
           onRetry={onRetry}
         />
-      ) : null}
-      {pending ? (
-        <div
-          className="h-full min-h-0 animate-pulse rounded-md bg-surface-2"
-          aria-hidden
-        />
-      ) : error ? null : (
-        <figure className="flex h-full min-h-0 flex-col">
-          <div className="grid min-h-0 flex-1 grid-cols-[2.75rem_minmax(0,1fr)] gap-x-2">
-            <div
-              className="flex h-full flex-col justify-between text-right text-caption text-fg-subtle tabular-nums"
-              aria-hidden
-            >
-              <span>{formatAxis(axis.max)}</span>
-              <span>{formatAxis(axis.mid)}</span>
-              <span>0</span>
-            </div>
-            <div className="flex min-h-0 flex-col overflow-x-auto">
-              <div
-                className="flex min-h-0 flex-1 flex-col"
-                style={{ minWidth: Math.max(days.length, 1) * 40 }}
-              >
-                <ul className="flex min-h-0 flex-1 items-end gap-2 border-b border-border">
-                  {days.map((day) => (
-                    <li
-                      key={day.day}
-                      className="flex h-full min-w-0 flex-1 items-end justify-center"
-                    >
-                      <span
-                        className="block w-full max-w-8 rounded-t bg-accent"
-                        style={{
-                          height:
-                            day.sent <= 0
-                              ? "0%"
-                              : `${Math.max(4, (day.sent / axis.max) * 100)}%`,
-                        }}
-                        role="img"
-                        aria-label={`${day.label}: ${formatCount(day.sent)} sent`}
-                      />
-                    </li>
-                  ))}
-                </ul>
-                <ul className="mt-2 flex shrink-0 gap-2" aria-hidden>
-                  {days.map((day) => (
-                    <li
-                      key={day.day}
-                      className="min-w-0 flex-1 text-center text-caption text-fg-muted"
-                    >
-                      {day.label}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </div>
-        </figure>
-      )}
-    </Panel>
+      </Panel>
+    )
+  }
+  if (pending) {
+    return (
+      <div
+        className="h-[460px] animate-pulse rounded-xl border border-border bg-surface-2"
+        data-testid="dashboard-sent-chart"
+        aria-hidden
+      />
+    )
+  }
+  return (
+    <DashboardKpiChart
+      kpi={kpi}
+      rows={rows}
+      from={from}
+      to={to}
+      rangeLabel={rangeLabel}
+      testId="dashboard-sent-chart"
+    />
   )
 }
 
@@ -370,7 +335,7 @@ function OpenAlerts({ alerts }: { alerts: AlertJson[] }) {
     <Panel
       title="Open alerts"
       testId="dashboard-alerts"
-      className="flex h-[28.5rem] flex-col"
+      className="flex h-full min-h-[28.5rem] flex-col"
       bodyClassName="min-h-0 flex-1 overflow-y-auto"
       action={
         <Link
@@ -431,7 +396,7 @@ function SendsTable({ sends }: { sends: SendJson[] }) {
       data-testid="dashboard-sends"
     >
       <header className="flex items-center justify-between gap-3 px-4 pt-4">
-        <h2 className="text-base font-semibold text-fg">Sends</h2>
+        <h2 className={appCardHeaderClass}>Sends</h2>
         <Link href="/sends" className="text-sm text-fg-muted hover:text-fg">
           All sends
         </Link>
@@ -538,7 +503,7 @@ function DashboardBody({
   rangeLabel: string
   schedule: ScheduleFilter
 }) {
-  const [selectedKpi, setSelectedKpi] = useState<KpiId>("queued")
+  const [selectedKpi, setSelectedKpi] = useState<DashboardKpiId>("sent")
   const queuedCount = useMemo(
     () =>
       (data.queues ?? []).reduce(
@@ -562,24 +527,43 @@ function DashboardBody({
     )
   )
 
-  const sendingRows = useMemo(
-    () => normalizeSendingRows(sendingQuery.data?.data ?? []),
-    [sendingQuery.data]
-  )
+  const { sendingRows, usingMockSending } = useMemo(() => {
+    if (!sendingQuery.data) {
+      return { sendingRows: [], usingMockSending: false }
+    }
+    const live = normalizeSendingRows(sendingQuery.data.data)
+    const hasVolume = live.some((row) => row.sent > 0)
+    if (hasVolume) {
+      return { sendingRows: live, usingMockSending: false }
+    }
+    return {
+      sendingRows: mockSendingRows(from, to),
+      usingMockSending: true,
+    }
+  }, [from, sendingQuery.data, to])
+  const engagementRows = useMemo(() => {
+    if (!engagementQuery.data) {
+      return null
+    }
+    const live = normalizeEngagementRows(engagementQuery.data.data)
+    const hasVolume = live.some(
+      (row) => row.opens > 0 || row.clicks > 0 || row.unsubscribes > 0
+    )
+    if (hasVolume) {
+      return live
+    }
+    return usingMockSending ? mockEngagementRows(from, to) : live
+  }, [engagementQuery.data, from, to, usingMockSending])
   const summary = useMemo(
-    () =>
-      summarizeRange(
-        sendingQuery.data ? sendingRows : [],
-        engagementQuery.data
-          ? normalizeEngagementRows(engagementQuery.data.data)
-          : null
-      ),
-    [engagementQuery.data, sendingQuery.data, sendingRows]
+    () => summarizeRange(sendingRows, engagementRows),
+    [engagementRows, sendingRows]
   )
-  const days = useMemo(
-    () => sentPerDay(from, to, sendingQuery.data ? sendingRows : []),
-    [from, to, sendingQuery.data, sendingRows]
-  )
+  const chartRows = useMemo(() => {
+    if (selectedKpi === "queued") {
+      return queuedSeriesPerDay(from, to, queuedCount)
+    }
+    return kpiSeriesPerDay(from, to, sendingRows, selectedKpi)
+  }, [from, queuedCount, selectedKpi, sendingRows, to])
   const sends = useMemo(
     () => dashboardSends(data.recent_sends, data.upcoming_sends, schedule),
     [data.recent_sends, data.upcoming_sends, schedule]
@@ -650,11 +634,14 @@ function DashboardBody({
 
       <div className="space-y-4">
         <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(18rem,0.9fr)]">
-          <SentChart
-            days={days}
+          <DashboardSendChart
+            kpi={selectedKpi}
+            rows={chartRows}
+            from={from}
+            to={to}
             rangeLabel={rangeLabel}
-            pending={sendingQuery.isPending}
-            error={sendingQuery.error}
+            pending={selectedKpi !== "queued" && sendingQuery.isPending}
+            error={selectedKpi === "queued" ? null : sendingQuery.error}
             onRetry={() => {
               void sendingQuery.refetch()
             }}

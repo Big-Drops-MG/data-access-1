@@ -21,7 +21,9 @@ import {
   chartAxis,
   dashboardSends,
   formatRate,
+  kpiSeriesPerDay,
   meterFill,
+  queuedSeriesPerDay,
   sentPerDay,
   summarizeRange,
 } from "./model"
@@ -179,6 +181,52 @@ describe("dashboard range math", () => {
       { day: "2026-11-01", label: "Nov 1", sent: 200 },
       { day: "2026-11-02", label: "Nov 2", sent: 0 },
       { day: "2026-11-03", label: "Nov 3", sent: 0 },
+    ])
+  })
+
+  it("maps kpi series for the selected dashboard card", () => {
+    const rows = [
+      sending({
+        day: "2026-11-01",
+        sent: 210,
+        delivered: 180,
+        bounce_hard: 4,
+        bounce_soft: 2,
+        complaint: 1,
+      }),
+      sending({
+        day: "2026-11-01",
+        sent: 40,
+        delivered: 20,
+        bounce_soft: 1,
+        complaint: 2,
+      }),
+    ]
+    expect(kpiSeriesPerDay("2026-11-01", "2026-11-02", rows, "sent")).toEqual([
+      { day: "2026-11-01", label: "Nov 1", value: 250 },
+      { day: "2026-11-02", label: "Nov 2", value: 0 },
+    ])
+    expect(
+      kpiSeriesPerDay("2026-11-01", "2026-11-02", rows, "delivered")
+    ).toEqual([
+      { day: "2026-11-01", label: "Nov 1", value: 200 },
+      { day: "2026-11-02", label: "Nov 2", value: 0 },
+    ])
+    expect(
+      kpiSeriesPerDay("2026-11-01", "2026-11-02", rows, "bounced")
+    ).toEqual([
+      { day: "2026-11-01", label: "Nov 1", value: 7 },
+      { day: "2026-11-02", label: "Nov 2", value: 0 },
+    ])
+    expect(
+      kpiSeriesPerDay("2026-11-01", "2026-11-02", rows, "complaints")
+    ).toEqual([
+      { day: "2026-11-01", label: "Nov 1", value: 3 },
+      { day: "2026-11-02", label: "Nov 2", value: 0 },
+    ])
+    expect(queuedSeriesPerDay("2026-11-01", "2026-11-02", 42)).toEqual([
+      { day: "2026-11-01", label: "Nov 1", value: 42 },
+      { day: "2026-11-02", label: "Nov 2", value: 42 },
     ])
   })
 

@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useState } from "react"
 import { toast } from "sonner"
 
+import { appCardHeaderClass } from "@/components/app/card-styles"
 import { ConfirmDialog } from "@/components/app/confirm-dialog"
 import { EtDateTime } from "@/components/app/et-datetime"
 import { EtDateTimePicker } from "@/components/app/et-datetime-picker"
@@ -54,7 +55,7 @@ import {
 } from "@workspace/ui/components/select"
 import { cn } from "@workspace/ui/lib/utils"
 
-const headingClass = "text-base font-semibold tracking-tight text-fg"
+const headingClass = appCardHeaderClass
 
 type SendFormProps = {
   mode: "create" | "edit"
