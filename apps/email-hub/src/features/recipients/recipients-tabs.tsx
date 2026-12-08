@@ -5,7 +5,7 @@ import Link from "next/link"
 import { recipientsTabClass } from "@/features/recipients/recipients-ui"
 import { cn } from "@workspace/ui/lib/utils"
 
-export type RecipientsTabId = "list" | "import" | "categories"
+export type RecipientsTabId = "list" | "import" | "categories" | "seeds"
 
 const TABS: ReadonlyArray<{
   id: RecipientsTabId
@@ -15,6 +15,7 @@ const TABS: ReadonlyArray<{
   { id: "list", href: "/recipients", label: "Recipients" },
   { id: "import", href: "/recipients/import", label: "Import" },
   { id: "categories", href: "/recipients/categories", label: "Categories" },
+  { id: "seeds", href: "/recipients/seeds", label: "Seed" },
 ]
 
 type RecipientsTabsProps = {

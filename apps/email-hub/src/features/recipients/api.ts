@@ -124,3 +124,37 @@ export async function importRecipientsCsv(
 export function fetchLatestRecipientImport(): Promise<RecipientImportLatestResponse> {
   return apiJson<RecipientImportLatestResponse>("/api/recipients/import/latest")
 }
+
+export type SeedAccountListItem = {
+  id: string
+  provider: string
+  address: string
+  status: "active" | "inactive" | "failed" | "paused"
+  last_checked_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type SeedAccountsResponse = {
+  data: SeedAccountListItem[]
+}
+
+export type SeedAccountsImportResult = {
+  upserted: number
+  addresses: string[]
+}
+
+export function fetchSeedAccounts(): Promise<SeedAccountsResponse> {
+  return apiJson<SeedAccountsResponse>("/api/seeds")
+}
+
+export async function importSeedAccountsJson(
+  file: File
+): Promise<SeedAccountsImportResult> {
+  const body = new FormData()
+  body.set("file", file)
+  return apiJson<SeedAccountsImportResult>("/api/seeds/import", {
+    method: "POST",
+    body,
+  })
+}

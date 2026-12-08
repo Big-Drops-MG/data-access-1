@@ -233,6 +233,9 @@ describe("minRoleForStaffApi", () => {
       "viewer"
     )
     expect(minRoleForStaffApi("PATCH", `/api/recipients/${id}`)).toBeNull()
+    expect(minRoleForStaffApi("GET", "/api/seeds")).toBe("viewer")
+    expect(minRoleForStaffApi("POST", "/api/seeds/import")).toBe("operator")
+    expect(minRoleForStaffApi("POST", "/api/seeds")).toBeNull()
   })
 
   it("maps reports staff routes as viewer read-only", () => {
