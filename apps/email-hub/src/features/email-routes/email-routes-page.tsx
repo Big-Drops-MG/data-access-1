@@ -111,9 +111,14 @@ export function EmailRoutesPage({ canWrite = false }: EmailRoutesPageProps) {
   const archiveMutation = useMutation({
     mutationFn: (row: EmailRouteListItem) => archiveEmailRoute(row.id),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: listQueryKey("email-routes"),
-      })
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: listQueryKey("email-routes"),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: listQueryKey("dashboard"),
+        }),
+      ])
       toast.success("Route archived")
     },
     onError: (error) => {
@@ -125,9 +130,14 @@ export function EmailRoutesPage({ canWrite = false }: EmailRoutesPageProps) {
     mutationFn: (row: EmailRouteListItem) =>
       updateEmailRoute(row.id, { version: row.version, status: "active" }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: listQueryKey("email-routes"),
-      })
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: listQueryKey("email-routes"),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: listQueryKey("dashboard"),
+        }),
+      ])
       toast.success("Route activated")
     },
     onError: (error) => {

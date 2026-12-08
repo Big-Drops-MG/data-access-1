@@ -46,6 +46,7 @@ import {
   type ScheduleFilter,
   type SentDay,
 } from "@/features/dashboard/model"
+import { DashboardEmailRoutes } from "@/features/dashboard/dashboard-email-routes"
 import { useDashboardSummary } from "@/features/dashboard/use-dashboard-summary"
 import type { AlertJson } from "@/lib/alerts/serialize"
 import { isApiError } from "@/lib/api-client"
@@ -694,6 +695,8 @@ function DashboardBody({
           </Panel>
         </div>
       </div>
+
+      <DashboardEmailRoutes routes={data.email_routes ?? []} />
 
       <SendsTable sends={sends} />
     </>
