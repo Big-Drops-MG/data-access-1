@@ -324,6 +324,45 @@ export {
   type ProcessArohaaFeedbackSyncDeps,
 } from "./arohaa-feedback-sync.js"
 export {
+  DIGITAL_BULLDOGS_DEFAULT_BASE_URL,
+  DIGITAL_BULLDOGS_EXTERNAL_ID_PREFIX,
+  DIGITAL_BULLDOGS_HTTP_TIMEOUT_MS,
+  DIGITAL_BULLDOGS_LIST_PATH,
+  DIGITAL_BULLDOGS_MAX_BODY_BYTES,
+  DigitalBulldogsClientError,
+  buildDigitalBulldogsListUrl,
+  createDigitalBulldogsClient,
+  parseDigitalBulldogsSeedCsv,
+  resolveDigitalBulldogsApiKey,
+  splitFullName,
+  type DigitalBulldogsClient,
+  type DigitalBulldogsClientDeps,
+  type DigitalBulldogsFetch,
+  type DigitalBulldogsSeedRow,
+} from "./digital-bulldogs-client.js"
+export {
+  DIGITAL_BULLDOGS_SEED_SYNC_INTERVAL_MS,
+  DIGITAL_BULLDOGS_SEED_SYNC_JOB_NAME,
+  DIGITAL_BULLDOGS_SEED_SYNC_JOB_OPTIONS,
+  createEnqueueDigitalBulldogsSeedSync,
+  digitalBulldogsSeedSyncJobId,
+  enqueueDigitalBulldogsSeedSync,
+  type DigitalBulldogsSeedSyncJobData,
+  type DigitalBulldogsSeedSyncTrigger,
+} from "./digital-bulldogs-queue.js"
+export {
+  DIGITAL_BULLDOGS_INTEGRATION_NAME,
+  DIGITAL_BULLDOGS_UPSERT_CHUNK_SIZE,
+  deactivateMissingDigitalBulldogsRecipients,
+  digitalBulldogsExternalUserId,
+  getDigitalBulldogsSyncState,
+  processDigitalBulldogsSeedSyncJob,
+  upsertDigitalBulldogsRecipients,
+  type DigitalBulldogsSeedSyncEnv,
+  type DigitalBulldogsSeedSyncResult,
+  type ProcessDigitalBulldogsSeedSyncDeps,
+} from "./digital-bulldogs-seed-sync.js"
+export {
   OPTIZMO_DEFAULT_BASE_URL,
   OPTIZMO_GETFILE_TIMEOUT_MS,
   OPTIZMO_HTTP_TIMEOUT_MS,

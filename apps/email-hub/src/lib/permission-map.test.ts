@@ -235,6 +235,12 @@ describe("minRoleForStaffApi", () => {
     expect(minRoleForStaffApi("PATCH", `/api/recipients/${id}`)).toBeNull()
     expect(minRoleForStaffApi("GET", "/api/seeds")).toBe("viewer")
     expect(minRoleForStaffApi("POST", "/api/seeds/import")).toBe("operator")
+    expect(minRoleForStaffApi("GET", "/api/seeds/digital-bulldogs/sync")).toBe(
+      "viewer"
+    )
+    expect(minRoleForStaffApi("POST", "/api/seeds/digital-bulldogs/sync")).toBe(
+      "operator"
+    )
     expect(minRoleForStaffApi("POST", "/api/seeds")).toBeNull()
   })
 

@@ -4,13 +4,19 @@ import {
   AppError,
   BULLMQ_PREFIX,
   SYNC_QUEUE_NAME,
+  type ArohaaFeedbackSyncJobData,
   type ArohaaTierSyncJobData,
+  type DigitalBulldogsSeedSyncJobData,
   type EverflowRefreshJobData,
   type OptizmoSyncJobData,
 } from "@workspace/shared"
 
 export type SyncQueueJobData =
-  OptizmoSyncJobData | ArohaaTierSyncJobData | EverflowRefreshJobData
+  | OptizmoSyncJobData
+  | ArohaaTierSyncJobData
+  | ArohaaFeedbackSyncJobData
+  | DigitalBulldogsSeedSyncJobData
+  | EverflowRefreshJobData
 
 let queue: Queue<SyncQueueJobData> | undefined
 
