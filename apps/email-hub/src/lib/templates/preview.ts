@@ -1,13 +1,21 @@
+import { eq } from "drizzle-orm"
+
+import { sender } from "@workspace/db"
+import { getDb } from "@workspace/db/client"
 import {
   TemplateRenderError,
   renderEmailTemplate,
 } from "@workspace/emails/render"
-import { AppError, extractMergeTagNames } from "@workspace/shared"
+import {
+  AppError,
+  extractMergeTagNames,
+  resolveEmailRoute,
+  type TriggerEmailType,
+} from "@workspace/shared"
 
 const PREVIEW_UNSUBSCRIBE_URL = "https://example.com/preview/unsubscribe"
 const PREVIEW_POSTAL_ADDRESS = "123 Preview Street, Sample City, ST 00000"
 
-/** Sample merge values for the sandboxed operator preview (Maria). */
 export const PREVIEW_SAMPLE_MERGE: Readonly<Record<string, string>> = {
   first_name: "Maria",
   offer_name: "Sample offer",
@@ -21,6 +29,8 @@ export type PreviewTemplateInput = {
   subject: string
   bodySource: string
   mergeData?: Record<string, string>
+  emailType?: TriggerEmailType
+  offerId?: string | null
 }
 
 export type PreviewTemplateResult = {
@@ -30,18 +40,18 @@ export type PreviewTemplateResult = {
   missing_tags: string[]
 }
 
-/**
- * Render subject/source with sample merge data for the operator preview pane.
- * Does not send mail. Missing tags are reported and replaced with a visible
- * placeholder so the iframe still shows structure.
- */
 export async function previewTemplate(
   input: PreviewTemplateInput
 ): Promise<PreviewTemplateResult> {
+  const postalAddress = await resolvePreviewPostalAddress(
+    input.emailType,
+    input.offerId ?? null
+  )
   const tagNames = extractMergeTagNames(input.subject, input.bodySource)
   const mergeData: Record<string, string> = {
     ...PREVIEW_SAMPLE_MERGE,
     ...(input.mergeData ?? {}),
+    postal_address: postalAddress,
   }
   const missing: string[] = []
   for (const name of tagNames) {
@@ -58,7 +68,7 @@ export async function previewTemplate(
       subject: input.subject,
       mergeData,
       unsubscribeUrl: PREVIEW_UNSUBSCRIBE_URL,
-      postalAddress: PREVIEW_POSTAL_ADDRESS,
+      postalAddress,
     })
     return {
       html: rendered.html,
@@ -82,4 +92,28 @@ export async function previewTemplate(
     }
     throw error
   }
+}
+
+async function resolvePreviewPostalAddress(
+  emailType: TriggerEmailType | undefined,
+  offerId: string | null
+): Promise<string> {
+  if (!emailType) {
+    return PREVIEW_POSTAL_ADDRESS
+  }
+
+  const db = getDb()
+  const route = await resolveEmailRoute(db, emailType, offerId)
+  if (!route) {
+    return PREVIEW_POSTAL_ADDRESS
+  }
+
+  const [fromSender] = await db
+    .select({ postalAddress: sender.postalAddress })
+    .from(sender)
+    .where(eq(sender.id, route.senderId))
+    .limit(1)
+
+  const postal = fromSender?.postalAddress?.trim()
+  return postal && postal.length > 0 ? postal : PREVIEW_POSTAL_ADDRESS
 }
