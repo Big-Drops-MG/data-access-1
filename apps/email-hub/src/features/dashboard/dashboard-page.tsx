@@ -60,10 +60,10 @@ import { useDashboardSummary } from "@/features/dashboard/use-dashboard-summary"
 import type { AlertJson } from "@/lib/alerts/serialize"
 import { isApiError } from "@/lib/api-client"
 import { listQueryOptions } from "@/lib/query-options"
-import { MAX_REPORT_RANGE_DAYS } from "@/lib/reports/schemas"
 import type { SendJson } from "@/lib/sends/serialize"
 
 const numberFmt = new Intl.NumberFormat("en-US")
+const DASHBOARD_RANGE_MAX_DAYS = 1095
 
 const SCHEDULE_OPTIONS: { value: ScheduleFilter; label: string }[] = [
   { value: "all", label: "Schedule" },
@@ -788,7 +788,7 @@ function DashboardBody({
 export function DashboardPage() {
   const summary = useDashboardSummary()
   const [dateRange, setDateRange] = useState<DateRangeSelection>(() =>
-    resolveDateRangePreset("last_7_days", MAX_REPORT_RANGE_DAYS)
+    resolveDateRangePreset("last_7_days", DASHBOARD_RANGE_MAX_DAYS)
   )
   const [schedule, setSchedule] = useState<ScheduleFilter>("all")
   const scheduleLabel =
@@ -839,7 +839,7 @@ export function DashboardPage() {
             <DateRangePicker
               value={dateRange}
               onChange={setDateRange}
-              maxDays={MAX_REPORT_RANGE_DAYS}
+              maxDays={DASHBOARD_RANGE_MAX_DAYS}
               testId="dashboard-range"
             />
           </>
