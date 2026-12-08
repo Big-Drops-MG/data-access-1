@@ -126,7 +126,8 @@ export type TestSendResult = {
 export function testSendTemplate(
   templateId: string,
   versionId: string,
-  mergeData?: Record<string, string>
+  mergeData?: Record<string, string>,
+  offerId?: string | null
 ): Promise<TestSendResult> {
   return apiJson<TestSendResult>(
     `/api/templates/${encodeURIComponent(templateId)}/test-send`,
@@ -135,6 +136,7 @@ export function testSendTemplate(
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         version_id: versionId,
+        ...(offerId ? { offer_id: offerId } : {}),
         ...(mergeData ? { merge_data: mergeData } : {}),
       }),
     }
