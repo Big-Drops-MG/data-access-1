@@ -13,9 +13,11 @@ import type * as SendChecks from "./send-checks.js"
 import { insertSkippedSendCheckMessage, runSendChecks } from "./send-checks.js"
 import {
   assertMergeDataHasRequiredTags,
+  assertSenderHasPostalAddress,
   findOrCreateRecipient,
   lockRecipientTx,
   noRouteAlertDedupeKey,
+  recipientNamesFromMergeData,
   requiredMergeTagNames,
   resolveEmailRoute,
   triggerEmail,
@@ -36,6 +38,8 @@ const recipientRow = {
   id: "01900000-0000-7000-8000-000000000001",
   email: "jane@example.com",
   emailHash: "abc",
+  firstName: null,
+  lastName: null,
   externalUserId: null,
   tier: "standard",
   tierUpdatedAt: new Date(),
@@ -95,6 +99,7 @@ const senderRow = {
   fromName: "Ops",
   fromEmail: "ops@example.com",
   replyTo: null,
+  postalAddress: "100 Test Street, Austin, TX 78701",
   status: "active",
   version: 1,
   createdBy: routeRow.createdBy,
@@ -128,6 +133,19 @@ function createChain(result: SelectResult) {
     set: vi.fn(() => chain),
   }
   return chain
+}
+
+/** Outer-db update used when findOrCreateRecipient patches names. */
+function createRecipientUpdateMock(base: Recipient = recipientRow) {
+  return vi.fn(() => {
+    const chain = createChain([base])
+    chain.set = vi.fn((patch: Record<string, unknown>) => {
+      const merged = { ...base, ...patch } as Recipient
+      chain.returning = vi.fn(async () => [merged])
+      return chain
+    })
+    return chain
+  })
 }
 
 describe("findOrCreateRecipient", () => {
@@ -179,6 +197,75 @@ describe("findOrCreateRecipient", () => {
     )
   })
 
+  it("inserts first and last name from options", async () => {
+    const selectChain = createChain([])
+    const insertChain = createChain([
+      { ...recipientRow, firstName: "Jane", lastName: "Doe" },
+    ])
+    const db = {
+      select: vi.fn(() => selectChain),
+      insert: vi.fn(() => insertChain),
+      update: vi.fn(),
+    } as unknown as EmailHubDb
+
+    await findOrCreateRecipient(db, "jane@example.com", {
+      externalUserId: "ext-1",
+      firstName: "Jane",
+      lastName: "Doe",
+    })
+    expect(insertChain.values).toHaveBeenCalledWith(
+      expect.objectContaining({
+        firstName: "Jane",
+        lastName: "Doe",
+        externalUserId: "ext-1",
+      })
+    )
+    expect(db.update).not.toHaveBeenCalled()
+  })
+
+  it("updates names on an existing recipient when provided", async () => {
+    const selectChain = createChain([recipientRow])
+    const updated = {
+      ...recipientRow,
+      firstName: "Jane",
+      lastName: "Doe",
+    }
+    const updateChain = createChain([updated])
+    const db = {
+      select: vi.fn(() => selectChain),
+      insert: vi.fn(),
+      update: vi.fn(() => updateChain),
+    } as unknown as EmailHubDb
+
+    await expect(
+      findOrCreateRecipient(db, "jane@example.com", {
+        firstName: "Jane",
+        lastName: "Doe",
+      })
+    ).resolves.toEqual(updated)
+    expect(db.insert).not.toHaveBeenCalled()
+    expect(updateChain.set).toHaveBeenCalledWith(
+      expect.objectContaining({
+        firstName: "Jane",
+        lastName: "Doe",
+        updatedAt: expect.any(Date),
+      })
+    )
+  })
+
+  it("reads names from merge_data keys", () => {
+    expect(
+      recipientNamesFromMergeData({
+        first_name: "Alex",
+        last_name: "Rivera",
+      })
+    ).toEqual({ firstName: "Alex", lastName: "Rivera" })
+    expect(recipientNamesFromMergeData({ firstName: "Ada" })).toEqual({
+      firstName: "Ada",
+    })
+    expect(recipientNamesFromMergeData({ first_name: "  " })).toEqual({})
+  })
+
   it("rethrows non-unique insert errors", async () => {
     const selectChain = createChain([])
     const insertChain = createChain([])
@@ -193,6 +280,28 @@ describe("findOrCreateRecipient", () => {
     await expect(findOrCreateRecipient(db, "jane@example.com")).rejects.toThrow(
       "connection lost"
     )
+  })
+
+  it("reselects when Drizzle wraps the unique violation on cause", async () => {
+    const select = vi
+      .fn()
+      .mockImplementationOnce(() => createChain([]))
+      .mockImplementationOnce(() => createChain([recipientRow]))
+    const insertChain = createChain([])
+    insertChain.returning = vi.fn(async () => {
+      throw new Error("Failed query: insert into recipient", {
+        cause: Object.assign(new Error("duplicate key"), { code: "23505" }),
+      })
+    })
+    const db = {
+      select,
+      insert: vi.fn(() => insertChain),
+    } as unknown as EmailHubDb
+
+    await expect(findOrCreateRecipient(db, "jane@example.com")).resolves.toBe(
+      recipientRow
+    )
+    expect(select).toHaveBeenCalledTimes(2)
   })
 
   it("reselects after a unique-violation race", async () => {
@@ -316,6 +425,29 @@ describe("requiredMergeTagNames / assertMergeDataHasRequiredTags", () => {
         { count: "number", opted_in: "boolean" }
       )
     ).not.toThrow()
+  })
+})
+
+describe("assertSenderHasPostalAddress", () => {
+  it("passes when postal address is present", () => {
+    expect(() => assertSenderHasPostalAddress(senderRow)).not.toThrow()
+  })
+
+  it("throws 422 when postal address is missing", () => {
+    let thrown: unknown
+    try {
+      assertSenderHasPostalAddress({
+        ...senderRow,
+        postalAddress: "   ",
+      })
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown).toMatchObject({
+      code: "validation_failed",
+      status: 422,
+      details: [{ path: "postal_address" }],
+    } satisfies Partial<AppError>)
   })
 })
 
@@ -467,6 +599,7 @@ describe("triggerEmail", () => {
     const db = {
       select: vi.fn(() => selectRecipient),
       insert: vi.fn(),
+      update: createRecipientUpdateMock(),
       transaction: vi.fn(async (fn: (tx: EmailHubTx) => Promise<unknown>) =>
         fn(tx)
       ),
@@ -543,6 +676,7 @@ describe("triggerEmail", () => {
     const db = {
       select: vi.fn(() => selectRecipient),
       insert: vi.fn(),
+      update: createRecipientUpdateMock(),
       transaction: vi.fn(async (fn: (tx: EmailHubTx) => Promise<unknown>) =>
         fn(tx)
       ),
@@ -598,6 +732,7 @@ describe("triggerEmail", () => {
     const db = {
       select: vi.fn(() => selectRecipient),
       insert: vi.fn(),
+      update: createRecipientUpdateMock(),
       transaction: vi.fn(async (fn: (tx: EmailHubTx) => Promise<unknown>) =>
         fn(tx)
       ),
@@ -660,6 +795,7 @@ describe("triggerEmail", () => {
     const db = {
       select: vi.fn(() => selectRecipient),
       insert: vi.fn(),
+      update: createRecipientUpdateMock(),
       transaction: vi.fn(async (fn: (inner: EmailHubTx) => Promise<unknown>) =>
         fn(tx)
       ),
@@ -730,6 +866,7 @@ describe("triggerEmail", () => {
     const db = {
       select: vi.fn(() => selectRecipient),
       insert: vi.fn(),
+      update: createRecipientUpdateMock(),
       transaction: vi.fn(async (fn: (inner: EmailHubTx) => Promise<unknown>) =>
         fn(tx)
       ),
@@ -780,6 +917,7 @@ describe("triggerEmail", () => {
       return {
         select: vi.fn(() => selectRecipient),
         insert: vi.fn(),
+        update: createRecipientUpdateMock(),
         transaction: vi.fn(
           async (fn: (inner: EmailHubTx) => Promise<unknown>) => fn(tx)
         ),
@@ -851,6 +989,7 @@ describe("triggerEmail", () => {
     const db = {
       select: vi.fn(() => selectRecipient),
       insert: vi.fn(),
+      update: createRecipientUpdateMock(),
       transaction: vi.fn(async (fn: (tx: EmailHubTx) => Promise<unknown>) =>
         fn(tx)
       ),
@@ -917,6 +1056,7 @@ describe("triggerEmail", () => {
     const db = {
       select: vi.fn(() => selectRecipient),
       insert: vi.fn(),
+      update: createRecipientUpdateMock(),
       transaction: vi.fn(async (fn: (tx: EmailHubTx) => Promise<unknown>) =>
         fn(tx)
       ),
@@ -983,6 +1123,7 @@ describe("triggerEmail", () => {
     const db = {
       select: vi.fn(() => selectRecipient),
       insert: vi.fn(),
+      update: createRecipientUpdateMock(),
       transaction: vi.fn(async (fn: (tx: EmailHubTx) => Promise<unknown>) =>
         fn(tx)
       ),

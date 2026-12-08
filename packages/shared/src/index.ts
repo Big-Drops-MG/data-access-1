@@ -1,6 +1,36 @@
 export const PACKAGE_NAME = "@workspace/shared" as const
 
-export { hashEmail, maskEmail, normaliseEmail } from "./email.js"
+export {
+  hashEmail,
+  isMd5Hex,
+  maskEmail,
+  md5HashEmail,
+  normaliseEmail,
+} from "./email.js"
+export {
+  erasePrivacyData,
+  exportPrivacyData,
+  pickSuppressionToKeep,
+  privacyErasedEmail,
+  PRIVACY_ERASURE_REASON,
+  type PrivacyEraseResult,
+  type PrivacyExport,
+  type PrivacyExportMessage,
+} from "./privacy.js"
+export {
+  requeueQueuedMessages,
+  type RequeueQueuedResult,
+} from "./requeue-queued.js"
+export {
+  loadActiveSeedAddress,
+  readReleaseSmokeConfig,
+  RELEASE_SMOKE_POLL_MS,
+  RELEASE_SMOKE_WAIT_MS,
+  runReleaseSmoke,
+  type ReleaseSmokeConfig,
+  type ReleaseSmokeResult,
+} from "./release-smoke.js"
+export { reset2faByEmail, type Reset2faResult } from "./reset-2fa.js"
 export {
   writeAudit,
   type AuditActor,
@@ -9,6 +39,7 @@ export {
 } from "./audit.js"
 export {
   assertMergeDataHasRequiredTags,
+  assertSenderHasPostalAddress,
   findOrCreateRecipient,
   insertQueuedMessage,
   loadRouteSendAssets,
@@ -16,11 +47,14 @@ export {
   closeNoRouteAlert,
   noRouteAlertDedupeKey,
   openNoRouteAlert,
+  optionalRecipientName,
+  recipientNamesFromMergeData,
   requiredMergeTagNames,
   resolveEmailRoute,
   triggerEmail,
   type EmailHubDb,
   type EmailHubTx,
+  type FindOrCreateRecipientOptions,
   type MergeData,
   type ResolvedRouteAssets,
   type TriggerEmailDeps,
@@ -47,6 +81,7 @@ export {
   verifyUnsubscribeToken,
   type UnsubscribeTokenVerification,
 } from "./unsubscribe-token.js"
+export { resolveUnsubscribeOrigin } from "./unsubscribe-origin.js"
 export {
   applyUnsubscribe,
   LIST_UNSUBSCRIBE_ONE_CLICK_BODY,
@@ -79,6 +114,65 @@ export {
   type DispatchSendJobData,
 } from "./dispatch-queue.js"
 export {
+  DNS_PROPAGATION_WINDOW_MS,
+  dnsValueMatches,
+  domainStatusAfterCheck,
+  evaluateDnsRecord,
+  type DnsEvaluation,
+  type DnsLookup,
+  type DnsLookupResult,
+} from "./check-dns.js"
+export { PUBLIC_DNS_SERVERS, createDnsLookup } from "./dns-resolver.js"
+export {
+  DNS_CHECK_INTERVAL_MS,
+  DNS_CHECK_JOB_NAME,
+  DNS_CHECK_JOB_OPTIONS,
+  DNS_CHECK_WORKER_CONCURRENCY,
+  MONITORING_QUEUE_NAME,
+  createEnqueueDnsCheck,
+  dnsCheckBucket,
+  dnsCheckJobId,
+  enqueueDnsCheckJob,
+  type DnsCheckJobData,
+  type DnsCheckTrigger,
+} from "./dns-check-queue.js"
+export {
+  DNS_CHECK_FAILED_ALERT_TYPE,
+  DOMAIN_PENDING_72H_ALERT_TYPE,
+  dnsCheckFailedAlertDedupeKey,
+  domainPending72hAlertDedupeKey,
+  processDnsCheckJob,
+  runDomainDnsCheck,
+  type ProcessDnsCheckJobDeps,
+  type ProcessDnsCheckJobResult,
+  type RunDomainDnsCheckDeps,
+  type RunDomainDnsCheckResult,
+  type SesIdentityVerifiedLookup,
+} from "./dns-check.js"
+export {
+  BLOCKLIST_CHECK_INTERVAL_MS,
+  BLOCKLIST_CHECK_JOB_NAME,
+  BLOCKLIST_CHECK_JOB_OPTIONS,
+  BLOCKLIST_CHECK_LOOKUP_TIMEOUT_MS,
+  type BlocklistCheckJobData,
+} from "./blocklist-check-queue.js"
+export {
+  BLOCKLIST_LISTED_ALERT_TYPE,
+  blocklistListedAlertDedupeKey,
+  collectBlocklistTargets,
+  dnsblQueryName,
+  interpretDnsblARecords,
+  parseBlocklistCheckIps,
+  parseBlocklists,
+  processBlocklistCheckJob,
+  type BlocklistLookup,
+  type BlocklistTarget,
+  type BlocklistTargetType,
+  type DnsblAInterpretation,
+  type ProcessBlocklistCheckJobDeps,
+  type ProcessBlocklistCheckJobResult,
+} from "./blocklist-check.js"
+export {
   DISPATCH_RECIPIENT_PAGE_SIZE,
   loadDispatchRecipientPage,
   type DispatchRecipientPage,
@@ -94,6 +188,21 @@ export {
   type OpenAlertInput,
   type OpenAlertResult,
 } from "./alerts.js"
+export {
+  INTEGRATION_DOWN_ALERT_TYPE,
+  INTEGRATION_ERROR_MAX_LENGTH,
+  INTEGRATION_FAILURES_TO_DOWN,
+  INTEGRATION_NAME_MAX_LENGTH,
+  integrationDownAlertDedupeKey,
+  nextFailureState,
+  normalizeIntegrationName,
+  recordIntegrationResult,
+  sanitizeIntegrationError,
+  statusAfterConsecutiveFailures,
+  type IntegrationSyncStatusValue,
+  type RecordIntegrationResultInput,
+  type RecordIntegrationResultOutcome,
+} from "./integration-sync-state.js"
 export {
   EVENTS_JOB_NAME,
   EVENTS_JOB_OPTIONS,
@@ -117,6 +226,214 @@ export {
   type CsvIngestJobData,
 } from "./intake-queue.js"
 export {
+  AppEncryptionError,
+  decryptWithAppKey,
+  encryptWithAppKey,
+  parseAppEncryptionKey,
+  readAppEncryptionKeyFromEnv,
+} from "./app-encryption.js"
+export {
+  DEFAULT_SEED_MAILBOXES,
+  decryptSeedCredentials,
+  encryptSeedCredentials,
+  resolveDefaultMailboxes,
+  seedImapCredentialsSchema,
+  type SeedImapCredentials,
+} from "./seed-credentials.js"
+export {
+  loadSeedAccounts,
+  parseSeedAccountsFile,
+  seedAccountLoadEntrySchema,
+  type LoadSeedAccountsResult,
+  type SeedAccountLoadEntryInput,
+} from "./seed-accounts-load.js"
+export {
+  SEED_PLACEMENT_CHECK_INTERVAL_MS,
+  SEED_PLACEMENT_CHECK_JOB_NAME,
+  SEED_PLACEMENT_LOOKBACK_MS,
+  type SeedPlacementCheckJobData,
+} from "./seed-placement-check-queue.js"
+export {
+  buildMailboxMessageIndex,
+  normalizeMailMessageId,
+  processSeedPlacementCheckJob,
+  type ProcessSeedPlacementCheckDeps,
+  type ProcessSeedPlacementCheckResult,
+  type SeedMailboxClient,
+  type SeedMailboxMessage,
+  type SeedMailboxPlacement,
+} from "./seed-placement-check.js"
+export {
+  OPTIZMO_SYNC_JOB_NAME,
+  OPTIZMO_SYNC_JOB_OPTIONS,
+  OPTIZMO_SYNC_WORKER_CONCURRENCY,
+  SYNC_QUEUE_NAME,
+  createEnqueueOptizmoSync,
+  enqueueOptizmoSyncJob,
+  optizmoSyncJobId,
+  type OptizmoSyncJobData,
+  type OptizmoSyncTrigger,
+} from "./optizmo-queue.js"
+export {
+  AROHAA_TIER_SYNC_JOB_NAME,
+  AROHAA_TIER_SYNC_JOB_OPTIONS,
+  RECIPIENT_TIERS,
+  arohaaTierSyncJobId,
+  createEnqueueArohaaTierSync,
+  enqueueArohaaTierSyncJob,
+  type ArohaaTierSyncJobData,
+  type RecipientTierValue,
+} from "./arohaa-queue.js"
+export {
+  AROHAA_WEBHOOK_INTEGRATION_NAME,
+  processArohaaTierSyncJob,
+  type ArohaaTierSyncResult,
+  type ProcessArohaaTierSyncDeps,
+} from "./arohaa-tier-sync.js"
+export {
+  AROHAA_FEEDBACK_SYNC_JOB_NAME,
+  AROHAA_FEEDBACK_SYNC_JOB_OPTIONS,
+  arohaaFeedbackSyncJobId,
+  createEnqueueArohaaFeedbackSync,
+  enqueueArohaaFeedbackSync,
+  type ArohaaFeedbackSyncJobData,
+  type ArohaaFeedbackSyncTrigger,
+} from "./arohaa-feedback-queue.js"
+export {
+  AROHAA_FEEDBACK_DEFAULT_PATH,
+  AROHAA_FEEDBACK_HTTP_TIMEOUT_MS,
+  AROHAA_FEEDBACK_PAGE_LIMIT,
+  ArohaaFeedbackClientError,
+  arohaaFeedbackListEnvelopeSchema,
+  arohaaFeedbackListResponseSchema,
+  parseArohaaFeedbackListResponse,
+  arohaaFeedbackSubmissionSchema,
+  createArohaaFeedbackClient,
+  type ArohaaFeedbackClient,
+  type ArohaaFeedbackListResponse,
+  type ArohaaFeedbackSubmission,
+} from "./arohaa-feedback-client.js"
+export {
+  AROHAA_FEEDBACK_INTEGRATION_NAME,
+  buildFeedbackResponsePayload,
+  feedbackFormDedupeHash,
+  insertFeedbackFormSubmission,
+  processArohaaFeedbackSyncJob,
+  type ArohaaFeedbackSyncEnv,
+  type ArohaaFeedbackSyncResult,
+  type ProcessArohaaFeedbackSyncDeps,
+} from "./arohaa-feedback-sync.js"
+export {
+  OPTIZMO_DEFAULT_BASE_URL,
+  OPTIZMO_GETFILE_TIMEOUT_MS,
+  OPTIZMO_HTTP_TIMEOUT_MS,
+  OPTIZMO_MAX_FILE_BYTES,
+  OptizmoClientError,
+  looksLikeFirstDownloadRefusal,
+  prepareOptizmoDownload,
+  streamOptizmoSuppressionFile,
+  unzipOptizmoSuppressionStream,
+  type OptizmoClientDeps,
+  type OptizmoFetch,
+  type OptizmoPrepareResult,
+} from "./optizmo-client.js"
+export {
+  OPTIZMO_FIRST_DOWNLOAD_ALERT_TYPE,
+  OPTIZMO_INTEGRATION_NAME,
+  OPTIZMO_SYNC_ALERT_TYPE,
+  OPTIZMO_SYNC_CHUNK_SIZE,
+  collectEmailsFromCsvChunk,
+  collectSuppressionValuesFromCsvChunk,
+  optizmoFirstDownloadAlertDedupeKey,
+  optizmoSyncAlertDedupeKey,
+  parseOptizmoEmailStream,
+  parseOptizmoSuppressionStream,
+  streamOptizmoSuppressionHashes,
+  processOptizmoSyncJob,
+  type OptizmoSyncEnv,
+  type OptizmoSyncResult,
+  type ProcessOptizmoSyncDeps,
+} from "./optizmo-sync.js"
+export {
+  EVERFLOW_DEFAULT_BASE_URL,
+  EVERFLOW_HTTP_TIMEOUT_MS,
+  fetchEverflowOfferById,
+  mapEverflowOfferPayload,
+  normalizeOptizmoMailerAccessKey,
+  type EverflowOfferCreative,
+  type EverflowOfferDetail,
+  type EverflowOfferUrl,
+} from "./everflow-client.js"
+export {
+  EVERFLOW_REFRESH_JOB_NAME,
+  EVERFLOW_REFRESH_JOB_OPTIONS,
+  EVERFLOW_REFRESH_WORKER_CONCURRENCY,
+  createEnqueueEverflowRefresh,
+  enqueueEverflowRefreshJob,
+  everflowRefreshJobId,
+  type EverflowRefreshJobData,
+  type EverflowRefreshTrigger,
+} from "./everflow-queue.js"
+export {
+  EVERFLOW_INTEGRATION_NAME,
+  EVERFLOW_OFFER_REFRESH_FAILED_ALERT_TYPE,
+  OFFER_UNSUBSCRIBE_URL_CHANGED_ALERT_TYPE,
+  everflowRefreshFailedDedupeKey,
+  normalizeStoredUnsubscribeUrl,
+  offerUnsubscribeUrlChangedDedupeKey,
+  processEverflowRefreshJob,
+  refreshOfferFromEverflow,
+  type EverflowRefreshEnv,
+  type EverflowRefreshResult,
+  type ProcessEverflowRefreshDeps,
+  type RefreshOfferFromEverflowActor,
+} from "./everflow-refresh.js"
+export {
+  SES_BOUNCE_CRITICAL_PERCENT,
+  SES_BOUNCE_WARNING_PERCENT,
+  SES_COMPLAINT_CRITICAL_PERCENT,
+  SES_COMPLAINT_WARNING_PERCENT,
+  SES_HEALTH_ALERTS,
+  SES_HEALTH_AWS_TIMEOUT_MS,
+  SES_HEALTH_INTERVAL_MS,
+  SES_HEALTH_JOB_NAME,
+  SES_HEALTH_LOCK_REDIS_KEY,
+  SES_HEALTH_LOCK_TTL_MS,
+  SES_PAUSE_REASONS,
+  SES_REPUTATION_METRICS,
+  SES_REPUTATION_NAMESPACE,
+  SES_REPUTATION_PERIOD_SECONDS,
+  SES_REPUTATION_STATISTIC,
+  SES_REPUTATION_UNIT,
+  SES_REPUTATION_WINDOW_MS,
+  SES_SENDING_SAFETY_REDIS_KEY,
+  SES_SEND_RATE_EPSILON,
+  classifyAwsFailure,
+  enforcementEffect,
+  evaluateSesHealth,
+  isSesPauseReason,
+  isSesSendingBlocked,
+  latestReputationPercent,
+  parseSesSendingSafety,
+  planSesHealthFailure,
+  publicAwsFailureName,
+  readSesSendingSafety,
+  sendRatesMatch,
+  serializeSesSendingSafety,
+  sesReputationWindow,
+  sortSesPauseReasons,
+  type MetricObservation,
+  type ReputationDatapoint,
+  type ReputationReading,
+  type SesAccountSnapshot,
+  type SesAlertIntent,
+  type SesAwsFailureKind,
+  type SesHealthPlan,
+  type SesPauseReason,
+  type SesReputationMetricName,
+  type SesSendingSafety,
+} from "./ses-health.js"
+export {
   SES_ACCOUNT_PAUSED_ALERT_TYPE,
   SES_ACCOUNT_PAUSED_DEDUPE_KEY,
   claimQueuedMessage,
@@ -133,6 +450,7 @@ export {
 } from "./send-email-delivery.js"
 export {
   firstFailedSendCheck,
+  hasUsableOfferUnsubscribeUrl,
   insertSkippedSendCheckMessage,
   isTransactionalEmailType,
   runSendChecks,
@@ -149,6 +467,15 @@ export {
   type AppErrorDetail,
   type ErrorCode,
 } from "./errors.js"
+export {
+  errorTypeName,
+  resolveSentryEnvironment,
+  resolveSentryRelease,
+  sanitizeSentryEvent,
+  shouldIgnoreSentryError,
+  workerErrorFingerprint,
+  type SentryEnvironment,
+} from "./sentry-policy.js"
 export {
   PG_FOREIGN_KEY_VIOLATION,
   PG_UNIQUE_VIOLATION,

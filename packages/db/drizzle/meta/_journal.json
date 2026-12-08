@@ -120,6 +120,69 @@
       "when": 1793300000000,
       "tag": "0016_feedback_decision_outcomes",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793400000000,
+      "tag": "0017_integration_sync_consecutive_failures",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793500000000,
+      "tag": "0018_offer_everflow_import",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793600000000,
+      "tag": "0019_unsubscribe_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1793700000000,
+      "tag": "0020_domain_offer_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1793800000000,
+      "tag": "0021_template_sender_offer_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1793900000000,
+      "tag": "0022_cleanup_expired_audit_purge",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1794000000000,
+      "tag": "0023_recipient_names",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794100000000,
+      "tag": "0024_message_skip_missing_unsubscribe_url",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1794200000000,
+      "tag": "0025_feedback_item_arohaa_payload",
+      "breakpoints": true
     }
   ]
 }

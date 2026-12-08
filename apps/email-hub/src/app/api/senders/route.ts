@@ -21,6 +21,7 @@ async function handleGet(request: Request): Promise<Response> {
     cursor: query.cursor,
     status: query.status,
     domainId: query.domain_id,
+    offerId: query.offer_id,
   })
 
   return Response.json(result)
@@ -39,7 +40,9 @@ async function handlePost(request: Request): Promise<Response> {
       domainId: body.domain_id,
       fromName: body.from_name,
       localPart: body.local_part,
+      postalAddress: body.postal_address,
       replyTo: body.reply_to,
+      offerId: body.offer_id,
     },
     {
       userId: session.id,

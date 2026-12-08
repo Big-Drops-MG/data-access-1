@@ -1,0 +1,114 @@
+name: Security
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - main
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  HUSKY: "0"
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  dependency-audit:
+    name: pnpm audit (high+)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.25.0
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          attempt=1
+          max_attempts=3
+          while [ "$attempt" -le "$max_attempts" ]; do
+            if pnpm install --frozen-lockfile; then
+              exit 0
+            fi
+            if [ "$attempt" -eq "$max_attempts" ]; then
+              echo "pnpm install failed after ${max_attempts} attempts"
+              exit 1
+            fi
+            sleep_seconds=$((attempt * 20))
+            echo "pnpm install failed (attempt ${attempt}/${max_attempts}); retrying in ${sleep_seconds}s"
+            rm -rf node_modules
+            sleep "$sleep_seconds"
+            attempt=$((attempt + 1))
+          done
+
+      - name: pnpm audit (fail on high or above)
+        run: pnpm audit --audit-level=high
+
+  image-scan:
+    name: Trivy image scan (critical)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build image for scan
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          load: true
+          tags: emailhub-trivy:${{ github.sha }}
+          cache-from: type=gha,scope=trivy-image
+          cache-to: type=gha,scope=trivy-image,mode=max
+          provenance: false
+
+      - name: Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        env:
+          TRIVY_DB_REPOSITORY: ghcr.io/aquasecurity/trivy-db:2
+        with:
+          image-ref: emailhub-trivy:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL
+          scanners: vuln
+          output: trivy-image.txt
+
+      - name: Show Trivy report
+        if: always()
+        run: |
+          if [ -f trivy-image.txt ]; then
+            cat trivy-image.txt
+          else
+            echo "No Trivy report file produced"
+          fi
+
+      - name: Upload Trivy report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-image-pr-${{ github.sha }}
+          path: trivy-image.txt
+          if-no-files-found: ignore

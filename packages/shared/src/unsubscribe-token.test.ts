@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest"
 import {
   buildUnsubscribeUrl,
   signUnsubscribeToken,
-  UnsubscribeTokenError,
   UNSUBSCRIBE_TOKEN_MAX_AGE_MS,
   verifyUnsubscribeToken,
 } from "./unsubscribe-token.js"
@@ -87,28 +86,28 @@ describe("unsubscribe tokens", () => {
         secret: SECRET,
         messageId: MESSAGE_ID,
       })
-    ).toThrow(UnsubscribeTokenError)
+    ).toThrow(/Hub unsubscribe origin or secret is not configured/)
     expect(() =>
       buildUnsubscribeUrl({
         origin: "http://127.0.0.1:3000",
         secret: " ",
         messageId: MESSAGE_ID,
       })
-    ).toThrow(UnsubscribeTokenError)
+    ).toThrow(/Hub unsubscribe origin or secret is not configured/)
     expect(() =>
       buildUnsubscribeUrl({
         origin: "not-a-url",
         secret: SECRET,
         messageId: MESSAGE_ID,
       })
-    ).toThrow(UnsubscribeTokenError)
+    ).toThrow(/Hub unsubscribe origin must be an http\(s\) URL/)
     expect(() =>
       buildUnsubscribeUrl({
         origin: "ftp://example.com",
         secret: SECRET,
         messageId: MESSAGE_ID,
       })
-    ).toThrow(UnsubscribeTokenError)
+    ).toThrow(/Hub unsubscribe origin must be an http\(s\) URL/)
   })
 
   it("rejects empty secrets, future tokens, and invalid message ids", () => {
@@ -129,7 +128,7 @@ describe("unsubscribe tokens", () => {
     ).toMatchObject({ status: "expired", messageId: MESSAGE_ID })
 
     expect(() => signUnsubscribeToken(SECRET, "not-a-uuid")).toThrow(
-      UnsubscribeTokenError
+      /Invalid message id for unsubscribe token/
     )
     expect(verifyUnsubscribeToken(SECRET, "v2.bad.token.mac")).toEqual({
       status: "invalid",

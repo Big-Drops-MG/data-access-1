@@ -7,6 +7,7 @@ export const REPORT_NAMES = [
   "engagement",
   "link-clicks",
   "environment",
+  "open-frequency",
   "provider-metrics",
 ] as const
 
@@ -14,7 +15,7 @@ export type ReportName = (typeof REPORT_NAMES)[number]
 
 export const reportNameSchema = z.enum(REPORT_NAMES)
 
-export const MAX_REPORT_RANGE_DAYS = 92
+export const MAX_REPORT_RANGE_DAYS = 1095
 
 const etDateSchema = z
   .string()
@@ -46,6 +47,7 @@ export const reportQuerySchema = z
       .enum(["true", "false"])
       .optional()
       .transform((value) => value === "true"),
+    domain: z.string().trim().min(1).max(253).optional(),
   })
   .strict()
   .superRefine((value, ctx) => {

@@ -45,6 +45,7 @@ function senderRow(
     status: "active" | "inactive" | "pending_verification"
     version: number
     replyTo: string | null
+    postalAddress: string | null
     deactivatedAt: Date | null
   }> = {}
 ) {
@@ -54,8 +55,13 @@ function senderRow(
     fromName: "Factory",
     fromEmail: overrides.fromEmail ?? "noreply@mail.example.com",
     replyTo: overrides.replyTo ?? null,
+    postalAddress:
+      overrides.postalAddress === undefined
+        ? "100 Factory Street, Austin, TX 78701"
+        : overrides.postalAddress,
     status: overrides.status ?? ("active" as const),
     version: overrides.version ?? 1,
+    offerId: null,
     createdBy: userId,
     createdAt: at,
     updatedAt: at,
@@ -152,12 +158,14 @@ describe("senders service", () => {
         domainId,
         fromName: "Factory",
         localPart: "noreply",
+        postalAddress: "100 Factory Street, Austin, TX 78701",
         replyTo: "ops@example.com",
       },
       { userId, requestId: "req-1" }
     )
 
     expect(result.from_email).toBe("noreply@mail.example.com")
+    expect(result.postal_address).toBe("100 Factory Street, Austin, TX 78701")
     expect(writeAudit).toHaveBeenCalledWith(
       tx,
       expect.objectContaining({
@@ -178,7 +186,12 @@ describe("senders service", () => {
 
     await expect(
       createSender(
-        { domainId, fromName: "X", localPart: "noreply" },
+        {
+          domainId,
+          fromName: "X",
+          localPart: "noreply",
+          postalAddress: "100 Factory Street, Austin, TX 78701",
+        },
         { userId }
       )
     ).rejects.toMatchObject({ code: "validation_failed", status: 422 })
@@ -208,7 +221,12 @@ describe("senders service", () => {
 
     await expect(
       createSender(
-        { domainId, fromName: "X", localPart: "noreply" },
+        {
+          domainId,
+          fromName: "X",
+          localPart: "noreply",
+          postalAddress: "100 Factory Street, Austin, TX 78701",
+        },
         { userId }
       )
     ).rejects.toMatchObject({ code: "conflict", status: 409 })

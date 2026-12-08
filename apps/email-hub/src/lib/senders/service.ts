@@ -15,6 +15,8 @@ import {
 } from "@workspace/db/client"
 import { AppError, emailSchema, writeAudit } from "@workspace/shared"
 
+import { senderScopedToOffer } from "@/lib/offer-scope"
+
 import {
   senderConflictDetails,
   serializeSender,
@@ -33,19 +35,23 @@ export type ListSendersInput = {
   cursor?: string
   status?: Sender["status"]
   domainId?: string
+  offerId?: string
 }
 
 export type CreateSenderInput = {
   domainId: string
   fromName: string
   localPart: string
+  postalAddress: string
   replyTo?: string | null
+  offerId?: string
 }
 
 export type UpdateSenderInput = {
   version: number
   fromName?: string
   localPart?: string
+  postalAddress?: string
   replyTo?: string | null
   status?: Sender["status"]
 }
@@ -185,6 +191,9 @@ export async function listSenders(
   if (input.domainId) {
     conditions.push(eq(sender.domainId, input.domainId))
   }
+  if (input.offerId) {
+    conditions.push(senderScopedToOffer(db, input.offerId))
+  }
   if (input.cursor) {
     conditions.push(lt(sender.id, input.cursor))
   }
@@ -239,6 +248,21 @@ export async function createSender(
   const domainRow = await requireVerifiedDomain(db, input.domainId)
   const fromEmail = composeFromEmail(input.localPart, domainRow.name)
 
+  let offerId: string | null = null
+  if (input.offerId) {
+    const [offerRow] = await db
+      .select({ id: offer.id })
+      .from(offer)
+      .where(eq(offer.id, input.offerId))
+      .limit(1)
+    if (!offerRow) {
+      throw AppError.validationFailed([
+        { path: "offer_id", message: "Offer not found" },
+      ])
+    }
+    offerId = offerRow.id
+  }
+
   try {
     return await db.transaction(async (tx) => {
       const [row] = await tx
@@ -248,8 +272,10 @@ export async function createSender(
           fromName: input.fromName,
           fromEmail,
           replyTo: input.replyTo ?? null,
+          postalAddress: input.postalAddress,
           status: "active",
           version: 1,
+          offerId,
           createdBy: actor.userId,
         })
         .returning()
@@ -333,6 +359,9 @@ export async function updateSender(
         .set({
           ...(input.fromName !== undefined ? { fromName: input.fromName } : {}),
           ...(input.localPart !== undefined ? { fromEmail } : {}),
+          ...(input.postalAddress !== undefined
+            ? { postalAddress: input.postalAddress }
+            : {}),
           ...(input.replyTo !== undefined ? { replyTo: input.replyTo } : {}),
           ...(input.status !== undefined ? { status: input.status } : {}),
           deactivatedAt,

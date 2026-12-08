@@ -34,6 +34,7 @@ describe.skipIf(!databaseUrl)("senders service (int)", () => {
           domainId: pending.id,
           fromName: "Ops",
           localPart: `noreply-${suffix}`,
+          postalAddress: "100 Test Street, Austin, TX 78701",
         },
         { userId: user.id },
         db
@@ -56,6 +57,7 @@ describe.skipIf(!databaseUrl)("senders service (int)", () => {
         domainId: verified.id,
         fromName: "Ops",
         localPart: `hello-${suffix}`,
+        postalAddress: "100 Test Street, Austin, TX 78701",
         replyTo: `reply-${suffix}@example.com`,
       },
       { userId: user.id, requestId: `t057-create-${suffix}` },
@@ -66,9 +68,11 @@ describe.skipIf(!databaseUrl)("senders service (int)", () => {
     expect(created.version).toBe(1)
     expect(created.from_email).toBe(`hello-${suffix}@ok-${suffix}.example.com`)
     expect(created.reply_to).toBe(`reply-${suffix}@example.com`)
+    expect(created.postal_address).toBe("100 Test Street, Austin, TX 78701")
 
     const detail = await getSender(created.id, db)
     expect(detail.id).toBe(created.id)
+    expect(detail.postal_address).toBe("100 Test Street, Austin, TX 78701")
 
     await expect(
       createSender(
@@ -76,6 +80,7 @@ describe.skipIf(!databaseUrl)("senders service (int)", () => {
           domainId: verified.id,
           fromName: "Dup",
           localPart: `hello-${suffix}`,
+          postalAddress: "100 Test Street, Austin, TX 78701",
         },
         { userId: user.id },
         db
@@ -98,6 +103,7 @@ describe.skipIf(!databaseUrl)("senders service (int)", () => {
         domainId: verified.id,
         fromName: "Ops",
         localPart: `noreply-${suffix}`,
+        postalAddress: "100 Test Street, Austin, TX 78701",
         replyTo: `ops-${suffix}@example.com`,
       },
       { userId: user.id },
@@ -113,6 +119,19 @@ describe.skipIf(!databaseUrl)("senders service (int)", () => {
     )
     expect(cleared.reply_to).toBeNull()
     expect(cleared.version).toBe(2)
+
+    const withPostal = await updateSender(
+      created.id,
+      {
+        version: cleared.version,
+        postalAddress: "200 Market Street, Austin, TX 78701",
+      },
+      { userId: user.id },
+      db
+    )
+    expect(withPostal.postal_address).toBe(
+      "200 Market Street, Austin, TX 78701"
+    )
   })
 
   it("enforces optimistic version locking on edit", async () => {
@@ -130,6 +149,7 @@ describe.skipIf(!databaseUrl)("senders service (int)", () => {
         domainId: verified.id,
         fromName: "Ops",
         localPart: `lock-${suffix}`,
+        postalAddress: "100 Test Street, Austin, TX 78701",
       },
       { userId: user.id },
       db
@@ -179,6 +199,7 @@ describe.skipIf(!databaseUrl)("senders service (int)", () => {
         domainId: verified.id,
         fromName: "Ops",
         localPart: `route-${suffix}`,
+        postalAddress: "100 Test Street, Austin, TX 78701",
       },
       { userId: user.id },
       db

@@ -1,24 +1,19 @@
 import { createHash } from "node:crypto"
 
-export function normaliseEmail(email: string): string {
-  return email.trim().toLowerCase()
-}
+import { normaliseEmail } from "./email-format.js"
 
-/** SHA-256 hex of the normalised email (suppression / recipient lookup). */
+export { maskEmail, normaliseEmail } from "./email-format.js"
+
 export function hashEmail(email: string): string {
   return createHash("sha256")
     .update(normaliseEmail(email), "utf8")
     .digest("hex")
 }
 
-export function maskEmail(email: string): string {
-  const normalised = normaliseEmail(email)
-  const at = normalised.lastIndexOf("@")
-  if (at <= 0 || at === normalised.length - 1) {
-    return normalised
-  }
+export function md5HashEmail(email: string): string {
+  return createHash("md5").update(normaliseEmail(email), "utf8").digest("hex")
+}
 
-  const local = normalised.slice(0, at)
-  const domain = normalised.slice(at + 1)
-  return `${local.slice(0, 2)}***@${domain}`
+export function isMd5Hex(value: string): boolean {
+  return /^[a-f0-9]{32}$/i.test(value.trim())
 }

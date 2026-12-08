@@ -23,7 +23,7 @@ services:
     mem_limit: 640m
 
   worker:
-    mem_limit: 384m
+    mem_limit: 1024m
 
   postgres:
     mem_limit: 512m
@@ -31,7 +31,7 @@ services:
       - /data/dev/postgres:/var/lib/postgresql
 
   clickhouse:
-    mem_limit: 768m
+    mem_limit: 2560m
     volumes:
       - /data/dev/clickhouse:/var/lib/clickhouse
 

@@ -10,7 +10,9 @@ import {
   processSendEmailJob,
   renderQueuedEmail,
   SEND_EMAIL_WORKER_CONCURRENCY,
+  SendingSafetyBlockedError,
   sendEmailWorkerOptions,
+  sendFailureReason,
   type QueuedSendContext,
   type SendEmailJobDeps,
 } from "./send-email.js"
@@ -23,6 +25,8 @@ function recipient(): Recipient {
     id: "01900000-0000-7000-8000-000000000047",
     email: "ada@example.com",
     emailHash: "hash",
+    firstName: null,
+    lastName: null,
     externalUserId: null,
     tier: "standard",
     tierUpdatedAt: now,
@@ -193,18 +197,44 @@ describe("renderQueuedEmail", { timeout: 20_000 }, () => {
         ...queuedContext(),
         unsubscribeUrl: undefined,
       })
-    ).rejects.toMatchObject({ code: "compliance" })
+    ).rejects.toMatchObject({
+      code: "compliance",
+      message: "Offer unsubscribe URL is missing",
+    })
   })
 
-  it("does not render when compliance data is missing", async () => {
+  it("surfaces Hub unsubscribe config failures distinctly", async () => {
     await expect(
       renderQueuedEmail({
         ...queuedContext(),
         emailType: "thank_you",
         unsubscribeUrl: undefined,
-        postalAddress: undefined,
+        postalAddress: "100 Test Street, Austin, TX 78701",
       })
-    ).rejects.toMatchObject({ code: "compliance" })
+    ).rejects.toMatchObject({
+      code: "compliance",
+      message: "Hub unsubscribe origin or secret is not configured",
+    })
+  })
+
+  it("rejects a blank postal address after Hub unsubscribe is configured", async () => {
+    await expect(
+      renderQueuedEmail(
+        {
+          ...queuedContext(),
+          emailType: "thank_you",
+          unsubscribeUrl: undefined,
+          postalAddress: undefined,
+        },
+        {
+          origin: "http://127.0.0.1:3000",
+          secret: "test-unsubscribe-secret",
+        }
+      )
+    ).rejects.toMatchObject({
+      code: "compliance",
+      message: "Postal address is required",
+    })
   })
 })
 
@@ -229,6 +259,25 @@ describe("classifySendFailure", () => {
     ).toBe("rejected")
   })
 
+  it("keeps distinct compliance reasons in failure_reason", () => {
+    const postal = new TemplateRenderError(
+      "compliance",
+      "Postal address is required"
+    )
+    expect(classifySendFailure(postal)).toBe("rejected")
+    expect(sendFailureReason(postal)).toBe(
+      "TemplateRenderError: Postal address is required"
+    )
+    expect(
+      sendFailureReason(
+        new TemplateRenderError(
+          "compliance",
+          "Offer unsubscribe URL is missing"
+        )
+      )
+    ).toBe("TemplateRenderError: Offer unsubscribe URL is missing")
+  })
+
   it("rejects MessageRejected and local transport errors", () => {
     expect(classifySendFailure(sesError("MessageRejected", 400))).toBe(
       "rejected"
@@ -250,6 +299,10 @@ describe("classifySendFailure", () => {
     expect(
       classifySendFailure(sesError("AccountSendingPausedException", 400))
     ).toBe("account_paused")
+  })
+
+  it("retries when SES sending safety blocks dispatch", () => {
+    expect(classifySendFailure(new SendingSafetyBlockedError())).toBe("retry")
   })
 })
 
@@ -391,6 +444,24 @@ describe("processSendEmailJob", () => {
     expect(jobDeps.markFailed).not.toHaveBeenCalled()
   })
 
+  it("fails the message when the provider returns an empty id", async () => {
+    const jobDeps = deps({
+      transport: {
+        send: vi.fn(async () => ({ providerMessageId: "  " })),
+      },
+    })
+
+    await expect(
+      processSendEmailJob({ message_id: MESSAGE_ID }, jobDeps)
+    ).rejects.toBeInstanceOf(UnrecoverableError)
+    expect(jobDeps.markSent).not.toHaveBeenCalled()
+    expect(jobDeps.releaseClaim).not.toHaveBeenCalled()
+    expect(jobDeps.markFailed).toHaveBeenCalledWith(
+      MESSAGE_ID,
+      expect.stringContaining("message id")
+    )
+  })
+
   it("marks a rejected send failed and does not retry", async () => {
     const jobDeps = deps({
       transport: {
@@ -445,5 +516,50 @@ describe("processSendEmailJob", () => {
       "queued message is missing template, sender, or recipient"
     )
     expect(jobDeps.send).not.toHaveBeenCalled()
+  })
+
+  it("does not dispatch while SES sending safety is blocked", async () => {
+    const jobDeps = deps({
+      sendingBlocked: vi.fn(async () => true),
+    })
+
+    await expect(
+      processSendEmailJob({ message_id: MESSAGE_ID }, jobDeps)
+    ).rejects.toBeInstanceOf(SendingSafetyBlockedError)
+    expect(jobDeps.send).not.toHaveBeenCalled()
+    expect(jobDeps.claim).not.toHaveBeenCalled()
+    expect(jobDeps.markFailed).not.toHaveBeenCalled()
+  })
+
+  it("releases an in-flight claim when safety blocks just before dispatch", async () => {
+    let checks = 0
+    const jobDeps = deps({
+      sendingBlocked: vi.fn(async () => {
+        checks += 1
+        return checks > 1
+      }),
+    })
+
+    await expect(
+      processSendEmailJob({ message_id: MESSAGE_ID }, jobDeps)
+    ).rejects.toBeInstanceOf(SendingSafetyBlockedError)
+    expect(jobDeps.claim).toHaveBeenCalledOnce()
+    expect(jobDeps.releaseClaim).toHaveBeenCalledWith(MESSAGE_ID)
+    expect(jobDeps.send).not.toHaveBeenCalled()
+    expect(jobDeps.markFailed).not.toHaveBeenCalled()
+  })
+
+  it("fails closed when the safety state cannot be read", async () => {
+    const jobDeps = deps({
+      sendingBlocked: vi.fn(async () =>
+        Promise.reject(new Error("redis down"))
+      ),
+    })
+
+    await expect(
+      processSendEmailJob({ message_id: MESSAGE_ID }, jobDeps)
+    ).rejects.toBeInstanceOf(SendingSafetyBlockedError)
+    expect(jobDeps.send).not.toHaveBeenCalled()
+    expect(jobDeps.claim).not.toHaveBeenCalled()
   })
 })

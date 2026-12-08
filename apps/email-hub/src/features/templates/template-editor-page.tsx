@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { z } from "zod"
 
+import { useOfferSelection } from "@/components/app/offer-provider"
 import { FormField } from "@/components/app/form-field"
 import { InlineErrorCard } from "@/components/app/inline-error-card"
 import { useMutationDisabledProps } from "@/components/app/online-status"
@@ -139,6 +140,7 @@ export function TemplateEditorPage({
   const router = useRouter()
   const queryClient = useQueryClient()
   const mutationDisabled = useMutationDisabledProps()
+  const { selectedOfferId } = useOfferSelection()
 
   const detailQuery = useQuery({
     ...detailQueryOptions("templates", templateId ?? "", () =>
@@ -211,7 +213,8 @@ export function TemplateEditorPage({
     return categories.find((category) => category.key === watchedType)
   }, [categories, watchedType])
 
-  const emailTypeValue = (watchedType || undefined) as EmailType | undefined
+  const emailTypeValue = (watchedType || template?.email_type || undefined) as
+    EmailType | undefined
 
   const mergeChips = useMemo(
     () =>
@@ -246,6 +249,8 @@ export function TemplateEditorPage({
       previewTemplate({
         subject: watchedSubject,
         body_source: watchedBody,
+        email_type: emailTypeValue,
+        offer_id: selectedOfferId,
         merge_data:
           emailTypeValue === "engagement"
             ? Object.fromEntries(
@@ -274,7 +279,7 @@ export function TemplateEditorPage({
     }, 450)
     return () => window.clearTimeout(handle)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- debounce on content only
-  }, [watchedSubject, watchedBody, watchedType, canPreview])
+  }, [watchedSubject, watchedBody, watchedType, selectedOfferId, canPreview])
 
   const displayPreviewHtml = canPreview ? previewHtml : null
 
@@ -300,6 +305,7 @@ export function TemplateEditorPage({
         name: values.name,
         category_id: category.id,
         email_type: emailType,
+        ...(selectedOfferId ? { offer_id: selectedOfferId } : {}),
       })
       await createTemplateVersion(created.id, {
         subject: values.subject,
@@ -376,7 +382,12 @@ export function TemplateEditorPage({
       if (!templateId || !activeVersionId) {
         throw new Error("Save a version before sending a test")
       }
-      return testSendTemplate(templateId, activeVersionId, PREVIEW_SAMPLE_MERGE)
+      return testSendTemplate(
+        templateId,
+        activeVersionId,
+        PREVIEW_SAMPLE_MERGE,
+        selectedOfferId
+      )
     },
     meta: { skipConflictDialog: true },
     onSuccess: () => {
@@ -385,6 +396,19 @@ export function TemplateEditorPage({
       )
     },
     onError: (error) => {
+      if (
+        isApiError(error) &&
+        error.details.some(
+          (detail) => detail.path === "route" && detail.message === "no_route"
+        )
+      ) {
+        toast.error(
+          selectedOfferId
+            ? "No active email route for this type and the selected offer. Open Email routes and create one for that offer with a published template."
+            : "No active default email route for this type. Open Email routes, create one with No offer, and use a published template."
+        )
+        return
+      }
       toast.error(isApiError(error) ? error.message : "Could not send test")
     },
   })

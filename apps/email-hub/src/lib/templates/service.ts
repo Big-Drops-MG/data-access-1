@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, lt, max } from "drizzle-orm"
 import {
   emailCategory,
   emailRoute,
+  offer,
   template,
   templateVersion,
   type Template,
@@ -20,6 +21,8 @@ import {
   isAppError,
   writeAudit,
 } from "@workspace/shared"
+
+import { templateScopedToOffer } from "@/lib/offer-scope"
 
 import { validateTemplateForPublishing } from "./publish-validation"
 
@@ -44,12 +47,14 @@ export type ListTemplatesInput = {
   status?: Template["status"]
   emailType?: Template["emailType"]
   categoryId?: string
+  offerId?: string
 }
 
 export type CreateTemplateInput = {
   name: string
   categoryId: string
   emailType: Template["emailType"]
+  offerId?: string
 }
 
 export type UpdateTemplateInput = {
@@ -195,6 +200,9 @@ export async function listTemplates(
   if (input.categoryId) {
     conditions.push(eq(template.categoryId, input.categoryId))
   }
+  if (input.offerId) {
+    conditions.push(templateScopedToOffer(db, input.offerId))
+  }
   if (input.cursor) {
     conditions.push(lt(template.id, input.cursor))
   }
@@ -294,6 +302,21 @@ export async function createTemplate(
 ): Promise<TemplateJson> {
   await requireCategory(db, input.categoryId)
 
+  let offerId: string | null = null
+  if (input.offerId) {
+    const [offerRow] = await db
+      .select({ id: offer.id })
+      .from(offer)
+      .where(eq(offer.id, input.offerId))
+      .limit(1)
+    if (!offerRow) {
+      throw AppError.validationFailed([
+        { path: "offer_id", message: "Offer not found" },
+      ])
+    }
+    offerId = offerRow.id
+  }
+
   try {
     return await db.transaction(async (tx) => {
       const [row] = await tx
@@ -303,6 +326,7 @@ export async function createTemplate(
           categoryId: input.categoryId,
           emailType: input.emailType,
           status: "draft",
+          offerId,
           createdBy: actor.userId,
         })
         .returning()

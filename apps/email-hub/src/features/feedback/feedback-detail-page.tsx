@@ -29,6 +29,7 @@ import {
   shortFeedbackId,
   waitingMs,
 } from "@/features/feedback/feedback-status"
+import { feedbackAnswerRows } from "@/lib/feedback/serialize"
 import {
   feedbackCardBodyClass,
   feedbackCardClass,
@@ -80,6 +81,8 @@ type FeedbackDetailPageProps = {
   feedbackId: string
   currentUserId: string
   canWrite?: boolean
+  backHref?: string
+  backLabel?: string
 }
 
 function MetaRow({
@@ -140,6 +143,8 @@ export function FeedbackDetailPage({
   feedbackId,
   currentUserId,
   canWrite = false,
+  backHref = "/complaints",
+  backLabel = "Complaints",
 }: FeedbackDetailPageProps) {
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -182,6 +187,10 @@ export function FeedbackDetailPage({
   const claimMs = item ? claimExpiresInMs(item) : null
   const canDecide = canWrite && item?.status === "in_review" && claimedByYou
   const recipientRef = shortRecipientRef(item?.recipient_id ?? null)
+  const answerRows = useMemo(
+    () => feedbackAnswerRows(item?.response_payload),
+    [item?.response_payload]
+  )
 
   const claimMutation = useMutation({
     mutationFn: () => claimFeedback(feedbackId),
@@ -271,8 +280,8 @@ export function FeedbackDetailPage({
         <nav aria-label="Breadcrumb">
           <ol className="flex flex-wrap items-center gap-1.5 text-sm text-fg-muted">
             <li className="flex items-center gap-1.5">
-              <Link href="/complaints" className="text-link hover:underline">
-                Complaints
+              <Link href={backHref} className="text-link hover:underline">
+                {backLabel}
               </Link>
             </li>
             <li className="flex items-center gap-1.5">
@@ -384,21 +393,42 @@ export function FeedbackDetailPage({
             </MetaRow>
           </DetailCard>
 
-          <DetailCard title="Report" headingId="feedback-report">
-            <div className="py-3">
-              <pre
-                className="overflow-x-auto rounded-md bg-surface-2 px-4 py-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-fg-muted"
-                data-testid="feedback-report-raw"
-              >
-                {[
-                  `Source: ${feedbackSourceLabel(item)}`,
-                  `Provider: ${item.provider ?? "—"}`,
-                  `Type: ${feedbackTypeLabel(item)}`,
-                  `Received: ${item.created_at}`,
-                ].join("\n")}
-              </pre>
-            </div>
-          </DetailCard>
+          {item.source === "feedback_form" ? (
+            <DetailCard title="Answers" headingId="feedback-answers">
+              {answerRows.length === 0 ? (
+                <MetaRow label="Responses">No answers stored yet</MetaRow>
+              ) : (
+                answerRows.map((answer) => (
+                  <MetaRow key={answer.key} label={answer.label}>
+                    {answer.value}
+                  </MetaRow>
+                ))
+              )}
+              {item.arohaa_submission_id ? (
+                <MetaRow label="Arohaa id">
+                  <span className="font-mono text-[13px] break-all text-fg-muted">
+                    {item.arohaa_submission_id}
+                  </span>
+                </MetaRow>
+              ) : null}
+            </DetailCard>
+          ) : (
+            <DetailCard title="Report" headingId="feedback-report">
+              <div className="py-3">
+                <pre
+                  className="overflow-x-auto rounded-md bg-surface-2 px-4 py-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-fg-muted"
+                  data-testid="feedback-report-raw"
+                >
+                  {[
+                    `Source: ${feedbackSourceLabel(item)}`,
+                    `Provider: ${item.provider ?? "—"}`,
+                    `Type: ${feedbackTypeLabel(item)}`,
+                    `Received: ${item.created_at}`,
+                  ].join("\n")}
+                </pre>
+              </div>
+            </DetailCard>
+          )}
 
           <DetailCard
             title="Recipient history"
@@ -536,7 +566,7 @@ export function FeedbackDetailPage({
                   type="button"
                   className={feedbackOutlineControl()}
                   data-testid="feedback-release"
-                  onClick={() => router.push("/complaints")}
+                  onClick={() => router.push(backHref)}
                 >
                   Release
                 </button>

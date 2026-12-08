@@ -1,6 +1,7 @@
 export const PACKAGE_NAME = "@workspace/emails" as const
 
 export {
+  FEEDBACK_ID_HEADER,
   LIST_UNSUBSCRIBE_HEADER,
   LIST_UNSUBSCRIBE_POST,
   LIST_UNSUBSCRIBE_POST_HEADER,
@@ -23,6 +24,7 @@ export {
   SesIdentityError,
   buildDnsRecordsFromSes,
   deleteSesDomainIdentity,
+  getSesEmailIdentityVerification,
   mailFromDomainFor,
   provisionSesDomainIdentity,
 } from "./ses-identity.js"
@@ -32,5 +34,6 @@ export type {
   DnsRecordDraft,
   ProvisionSesIdentityInput,
   ProvisionedSesIdentity,
+  SesEmailIdentityVerification,
   SesIdentityClient,
 } from "./ses-identity.js"

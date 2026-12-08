@@ -1,20 +1,28 @@
 import type { NextConfig } from "next"
+import { withSentryConfig } from "@sentry/nextjs/config"
+
+const sentryRelease =
+  process.env.SENTRY_RELEASE?.trim() ||
+  process.env.GITHUB_SHA?.trim() ||
+  undefined
+const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN?.trim()
+const sentryOrg = process.env.SENTRY_ORG?.trim()
+const sentryProject = process.env.SENTRY_PROJECT?.trim()
+const uploadSourceMaps = Boolean(sentryAuthToken && sentryOrg && sentryProject)
 
 const nextConfig: NextConfig = {
+  distDir: process.env.E2E === "1" ? ".next-e2e" : ".next",
   transpilePackages: ["@workspace/ui", "@workspace/shared"],
-  async redirects() {
-    return [
-      {
-        source: "/feedback",
-        destination: "/complaints",
-        permanent: false,
-      },
-      {
-        source: "/feedback/:id",
-        destination: "/complaints/:id",
-        permanent: false,
-      },
-    ]
+  experimental: {
+    agentUpgrade: "security",
+  },
+  env: {
+    NEXT_PUBLIC_SENTRY_DSN:
+      process.env.NEXT_PUBLIC_SENTRY_DSN?.trim() ||
+      process.env.SENTRY_DSN?.trim() ||
+      "",
+    NEXT_PUBLIC_SENTRY_RELEASE: sentryRelease ?? "",
+    NEXT_PUBLIC_EMAILHUB_ENV: process.env.EMAILHUB_ENV?.trim() || "",
   },
   serverExternalPackages: [
     "@workspace/db",
@@ -46,4 +54,21 @@ const nextConfig: NextConfig = {
   },
 }
 
-export default nextConfig
+export default withSentryConfig(nextConfig, {
+  org: sentryOrg,
+  project: sentryProject,
+  authToken: sentryAuthToken,
+  silent: !uploadSourceMaps,
+  widenClientFileUpload: true,
+  sourcemaps: uploadSourceMaps
+    ? {
+        deleteSourcemapsAfterUpload: true,
+      }
+    : {
+        disable: true,
+      },
+  release: {
+    name: sentryRelease,
+    create: uploadSourceMaps,
+  },
+})

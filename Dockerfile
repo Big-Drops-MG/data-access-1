@@ -3,7 +3,8 @@ ARG ALPINE_VERSION=3.22
 ARG PNPM_VERSION=11.25.0
 
 FROM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS base
-RUN apk add --no-cache libc6-compat
+RUN apk add --no-cache libc6-compat \
+  && apk upgrade --no-cache libssl3 libcrypto3
 ENV PNPM_HOME="/pnpm" \
     PATH="/pnpm:$PATH" \
     NEXT_TELEMETRY_DISABLED=1 \
@@ -13,13 +14,26 @@ RUN corepack enable && corepack prepare pnpm@${PNPM_VERSION} --activate
 WORKDIR /app
 
 FROM base AS builder
+ARG SENTRY_RELEASE=
+ARG SENTRY_ORG=
+ARG SENTRY_PROJECT=
+ARG NEXT_PUBLIC_SENTRY_DSN=
+ARG SENTRY_DSN=
+ENV SENTRY_RELEASE=$SENTRY_RELEASE \
+    SENTRY_ORG=$SENTRY_ORG \
+    SENTRY_PROJECT=$SENTRY_PROJECT \
+    NEXT_PUBLIC_SENTRY_DSN=$NEXT_PUBLIC_SENTRY_DSN \
+    SENTRY_DSN=$SENTRY_DSN \
+    NEXT_PUBLIC_SENTRY_RELEASE=$SENTRY_RELEASE
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
 COPY vitest.shared.ts vitest.config.ts vitest.int.config.ts ./
 COPY apps ./apps
 COPY packages ./packages
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --ignore-scripts
-RUN pnpm turbo build --filter=@workspace/email-hub --filter=@workspace/worker
+RUN --mount=type=secret,id=SENTRY_AUTH_TOKEN \
+    SENTRY_AUTH_TOKEN="$(cat /run/secrets/SENTRY_AUTH_TOKEN 2>/dev/null || true)" \
+    pnpm turbo build --filter=@workspace/email-hub --filter=@workspace/worker
 RUN pnpm --filter=@workspace/worker deploy --prod --legacy /out/worker \
     && printf '%s\n' "import './dist/index.js'" > /out/worker/index.js
 RUN UI_SRC="$(node -p "require('path').dirname(require.resolve('@bull-board/ui/package.json',{paths:['/app/apps/email-hub']}))")" \
@@ -28,14 +42,18 @@ RUN UI_SRC="$(node -p "require('path').dirname(require.resolve('@bull-board/ui/p
 
 FROM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS runner
 RUN apk add --no-cache libc6-compat \
-    && addgroup --system --gid 1001 nodejs \
-    && adduser --system --uid 1001 --ingroup nodejs appuser
+  && apk upgrade --no-cache libssl3 libcrypto3 \
+  && addgroup --system --gid 1001 nodejs \
+  && adduser --system --uid 1001 --ingroup nodejs appuser \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /app
 
+ARG SENTRY_RELEASE=
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
-    HOSTNAME=0.0.0.0
+    HOSTNAME=0.0.0.0 \
+    SENTRY_RELEASE=$SENTRY_RELEASE
 
 COPY --from=builder --chown=appuser:nodejs /app/apps/email-hub/.next/standalone ./
 COPY --from=builder --chown=appuser:nodejs /app/apps/email-hub/.next/static ./apps/email-hub/.next/static

@@ -1,6 +1,7 @@
 import {
   frequencyRule,
   message,
+  offer,
   recipientPreference,
   suppressionEntry,
   template,
@@ -10,10 +11,12 @@ import type { Message, Recipient } from "@workspace/db"
 import { and, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm"
 
 import type { MessageEnvironment } from "./compliance-tags.js"
+import { md5HashEmail } from "./email.js"
 import { AppError } from "./errors.js"
 import type { EmailHubTx, TriggerEmailType } from "./trigger-email.js"
 
 export type SendCheckSkipReason =
+  | "missing_unsubscribe_url"
   | "recipient_bounced"
   | "suppressed"
   | "opted_out"
@@ -25,6 +28,7 @@ export type SendCheckFacts = {
   emailType: TriggerEmailType
   recipientStatus: Recipient["status"]
   recipientTier: Recipient["tier"]
+  missingOfferUnsubscribeUrl: boolean
   hardOrComplaintSuppressed: boolean
   engagementSuppressed: boolean
   categoryOptedOut: boolean
@@ -54,9 +58,21 @@ export function isTransactionalEmailType(emailType: TriggerEmailType): boolean {
   return TRANSACTIONAL_TYPES.has(emailType)
 }
 
+export function hasUsableOfferUnsubscribeUrl(
+  url: string | null | undefined
+): boolean {
+  return (url?.trim() ?? "") !== ""
+}
+
 export function firstFailedSendCheck(
   facts: SendCheckFacts
 ): SendCheckSkipReason | null {
+  const transactional = isTransactionalEmailType(facts.emailType)
+
+  if (!transactional && facts.missingOfferUnsubscribeUrl) {
+    return "missing_unsubscribe_url"
+  }
+
   if (facts.recipientStatus !== "active") {
     return "recipient_bounced"
   }
@@ -64,8 +80,6 @@ export function firstFailedSendCheck(
   if (facts.hardOrComplaintSuppressed) {
     return "suppressed"
   }
-
-  const transactional = isTransactionalEmailType(facts.emailType)
 
   if (!transactional && facts.engagementSuppressed) {
     return "suppressed"
@@ -99,6 +113,7 @@ export type RunSendChecksInput = {
   offerId: string | null
   categoryId: string
   now?: Date
+  excludeMessageId?: string
 }
 
 export async function runSendChecks(
@@ -116,7 +131,12 @@ export async function gatherSendCheckFacts(
   now: Date
 ): Promise<SendCheckFacts> {
   const emailHash = input.recipient.emailHash
+  const optizmoMd5Hash = md5HashEmail(input.recipient.email)
   const transactional = isTransactionalEmailType(input.emailType)
+
+  const missingOfferUnsubscribeUrl = transactional
+    ? false
+    : await isOfferUnsubscribeUrlMissing(tx, input.offerId)
 
   const hardOrComplaintSuppressed = await hasActiveSuppression(
     tx,
@@ -125,7 +145,11 @@ export async function gatherSendCheckFacts(
   )
   const engagementSuppressed = transactional
     ? false
-    : await hasEngagementSuppression(tx, emailHash, input.offerId)
+    : await hasEngagementSuppression(
+        tx,
+        [emailHash, optizmoMd5Hash],
+        input.offerId
+      )
   const categoryOptedOut = transactional
     ? false
     : await hasCategoryOptOut(tx, input.recipient.id, input.categoryId)
@@ -145,19 +169,38 @@ export async function gatherSendCheckFacts(
     input.recipient.id,
     input.emailType,
     input.categoryId,
-    now
+    now,
+    input.excludeMessageId
   )
 
   return {
     emailType: input.emailType,
     recipientStatus: input.recipient.status,
     recipientTier: input.recipient.tier,
+    missingOfferUnsubscribeUrl,
     hardOrComplaintSuppressed,
     engagementSuppressed,
     categoryOptedOut,
     collisionHit,
     frequencyCapHit,
   }
+}
+
+async function isOfferUnsubscribeUrlMissing(
+  tx: EmailHubTx,
+  offerId: string | null
+): Promise<boolean> {
+  if (!offerId) {
+    return true
+  }
+
+  const [row] = await tx
+    .select({ unsubscribeUrl: offer.unsubscribeUrl })
+    .from(offer)
+    .where(eq(offer.id, offerId))
+    .limit(1)
+
+  return !hasUsableOfferUnsubscribeUrl(row?.unsubscribeUrl)
 }
 
 async function hasActiveSuppression(
@@ -182,7 +225,7 @@ async function hasActiveSuppression(
 
 async function hasEngagementSuppression(
   tx: EmailHubTx,
-  emailHash: string,
+  emailHashes: string[],
   offerId: string | null
 ): Promise<boolean> {
   const scopeMatch =
@@ -205,7 +248,7 @@ async function hasEngagementSuppression(
     .from(suppressionEntry)
     .where(
       and(
-        eq(suppressionEntry.emailHash, emailHash),
+        inArray(suppressionEntry.emailHash, emailHashes),
         isNull(suppressionEntry.removedAt),
         inArray(suppressionEntry.source, ENGAGEMENT_SUPPRESSION_SOURCES),
         scopeMatch
@@ -350,7 +393,8 @@ async function isOverFrequencyCap(
   recipientId: string,
   emailType: TriggerEmailType,
   categoryId: string,
-  now: Date
+  now: Date,
+  excludeMessageId?: string
 ): Promise<boolean> {
   const rule = await resolveCapRule(tx, categoryId)
   if (!rule) {
@@ -374,7 +418,8 @@ async function isOverFrequencyCap(
         or(
           eq(message.emailType, emailType),
           eq(template.categoryId, categoryId)
-        )
+        ),
+        excludeMessageId ? ne(message.id, excludeMessageId) : undefined
       )
     )
 

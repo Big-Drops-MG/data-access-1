@@ -40,6 +40,7 @@ describe("email sending tables", () => {
     expect(getTableName(send)).toBe("send")
     expect(indexNames(send)).toContain("send_status_scheduled_for_idx")
     expect(messageStatus.enumValues).toContain("skipped")
+    expect(messageSkipReason.enumValues).toContain("missing_unsubscribe_url")
     expect(messageSkipReason.enumValues).toContain("no_route")
     expect(indexNames(message)).toEqual(
       expect.arrayContaining([

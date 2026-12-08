@@ -24,6 +24,7 @@ async function handleGet(request: Request): Promise<Response> {
     status: query.status,
     emailType: query.email_type,
     categoryId: query.category_id,
+    offerId: query.offer_id,
   })
 
   return Response.json(result)
@@ -42,6 +43,7 @@ async function handlePost(request: Request): Promise<Response> {
       name: body.name,
       categoryId: body.category_id,
       emailType: body.email_type,
+      offerId: body.offer_id,
     },
     {
       userId: session.id,

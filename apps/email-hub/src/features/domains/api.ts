@@ -37,6 +37,7 @@ export type DomainsListParams = {
   limit?: number
   cursor?: string
   status?: string
+  offer_id?: string
 }
 
 function toSearchParams(params: DomainsListParams = {}): string {
@@ -49,6 +50,9 @@ function toSearchParams(params: DomainsListParams = {}): string {
   }
   if (params.status) {
     search.set("status", params.status)
+  }
+  if (params.offer_id) {
+    search.set("offer_id", params.offer_id)
   }
   const text = search.toString()
   return text ? `?${text}` : ""
@@ -78,6 +82,7 @@ export type CreateDomainResponse = DomainDetailResponse
 export type CreateDomainInput = {
   name: string
   mail_from_subdomain?: string
+  offer_id?: string
 }
 
 export function createDomain(
@@ -90,8 +95,15 @@ export function createDomain(
   })
 }
 
-export function checkDomainDns(ref: string): Promise<DomainDetailResponse> {
-  return apiJson<DomainDetailResponse>(`${domainApiPath(ref)}/check`, {
+export type CheckDomainDnsQueuedResponse = {
+  status: "queued"
+  domain_id: string
+}
+
+export function checkDomainDns(
+  ref: string
+): Promise<CheckDomainDnsQueuedResponse> {
+  return apiJson<CheckDomainDnsQueuedResponse>(`${domainApiPath(ref)}/check`, {
     method: "POST",
   })
 }

@@ -1,4 +1,3 @@
-# PR checks (SD#13.6 Check stage, SD#16.2 CI services).
 name: PR
 
 on:
@@ -16,8 +15,7 @@ env:
   TURBO_TELEMETRY_DISABLED: "1"
   DATABASE_URL: postgresql://emailhub_app:emailhub@localhost:5432/emailhub
   DATABASE_MIGRATION_URL: postgresql://emailhub:emailhub@localhost:5432/emailhub
-  CLICKHOUSE_URL: http://localhost:8123
-  # CI Redis has no auth (GHA service containers cannot set requirepass like Compose).
+  CLICKHOUSE_URL: http://default:emailhub@localhost:8123
   REDIS_URL: redis://localhost:6379
   MAIL_TRANSPORT: smtp
   SMTP_HOST: localhost
@@ -47,6 +45,10 @@ jobs:
 
       clickhouse:
         image: clickhouse:26.8
+        env:
+          CLICKHOUSE_USER: default
+          CLICKHOUSE_PASSWORD: emailhub
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
         ports:
           - 8123:8123
           - 9000:9000
@@ -76,6 +78,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # Need the PR base commit for turbo/vitest change filters.
+          fetch-depth: 0
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
@@ -93,34 +98,111 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .turbo
-          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('turbo.json') }}
           restore-keys: |
             turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
             turbo-${{ runner.os }}-
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: |
+          set -euo pipefail
+          attempt=1
+          max_attempts=3
+          while [ "$attempt" -le "$max_attempts" ]; do
+            if pnpm install --frozen-lockfile; then
+              exit 0
+            fi
+            if [ "$attempt" -eq "$max_attempts" ]; then
+              echo "pnpm install failed after ${max_attempts} attempts"
+              exit 1
+            fi
+            sleep_seconds=$((attempt * 20))
+            echo "pnpm install failed (attempt ${attempt}/${max_attempts}); retrying in ${sleep_seconds}s"
+            rm -rf node_modules
+            sleep "$sleep_seconds"
+            attempt=$((attempt + 1))
+          done
 
-      - name: ESLint
-        run: pnpm lint
+      - name: Resolve change scope
+        id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x .github/scripts/pr-change-scope.sh
+          .github/scripts/pr-change-scope.sh "${{ github.event.pull_request.base.sha }}"
 
-      - name: Prettier check
-        run: pnpm format:check
+      - name: ESLint, typecheck, build (affected)
+        if: steps.scope.outputs.run_turbo == 'true'
+        run: |
+          set -euo pipefail
+          FILTER="${{ steps.scope.outputs.turbo_filter }}"
+          if [ -z "$FILTER" ]; then
+            echo "turbo filter: <all packages>"
+            pnpm exec turbo run lint typecheck build
+          else
+            echo "turbo filter: ${FILTER}"
+            pnpm exec turbo run lint typecheck build --filter="${FILTER}"
+          fi
 
-      - name: Typecheck
-        run: pnpm typecheck
+      - name: Prettier check (changed files)
+        if: steps.scope.outputs.run_prettier == 'true'
+        run: |
+          set -euo pipefail
+          list_file="${{ steps.scope.outputs.prettier_list_file }}"
+          mapfile -t files < <(sed '/^$/d' "$list_file")
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No prettier-eligible files changed"
+            exit 0
+          fi
+          echo "Checking ${#files[@]} file(s)"
+          pnpm exec prettier --check -- "${files[@]}"
 
-      - name: Vitest
-        run: pnpm test
+      # Package exports resolve to dist/. Always build before Vitest so scoped
+      # runs cannot skip workspace package outputs.
+      - name: Build workspace packages for Vitest
+        if: steps.scope.outputs.run_unit == 'true' || steps.scope.outputs.run_coverage == 'true'
+        run: |
+          set -euo pipefail
+          FILTER="${{ steps.scope.outputs.turbo_filter }}"
+          if [ -z "$FILTER" ]; then
+            pnpm exec turbo run build
+          else
+            pnpm exec turbo run build --filter="${FILTER}"
+          fi
 
-      - name: Database role, seed, and factories
-        run: pnpm exec vitest run --config vitest.int.config.ts packages/db/src/app-role.int.test.ts packages/db/src/dev-seed.int.test.ts packages/db/test/factories.int.test.ts packages/db/test/test-database.int.test.ts
-
-      - name: Per-worker test databases
-        run: pnpm test:int:workers
+      - name: Vitest (changed)
+        if: steps.scope.outputs.run_unit == 'true'
+        run: |
+          set -euo pipefail
+          pnpm exec vitest run --changed "${{ steps.scope.outputs.base_sha }}" --passWithNoTests
 
       - name: Vitest coverage
+        if: steps.scope.outputs.run_coverage == 'true'
         run: pnpm test:coverage
 
-      - name: Build
-        run: pnpm build
+      - name: Migration compatibility (empty + previous release)
+        env:
+          MIGRATION_COMPAT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: pnpm --filter @workspace/db db:migration-compatibility
+
+      - name: Database role, seed, and factories
+        if: steps.scope.outputs.run_db_int == 'true'
+        run: pnpm exec vitest run --config vitest.int.config.ts packages/db/src/app-role.int.test.ts packages/db/src/dev-seed.int.test.ts packages/db/test/factories.int.test.ts packages/db/test/test-database.int.test.ts
+
+      - name: ClickHouse schema, ET days, and report MVs
+        if: steps.scope.outputs.run_db_int == 'true'
+        run: pnpm exec vitest run --config vitest.int.config.ts packages/db/src/clickhouse packages/db/src/migration-compatibility.int.test.ts
+
+      - name: Per-worker test databases
+        if: steps.scope.outputs.run_workers_int == 'true'
+        run: pnpm test:int:workers
+
+      - name: Nothing to check
+        if: |
+          steps.scope.outputs.run_turbo != 'true' &&
+          steps.scope.outputs.run_prettier != 'true' &&
+          steps.scope.outputs.run_unit != 'true' &&
+          steps.scope.outputs.run_coverage != 'true' &&
+          steps.scope.outputs.run_db_int != 'true' &&
+          steps.scope.outputs.run_workers_int != 'true'
+        run: echo "No lint/test/build scope for this change set"

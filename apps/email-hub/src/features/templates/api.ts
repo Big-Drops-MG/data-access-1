@@ -22,6 +22,7 @@ export type TemplatesListParams = {
   status?: TemplateJson["status"]
   email_type?: TemplateJson["email_type"]
   category_id?: string
+  offer_id?: string
 }
 
 export type EmailType = TemplateJson["email_type"]
@@ -42,6 +43,9 @@ function toSearchParams(params: TemplatesListParams = {}): string {
   }
   if (params.category_id) {
     search.set("category_id", params.category_id)
+  }
+  if (params.offer_id) {
+    search.set("offer_id", params.offer_id)
   }
   const text = search.toString()
   return text ? `?${text}` : ""
@@ -67,6 +71,7 @@ export type CreateTemplateInput = {
   name: string
   category_id: string
   email_type: EmailType
+  offer_id?: string
 }
 
 export function createTemplate(
@@ -121,7 +126,8 @@ export type TestSendResult = {
 export function testSendTemplate(
   templateId: string,
   versionId: string,
-  mergeData?: Record<string, string>
+  mergeData?: Record<string, string>,
+  offerId?: string | null
 ): Promise<TestSendResult> {
   return apiJson<TestSendResult>(
     `/api/templates/${encodeURIComponent(templateId)}/test-send`,
@@ -130,6 +136,7 @@ export function testSendTemplate(
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         version_id: versionId,
+        ...(offerId ? { offer_id: offerId } : {}),
         ...(mergeData ? { merge_data: mergeData } : {}),
       }),
     }
@@ -147,6 +154,8 @@ export function previewTemplate(input: {
   subject: string
   body_source: string
   merge_data?: Record<string, string>
+  email_type?: EmailType
+  offer_id?: string | null
 }): Promise<PreviewResult> {
   return apiJson<PreviewResult>("/api/templates/preview", {
     method: "POST",

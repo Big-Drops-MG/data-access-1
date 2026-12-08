@@ -191,21 +191,30 @@ export default function Template() {
         unsubscribeUrl: " ",
         postalAddress: ADDRESS,
       })
-    ).rejects.toMatchObject({ code: "compliance" })
+    ).rejects.toMatchObject({
+      code: "compliance",
+      message: "Unsubscribe URL is required",
+    })
     await expect(
       renderEmailTemplate({
         source: "<p>Hi</p>",
         unsubscribeUrl: "javascript:alert(1)",
         postalAddress: ADDRESS,
       })
-    ).rejects.toMatchObject({ code: "compliance" })
+    ).rejects.toMatchObject({
+      code: "compliance",
+      message: "Unsubscribe URL must be an http(s) URL",
+    })
     await expect(
       renderEmailTemplate({
         source: "<p>Hi</p>",
         unsubscribeUrl: UNSUBSCRIBE,
         postalAddress: " ",
       })
-    ).rejects.toMatchObject({ code: "compliance" })
+    ).rejects.toMatchObject({
+      code: "compliance",
+      message: "Postal address is required",
+    })
   })
 
   it("escapes the postal address in html and still shows it as text", async () => {

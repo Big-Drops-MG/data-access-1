@@ -1,4 +1,14 @@
-import { ET_TIME_ZONE } from "@workspace/shared"
+import {
+  BLOCKLIST_CHECK_INTERVAL_MS,
+  BLOCKLIST_CHECK_JOB_NAME,
+  BLOCKLIST_CHECK_JOB_OPTIONS,
+  DNS_CHECK_INTERVAL_MS,
+  DNS_CHECK_JOB_NAME,
+  DNS_CHECK_JOB_OPTIONS,
+  ET_TIME_ZONE,
+  SES_HEALTH_INTERVAL_MS,
+  SES_HEALTH_JOB_NAME,
+} from "@workspace/shared"
 import type { JobsOptions, Queue } from "bullmq"
 
 import type { QueueName } from "./queues.js"
@@ -30,34 +40,32 @@ export const SCHEDULER_DEFINITIONS: readonly SchedulerDefinition[] = [
     opts: { attempts: 1, ...SCHEDULER_DEFAULT_JOB_OPTIONS },
   },
   {
-    id: "ses-health",
+    id: SES_HEALTH_JOB_NAME,
     queue: "monitoring",
-    jobName: "ses-health",
-    repeat: { every: 5 * 60_000 },
+    jobName: SES_HEALTH_JOB_NAME,
+    repeat: { every: SES_HEALTH_INTERVAL_MS },
     enabledInDev: true,
     opts: { attempts: 1, ...SCHEDULER_DEFAULT_JOB_OPTIONS },
   },
   {
-    id: "dns-check",
+    id: DNS_CHECK_JOB_NAME,
     queue: "monitoring",
-    jobName: "dns-check",
-    repeat: { every: 6 * 60 * 60_000 },
+    jobName: DNS_CHECK_JOB_NAME,
+    repeat: { every: DNS_CHECK_INTERVAL_MS },
     enabledInDev: true,
     opts: {
-      attempts: 3,
-      backoff: { type: "exponential", delay: 30_000 },
+      ...DNS_CHECK_JOB_OPTIONS,
       ...SCHEDULER_DEFAULT_JOB_OPTIONS,
     },
   },
   {
-    id: "blocklist-check",
+    id: BLOCKLIST_CHECK_JOB_NAME,
     queue: "monitoring",
-    jobName: "blocklist-check",
-    repeat: { every: 6 * 60 * 60_000 },
+    jobName: BLOCKLIST_CHECK_JOB_NAME,
+    repeat: { every: BLOCKLIST_CHECK_INTERVAL_MS },
     enabledInDev: false,
     opts: {
-      attempts: 2,
-      backoff: { type: "fixed", delay: 60_000 },
+      ...BLOCKLIST_CHECK_JOB_OPTIONS,
       ...SCHEDULER_DEFAULT_JOB_OPTIONS,
     },
   },
@@ -86,11 +94,35 @@ export const SCHEDULER_DEFINITIONS: readonly SchedulerDefinition[] = [
     },
   },
   {
+    id: "everflow-refresh",
+    queue: "sync",
+    jobName: "everflow-refresh",
+    repeat: { pattern: "0 2 * * *", tz: ET_TIME_ZONE },
+    enabledInDev: false,
+    opts: {
+      attempts: 3,
+      backoff: { type: "exponential", delay: 60_000 },
+      ...SCHEDULER_DEFAULT_JOB_OPTIONS,
+    },
+  },
+  {
     id: "optizmo-sync",
     queue: "sync",
     jobName: "optizmo-sync",
     repeat: { pattern: "0 3 * * *", tz: ET_TIME_ZONE },
     enabledInDev: false,
+    opts: {
+      attempts: 3,
+      backoff: { type: "exponential", delay: 60_000 },
+      ...SCHEDULER_DEFAULT_JOB_OPTIONS,
+    },
+  },
+  {
+    id: "arohaa-feedback-sync",
+    queue: "sync",
+    jobName: "arohaa-feedback-sync",
+    repeat: { pattern: "*/15 * * * *", tz: ET_TIME_ZONE },
+    enabledInDev: true,
     opts: {
       attempts: 3,
       backoff: { type: "exponential", delay: 60_000 },

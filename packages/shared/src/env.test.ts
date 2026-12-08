@@ -16,12 +16,13 @@ const baseWorkerEnv = {
   MAIL_TRANSPORT: "smtp",
   SMTP_HOST: "localhost",
   SMTP_PORT: "1025",
+  BETTER_AUTH_URL: "http://localhost:3000",
+  UNSUBSCRIBE_TOKEN_SECRET: "dev-unsubscribe-token-secret-change-me",
 } as const
 
 const baseWebEnv = {
   ...baseWorkerEnv,
   BETTER_AUTH_SECRET: "dev-better-auth-secret-change-me",
-  BETTER_AUTH_URL: "http://localhost:3000",
   GOOGLE_CLIENT_ID: "google-client-id",
   GOOGLE_CLIENT_SECRET: "google-client-secret",
 } as const
@@ -36,6 +37,19 @@ describe("parseServerEnv", () => {
     const env = parseServerEnv({ ...baseWorkerEnv }, "worker")
     expect(env.DATABASE_URL).toContain("postgresql://")
     expect(env.MAIL_TRANSPORT).toBe("smtp")
+  })
+
+  it("accepts optional BLOCKLISTS and BLOCKLIST_CHECK_IPS", () => {
+    const env = parseServerEnv(
+      {
+        ...baseWorkerEnv,
+        BLOCKLISTS: "zen.spamhaus.org",
+        BLOCKLIST_CHECK_IPS: "127.0.0.2,203.0.113.10",
+      },
+      "worker"
+    )
+    expect(env.BLOCKLISTS).toBe("zen.spamhaus.org")
+    expect(env.BLOCKLIST_CHECK_IPS).toBe("127.0.0.2,203.0.113.10")
   })
 
   it("accepts a valid web env", () => {
@@ -177,6 +191,18 @@ describe("parseServerEnv", () => {
     expect(() => parseServerEnv({ ...baseWorkerEnv }, "web")).toThrow(
       /BETTER_AUTH_SECRET/
     )
+  })
+
+  it("requires BETTER_AUTH_URL and UNSUBSCRIBE_TOKEN_SECRET for worker", () => {
+    expect(() =>
+      parseServerEnv({ ...baseWorkerEnv, BETTER_AUTH_URL: undefined }, "worker")
+    ).toThrow(/BETTER_AUTH_URL/)
+    expect(() =>
+      parseServerEnv(
+        { ...baseWorkerEnv, UNSUBSCRIBE_TOKEN_SECRET: undefined },
+        "worker"
+      )
+    ).toThrow(/UNSUBSCRIBE_TOKEN_SECRET/)
   })
 })
 

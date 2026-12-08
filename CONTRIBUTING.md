@@ -81,6 +81,8 @@ docs(T-018): add CONTRIBUTING and dev handbook
 - Squash merge only.
 - Keep the branch updated with **merge** from `dev` (do not rebase shared review history unless the team asks).
 
+**Security scanning (SD#14.8):** PRs run `pnpm audit --audit-level=high` and a Trivy image scan that fails on **critical** findings (workflow [`.github/workflows/security.yml`](.github/workflows/security.yml)). Deploy re-scans the pushed GHCR image the same way. Dependabot opens weekly grouped update PRs into `dev` ([`.github/dependabot.yml`](.github/dependabot.yml)). A failing scan blocks merge unless an exception is logged in SD#17.
+
 Use the PR template in [`.github/pull_request_template.md`](.github/pull_request_template.md).
 
 ### Referencing System Design (SD) pages
@@ -168,7 +170,7 @@ Schema changes ship only as Drizzle migrations under `packages/db`. Never edit a
    Dev catalog data is separate from migrate. `pnpm --filter @workspace/db db:seed` inserts missing categories, frequency rules, one offer, and sample recipients from `packages/db/seed/email-catalog.v1.json` without overwriting local edits. It only runs when `DATABASE_URL` points at a loopback host. Non-dev environments can reconcile the same catalog with `pnpm --filter @workspace/db db:seed-catalog` (attributes rows to an active admin; optional `CATALOG_SEED_ACTOR_EMAIL`).
 
 4. Commit the SQL under `packages/db/drizzle/`, snapshots under `packages/db/drizzle/meta/`, and schema sources together.
-5. Migrations must stay backward compatible with the previous app version.
+5. Migrations must stay backward compatible with the previous app version. CI runs `pnpm --filter @workspace/db db:migration-compatibility` (fresh empty DB + upgrade from a clone of the PR base schema). Never edit or delete a shipped migration.
 
 ClickHouse DDL lives under `packages/db/clickhouse/` as numbered files (`0001_….sql`). Ensure `apps/email-hub/.env` has `CLICKHOUSE_URL`. Run ClickHouse alone with `pnpm --filter @workspace/db db:ch:migrate`. Never rewrite a shipped migration.
 
@@ -190,7 +192,11 @@ ClickHouse DDL lives under `packages/db/clickhouse/` as numbered files (`0001_�
 
 Root `docker-compose.yml` is the Dev/Prod host stack (SD#13.2): Caddy (only published ports 80/443), web, worker, Postgres, ClickHouse, Redis, Alloy. Volumes live under `/data/...`. Copy `.env.compose.example` to `.env.compose` on the host (mode 600) or inject the same keys in Coolify.
 
+Grafana Cloud shipping (SD#13.9 / SD#15.1 / SD#15.4, T-114): Alloy uses the `GRAFANA_CLOUD_*` push URLs/token in `.env.compose`. After those values exist, apply uptime checks + alert rules once with `node deploy/grafana/apply.mts --apply` (needs `GRAFANA_CLOUD_URL`, `GRAFANA_CLOUD_SERVICE_TOKEN`, `ADMIN_EMAILS`, and `GRAFANA_SM_ACCESS_TOKEN` for Synthetic Monitoring). Dry-run validation: `node deploy/grafana/apply.mts`. Done When: stop Redis on Dev; `/api/ready` fails; Admin email within ~5 minutes.
+
 App container secrets (SD#11.11) belong in Coolify encrypted env. Use `deploy/coolify-app-env.example` as the checklist. Set `EMAILHUB_ENV=dev` on Dev (SMTP/Mailpit allowed) and `EMAILHUB_ENV=prod` on Prod (`MAIL_TRANSPORT=ses`, do not set `E2E`). Missing or invalid env stops web/worker boot with a clear message (`loadServerEnv`).
+
+Seed inbox accounts (SD#11.10 / T-120): load IMAP credentials with `pnpm ops:seed-accounts -- packages/shared/seed/seed-accounts.example.json` (copy and fill real app passwords first). Values are encrypted with `APP_ENCRYPTION_KEY` into `seed_account.credential_ref`. The worker `seed-placement-check` job (every 30 min) reads inbox/spam for the last 24 h and writes `seed_placement_result`.
 
 ```bash
 # Prod droplet
@@ -204,11 +210,17 @@ Do not publish Postgres/Redis/ClickHouse ports on the droplet. Laptop local deps
 
 ### Deploy workflow (GHCR + Coolify)
 
-`.github/workflows/deploy.yml` runs on push to `main` (SD#13.6 / T-035):
+`.github/workflows/deploy.yml` (SD#13.6 / T-035):
 
-1. Build and push multi-arch `ghcr.io/<owner>/<repo>:<git-sha>` (and `:main`) for `linux/amd64` + `linux/arm64`; fail if the amd64 image exceeds 400 MiB.
-2. Dev: migrate (`pnpm --filter @workspace/db db:migrate`), then SSH to the droplet (`deploy/ci-pin-coolify-app-image.sh`) to write plaintext `APP_IMAGE` in `.env.compose`, PATCH Coolify `/envs` (Laravel-encrypted), and `POST` deploy with `force=true`. Do not raw-SQL plaintext into Coolify `environment_variables` — that breaks `/envs` with `DecryptException`.
-3. Prod: same steps behind the GitHub Environment **`production`** (required reviewers).
+| Trigger             | Deploys                                                      |
+| ------------------- | ------------------------------------------------------------ |
+| Push to `dev`       | **Dev only** (Environment `development`)                     |
+| Push to `main`      | **Prod only** (Environment `production`, required reviewers) |
+| `workflow_dispatch` | Same as the branch you run it from                           |
+
+1. Build and push `ghcr.io/<owner>/<repo>:<git-sha>` (and `:<branch>`) for `linux/arm64` on a native ARM runner; fail if the arm64 image exceeds 400 MiB. Newer `dev` deploys cancel an in-flight Dev deploy; `main` does not cancel.
+2. Migrate (`pnpm --filter @workspace/db db:migrate`), then SSH to the droplet (`deploy/ci-pin-coolify-app-image.sh`) to write plaintext `APP_IMAGE` in `.env.compose`, PATCH Coolify `/envs` (Laravel-encrypted), and `POST` deploy with `force=true`. Do not raw-SQL plaintext into Coolify `environment_variables` — that breaks `/envs` with `DecryptException`.
+3. Unfinished work stays on `dev` → Dev. Promote `dev` → `main` only for a Prod release.
 
 Create GitHub Environments **`development`** and **`production`**. Configure these repository secrets (and environment secrets where noted):
 
@@ -222,13 +234,16 @@ Create GitHub Environments **`development`** and **`production`**. Configure the
 | `GHCR_PULL_TOKEN`                                                           | PAT with `read:packages` for `docker login ghcr.io` on the droplet (Coolify compose pulls) |
 | `DEV_DATABASE_URL` / `DEV_DATABASE_MIGRATION_URL` / `DEV_CLICKHOUSE_URL`    | Dev migrate (Environment `development`) — `127.0.0.1:15432` / `:18123` via SSH tunnel      |
 | `PROD_DATABASE_URL` / `PROD_DATABASE_MIGRATION_URL` / `PROD_CLICKHOUSE_URL` | Prod migrate (Environment `production`) — same localhost tunnel ports                      |
+| `SENTRY_AUTH_TOKEN` (optional repository secret)                            | Uploads source maps during the GHCR image build (SD#15.8)                                  |
+
+Optional repository variables for Sentry: `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`. Coolify app env still needs runtime `SENTRY_DSN` / `SENTRY_RELEASE` (release defaults to the image git sha from the build).
 
 Compose apps use `APP_IMAGE=ghcr.io/<owner>/<repo>:<sha>`. Migrate jobs open an SSH tunnel to droplet container IPs (`deploy/ci-tunnel-hetzner-dbs.sh`) and expect migrate secrets to use `127.0.0.1:15432` (Postgres) and `127.0.0.1:18123` (ClickHouse). Do not publish DB ports on the droplet firewall.
 
 Hetzner notes:
 
 - Coolify API is localhost-only; Deploy SSHs with `HETZNER_SSH_*` and calls it on the host.
-- Droplet is **arm64** — multi-arch GHCR images are required.
+- Droplet is **arm64** — deploy publishes `linux/arm64` only (native ARM GitHub runner; no QEMU).
 - On the host, `docker login ghcr.io` with `GHCR_PULL_TOKEN` (`read:packages`) so Coolify compose can pull private images.
 - This org has **deploy keys disabled**. Prefer a Coolify GitHub App, or keep compose start scripts under `/opt/emailhub(-dev)/coolify-up.sh` (current Hetzner cutover) so Deploy does not depend on cloning. Do not embed PATs in `git_repository` URLs.
 - Never SQL-insert a PEM into Coolify `private_keys` — Coolify encrypts with `APP_KEY`; plaintext rows cause `DecryptException: The payload is invalid` on Deploy. Fix with `deploy/hetzner-fix-coolify-git-key-decrypt.sh` on the droplet (detaches `private_key_id`, keeps `coolify-up`). Add keys only via Coolify UI if ever required.

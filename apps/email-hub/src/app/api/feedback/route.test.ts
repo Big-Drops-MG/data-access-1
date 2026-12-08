@@ -26,8 +26,15 @@ describe("GET /api/feedback", () => {
     listFeedback.mockReset()
   })
 
-  it("lists for a viewer and masks emails", async () => {
+  it("rejects a viewer", async () => {
     getSession.mockResolvedValue(session("viewer"))
+    const response = await GET(new Request("http://localhost/api/feedback"))
+    expect(response.status).toBe(403)
+    expect(listFeedback).not.toHaveBeenCalled()
+  })
+
+  it("lists for an operator with full emails", async () => {
+    getSession.mockResolvedValue(session("operator"))
     listFeedback.mockResolvedValue({
       data: [
         {
@@ -40,15 +47,19 @@ describe("GET /api/feedback", () => {
     })
 
     const response = await GET(
-      new Request("http://localhost/api/feedback?status=pending&limit=10")
+      new Request(
+        "http://localhost/api/feedback?status=pending&source=feedback_form&limit=10"
+      )
     )
     expect(response.status).toBe(200)
     const body = await response.json()
-    expect(body.data[0].email).toBe("ad***@example.com")
+    expect(body.data[0].email).toBe("ada@example.com")
     expect(listFeedback).toHaveBeenCalledWith({
       limit: 10,
       cursor: undefined,
       status: "pending",
+      source: "feedback_form",
+      offerId: undefined,
     })
   })
 

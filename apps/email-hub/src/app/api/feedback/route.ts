@@ -5,7 +5,6 @@ import { listFeedback } from "@/lib/feedback/service"
 import { handler } from "@/lib/handler"
 import { parseOrThrow } from "@/lib/zod-parse"
 
-/** GET /api/feedback — list feedback items (Viewer+). */
 async function handleGet(request: Request): Promise<Response> {
   const session = await requireFeedbackStaffAccess(request, "GET")
   const url = new URL(request.url)
@@ -18,6 +17,8 @@ async function handleGet(request: Request): Promise<Response> {
     limit: query.limit,
     cursor: query.cursor,
     status: query.status,
+    source: query.source,
+    offerId: query.offer_id,
   })
 
   return jsonForRole(session.role, result)

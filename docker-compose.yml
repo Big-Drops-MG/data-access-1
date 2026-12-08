@@ -15,6 +15,7 @@ networks:
 volumes:
   caddy_data:
   caddy_config:
+  alloy_data:
 
 services:
   caddy:
@@ -44,6 +45,8 @@ services:
     mem_limit: 1536m
     environment:
       NODE_ENV: production
+      # Host IPv6 to Everflow is unreachable; prefer IPv4 for outbound fetch.
+      NODE_OPTIONS: ${NODE_OPTIONS:---dns-result-order=ipv4first}
       EMAILHUB_ENV: ${EMAILHUB_ENV:-prod}
       PORT: "3000"
       HOSTNAME: 0.0.0.0
@@ -66,16 +69,25 @@ services:
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?APP_ENCRYPTION_KEY is required}
       UNSUBSCRIBE_TOKEN_SECRET: ${UNSUBSCRIBE_TOKEN_SECRET:?UNSUBSCRIBE_TOKEN_SECRET is required}
       SENTRY_DSN: ${SENTRY_DSN:-}
+      NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-${SENTRY_DSN:-}}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
       SNS_TOPIC_ARN: ${SNS_TOPIC_ARN:-}
       OPTIZMO_API_KEY: ${OPTIZMO_API_KEY:-}
+      EVERFLOW_API_KEY: ${EVERFLOW_API_KEY:-}
+      EVERFLOW_API_BASE_URL: ${EVERFLOW_API_BASE_URL:-}
+      AROHAA_API_KEY: ${AROHAA_API_KEY:-}
+      AROHAA_API_BASE_URL: ${AROHAA_API_BASE_URL:-}
+      AROHAA_FEEDBACK_SUBMISSIONS_PATH: ${AROHAA_FEEDBACK_SUBMISSIONS_PATH:-}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
       CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-}
       GOOGLE_POSTMASTER_CLIENT_ID: ${GOOGLE_POSTMASTER_CLIENT_ID:-}
       GOOGLE_POSTMASTER_CLIENT_SECRET: ${GOOGLE_POSTMASTER_CLIENT_SECRET:-}
       GOOGLE_POSTMASTER_REFRESH_TOKEN: ${GOOGLE_POSTMASTER_REFRESH_TOKEN:-}
       SNDS_KEY: ${SNDS_KEY:-}
+      SNDS_DATA_URL: ${SNDS_DATA_URL:-}
       FBL_WEBHOOK_SECRET: ${FBL_WEBHOOK_SECRET:-}
       BLOCKLISTS: ${BLOCKLISTS:-}
+      BLOCKLIST_CHECK_IPS: ${BLOCKLIST_CHECK_IPS:-}
       RECIPIENT_IMPORTS_DIR: ${RECIPIENT_IMPORTS_DIR:-/data/imports}
     volumes:
       - /data/imports:/data/imports
@@ -111,10 +123,12 @@ services:
     stop_grace_period: 60s
     environment:
       NODE_ENV: production
+      NODE_OPTIONS: ${NODE_OPTIONS:---dns-result-order=ipv4first}
       EMAILHUB_ENV: ${EMAILHUB_ENV:-prod}
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
       REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
       CLICKHOUSE_URL: ${CLICKHOUSE_URL:?CLICKHOUSE_URL is required}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?BETTER_AUTH_URL is required}
       MAIL_TRANSPORT: ${MAIL_TRANSPORT:-ses}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}
@@ -126,15 +140,23 @@ services:
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?APP_ENCRYPTION_KEY is required}
       UNSUBSCRIBE_TOKEN_SECRET: ${UNSUBSCRIBE_TOKEN_SECRET:?UNSUBSCRIBE_TOKEN_SECRET is required}
       SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
       SNS_TOPIC_ARN: ${SNS_TOPIC_ARN:-}
       OPTIZMO_API_KEY: ${OPTIZMO_API_KEY:-}
+      EVERFLOW_API_KEY: ${EVERFLOW_API_KEY:-}
+      EVERFLOW_API_BASE_URL: ${EVERFLOW_API_BASE_URL:-}
+      AROHAA_API_KEY: ${AROHAA_API_KEY:-}
+      AROHAA_API_BASE_URL: ${AROHAA_API_BASE_URL:-}
+      AROHAA_FEEDBACK_SUBMISSIONS_PATH: ${AROHAA_FEEDBACK_SUBMISSIONS_PATH:-}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
       CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-}
       GOOGLE_POSTMASTER_CLIENT_ID: ${GOOGLE_POSTMASTER_CLIENT_ID:-}
       GOOGLE_POSTMASTER_CLIENT_SECRET: ${GOOGLE_POSTMASTER_CLIENT_SECRET:-}
       GOOGLE_POSTMASTER_REFRESH_TOKEN: ${GOOGLE_POSTMASTER_REFRESH_TOKEN:-}
       SNDS_KEY: ${SNDS_KEY:-}
+      SNDS_DATA_URL: ${SNDS_DATA_URL:-}
       BLOCKLISTS: ${BLOCKLISTS:-}
+      BLOCKLIST_CHECK_IPS: ${BLOCKLIST_CHECK_IPS:-}
       RECIPIENT_IMPORTS_DIR: ${RECIPIENT_IMPORTS_DIR:-/data/imports}
     volumes:
       - /data/imports:/data/imports
@@ -236,6 +258,24 @@ services:
       timeout: 5s
       retries: 10
 
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      CONTAINERS: 1
+      EVENTS: 1
+      INFO: 1
+      NETWORKS: 1
+      VERSION: 1
+      POST: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - internal
+    security_opt:
+      - no-new-privileges:true
+
   alloy:
     image: grafana/alloy:v1.10.2
     restart: unless-stopped
@@ -244,9 +284,24 @@ services:
       - run
       - /etc/alloy/config.alloy
       - --storage.path=/var/lib/alloy/data
+    environment:
+      EMAILHUB_ENV: ${EMAILHUB_ENV:-prod}
+      GRAFANA_CLOUD_LOKI_URL: ${GRAFANA_CLOUD_LOKI_URL:?GRAFANA_CLOUD_LOKI_URL is required}
+      GRAFANA_CLOUD_LOKI_USER: ${GRAFANA_CLOUD_LOKI_USER:?GRAFANA_CLOUD_LOKI_USER is required}
+      GRAFANA_CLOUD_PROMETHEUS_URL: ${GRAFANA_CLOUD_PROMETHEUS_URL:?GRAFANA_CLOUD_PROMETHEUS_URL is required}
+      GRAFANA_CLOUD_PROMETHEUS_USER: ${GRAFANA_CLOUD_PROMETHEUS_USER:?GRAFANA_CLOUD_PROMETHEUS_USER is required}
+      GRAFANA_CLOUD_API_TOKEN: ${GRAFANA_CLOUD_API_TOKEN:?GRAFANA_CLOUD_API_TOKEN is required}
     volumes:
       - ./deploy/alloy.config.alloy:/etc/alloy/config.alloy:ro
+      - /:/host/root:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - alloy_data:/var/lib/alloy/data
     networks:
       - internal
+    depends_on:
+      docker-socket-proxy:
+        condition: service_started
     security_opt:
       - no-new-privileges:true

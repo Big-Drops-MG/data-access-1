@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 }
 
 export default async function Page() {
-  const access = await requireRoleForPage("operator", {
+  const access = await requireRoleForPage("admin", {
     nextPath: "/senders/new",
   })
   if ("forbidden" in access) {

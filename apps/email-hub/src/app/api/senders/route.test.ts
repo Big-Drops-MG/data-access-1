@@ -44,8 +44,8 @@ describe("GET/POST /api/senders", () => {
     })
   })
 
-  it("rejects viewer on create (operator writes)", async () => {
-    getSession.mockResolvedValue(session("viewer"))
+  it("rejects operator on create (admin writes)", async () => {
+    getSession.mockResolvedValue(session("operator"))
     const response = await POST(
       new Request("http://localhost/api/senders", {
         method: "POST",
@@ -54,14 +54,15 @@ describe("GET/POST /api/senders", () => {
           domain_id: domainId,
           from_name: "Ops",
           local_part: "noreply",
+          postal_address: "100 Test Street, Austin, TX 78701",
         }),
       })
     )
     expect(response.status).toBe(403)
   })
 
-  it("creates for an operator and rejects invalid reply_to", async () => {
-    getSession.mockResolvedValue(session("operator"))
+  it("creates for an admin and rejects invalid reply_to", async () => {
+    getSession.mockResolvedValue(session("admin"))
 
     const invalid = await POST(
       new Request("http://localhost/api/senders", {
@@ -71,6 +72,7 @@ describe("GET/POST /api/senders", () => {
           domain_id: domainId,
           from_name: "Ops",
           local_part: "noreply",
+          postal_address: "100 Test Street, Austin, TX 78701",
           reply_to: "not-an-email",
         }),
       })
@@ -84,6 +86,7 @@ describe("GET/POST /api/senders", () => {
       from_name: "Ops",
       from_email: "noreply@mail.example.com",
       reply_to: null,
+      postal_address: "100 Test Street, Austin, TX 78701",
       status: "active",
       version: 1,
     })
@@ -98,6 +101,7 @@ describe("GET/POST /api/senders", () => {
           domain_id: domainId,
           from_name: " Ops ",
           local_part: "NoReply",
+          postal_address: " 100 Test Street, Austin, TX 78701 ",
         }),
       })
     )
@@ -107,10 +111,11 @@ describe("GET/POST /api/senders", () => {
         domainId,
         fromName: "Ops",
         localPart: "noreply",
+        postalAddress: "100 Test Street, Austin, TX 78701",
         replyTo: undefined,
       },
       {
-        userId: session("operator").id,
+        userId: session("admin").id,
         requestId: "req-1",
       }
     )
