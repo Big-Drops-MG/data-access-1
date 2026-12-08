@@ -108,6 +108,11 @@ describe("GET/POST /api/sends", () => {
         categoryId: id,
         offerId: id,
         scheduledFor: new Date("2026-11-05T18:00:00.000Z"),
+        audienceScope: "lead",
+        volumeMode: "percent",
+        volumeValue: 100,
+        seedVolumeMode: null,
+        seedVolumeValue: null,
       },
       { userId: session("operator").id, requestId: "req-send-1" }
     )

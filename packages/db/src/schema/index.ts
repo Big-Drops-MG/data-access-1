@@ -92,7 +92,7 @@ export type {
   NewSeedPlacementResult,
   SeedPlacementResult,
 } from "./seed-placement-result.js"
-export { send, sendStatus } from "./send.js"
+export { send, sendAudienceScope, sendStatus, sendVolumeMode } from "./send.js"
 export type { Send } from "./send.js"
 export { sender, senderStatus } from "./sender.js"
 export type { NewSender, Sender } from "./sender.js"

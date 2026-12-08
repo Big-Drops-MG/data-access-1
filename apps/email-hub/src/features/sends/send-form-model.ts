@@ -12,6 +12,23 @@ export const ALL_OFFERS_VALUE = "all"
 export const SEND_MIN_LEAD_MS = 5 * 60 * 1000
 const FIVE_MINUTES_MS = 5 * 60 * 1000
 
+export const AUDIENCE_SCOPE_OPTIONS = [
+  { value: "lead", label: "Lead" },
+  { value: "seed", label: "Seed" },
+  { value: "both", label: "Both" },
+] as const
+
+export const VOLUME_MODE_OPTIONS = [
+  { value: "percent", label: "%" },
+  { value: "absolute", label: "Absolute" },
+] as const
+
+const volumeModeSchema = z.enum(["percent", "absolute"])
+const volumeValueSchema = z.coerce
+  .number()
+  .int()
+  .positive("Enter a volume greater than 0")
+
 export const sendFormSchema = z
   .object({
     name: z.string().trim().min(1, "Send name is required").max(200),
@@ -20,8 +37,33 @@ export const sendFormSchema = z
     sender_id: z.string().uuid("Select a sender"),
     offer_id: z.string().min(1),
     scheduled_for: z.iso.datetime("Pick a date and time"),
+    audience_scope: z.enum(["lead", "seed", "both"]),
+    volume_mode: volumeModeSchema,
+    volume_value: volumeValueSchema,
+    seed_volume_mode: volumeModeSchema,
+    seed_volume_value: volumeValueSchema,
   })
   .strict()
+  .superRefine((values, ctx) => {
+    if (values.volume_mode === "percent" && values.volume_value > 100) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["volume_value"],
+        message: "Percent volume cannot exceed 100",
+      })
+    }
+    if (
+      values.audience_scope === "both" &&
+      values.seed_volume_mode === "percent" &&
+      values.seed_volume_value > 100
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["seed_volume_value"],
+        message: "Percent volume cannot exceed 100",
+      })
+    }
+  })
 
 export type SendFormValues = z.output<typeof sendFormSchema>
 
@@ -64,6 +106,11 @@ export function sendFormDefaults(
       sender_id: "",
       offer_id: options.defaultOfferId?.trim() || ALL_OFFERS_VALUE,
       scheduled_for: defaultScheduledFor(now),
+      audience_scope: "lead",
+      volume_mode: "percent",
+      volume_value: 100,
+      seed_volume_mode: "percent",
+      seed_volume_value: 100,
     }
   }
   return {
@@ -73,10 +120,16 @@ export function sendFormDefaults(
     sender_id: initial.sender_id,
     offer_id: initial.offer_id ?? ALL_OFFERS_VALUE,
     scheduled_for: initial.scheduled_for,
+    audience_scope: initial.audience_scope,
+    volume_mode: initial.volume_mode,
+    volume_value: initial.volume_value,
+    seed_volume_mode: initial.seed_volume_mode ?? "percent",
+    seed_volume_value: initial.seed_volume_value ?? 100,
   }
 }
 
 export function toSendPayload(values: SendFormValues): CreateSendInput {
+  const both = values.audience_scope === "both"
   return {
     name: values.name.trim(),
     template_version_id: values.template_version_id,
@@ -84,6 +137,11 @@ export function toSendPayload(values: SendFormValues): CreateSendInput {
     category_id: values.category_id,
     offer_id: values.offer_id === ALL_OFFERS_VALUE ? null : values.offer_id,
     scheduled_for: values.scheduled_for,
+    audience_scope: values.audience_scope,
+    volume_mode: values.volume_mode,
+    volume_value: values.volume_value,
+    seed_volume_mode: both ? values.seed_volume_mode : null,
+    seed_volume_value: both ? values.seed_volume_value : null,
   }
 }
 
@@ -159,4 +217,11 @@ export function buildOfferOptions(
     })
   }
   return options
+}
+
+export function formatVolumeLabel(
+  mode: "percent" | "absolute",
+  value: number
+): string {
+  return mode === "percent" ? `${value}%` : String(value)
 }

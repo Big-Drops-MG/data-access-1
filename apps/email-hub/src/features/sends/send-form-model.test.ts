@@ -21,6 +21,11 @@ describe("send form model", () => {
       sender_id: id,
       offer_id: ALL_OFFERS_VALUE,
       scheduled_for: "2026-11-05T18:00:00.000Z",
+      audience_scope: "lead",
+      volume_mode: "percent",
+      volume_value: 100,
+      seed_volume_mode: "percent",
+      seed_volume_value: 100,
     })
     expect(result.success).toBe(false)
   })
@@ -33,9 +38,54 @@ describe("send form model", () => {
       sender_id: id,
       offer_id: ALL_OFFERS_VALUE,
       scheduled_for: "2026-11-05T18:00:00.000Z",
+      audience_scope: "both",
+      volume_mode: "absolute",
+      volume_value: 250,
+      seed_volume_mode: "percent",
+      seed_volume_value: 40,
     })
     expect(payload.name).toBe("Spring push")
     expect(payload.offer_id).toBeNull()
+    expect(payload.audience_scope).toBe("both")
+    expect(payload.volume_mode).toBe("absolute")
+    expect(payload.volume_value).toBe(250)
+    expect(payload.seed_volume_mode).toBe("percent")
+    expect(payload.seed_volume_value).toBe(40)
+  })
+
+  it("clears seed volume in the payload when scope is not both", () => {
+    const payload = toSendPayload({
+      name: "Spring push",
+      template_version_id: id,
+      category_id: id,
+      sender_id: id,
+      offer_id: ALL_OFFERS_VALUE,
+      scheduled_for: "2026-11-05T18:00:00.000Z",
+      audience_scope: "lead",
+      volume_mode: "percent",
+      volume_value: 100,
+      seed_volume_mode: "percent",
+      seed_volume_value: 40,
+    })
+    expect(payload.seed_volume_mode).toBeNull()
+    expect(payload.seed_volume_value).toBeNull()
+  })
+
+  it("rejects percent volume over 100", () => {
+    const result = sendFormSchema.safeParse({
+      name: "Spring push",
+      template_version_id: id,
+      category_id: id,
+      sender_id: id,
+      offer_id: ALL_OFFERS_VALUE,
+      scheduled_for: "2026-11-05T18:00:00.000Z",
+      audience_scope: "lead",
+      volume_mode: "percent",
+      volume_value: 120,
+      seed_volume_mode: "percent",
+      seed_volume_value: 100,
+    })
+    expect(result.success).toBe(false)
   })
 
   it("enforces the 5 minute schedule lead", () => {
