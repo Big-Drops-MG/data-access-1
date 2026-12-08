@@ -155,6 +155,8 @@ describe("dashboard range math", () => {
     expect(summary.complaints).toBe(1)
     expect(formatRate(summary.bounceRate)).toBe("2.45%")
     expect(formatRate(summary.openRate)).toBe("24.5%")
+    expect(formatRate(null)).toBe("0%")
+    expect(formatRate(Number.NaN)).toBe("0%")
     expect(summary.clickRate).not.toBeNull()
   })
 
@@ -306,13 +308,13 @@ describe("dashboard lists", () => {
       detail: "Last success Oct 6, 8:00 AM ET",
     })
     expect(items.find((item) => item.id === "everflow")?.name).toBe("Everflow")
-    expect(items.map((item) => item.id).slice(0, 6)).toEqual([
+    expect(items.map((item) => item.id).slice(0, 5)).toEqual([
       "ses",
       "ses-webhook",
       "optizmo",
       "analytics",
-      "imap",
       "postmaster",
     ])
+    expect(items.find((item) => item.id === "imap")).toBeUndefined()
   })
 })

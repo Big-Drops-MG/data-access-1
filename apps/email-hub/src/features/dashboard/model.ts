@@ -246,7 +246,7 @@ export function chartAxis(maxValue: number): { max: number; mid: number } {
 
 export function formatRate(rateValue: number | null): string {
   if (rateValue == null || !Number.isFinite(rateValue)) {
-    return "—"
+    return "0%"
   }
   const percent = rateValue * 100
   const digits = percent >= 10 ? 1 : percent >= 0.1 ? 2 : 3
@@ -462,7 +462,6 @@ export function buildIntegrationItems(input: {
   const sesPattern = /^ses_/
   const webhookPattern = /webhook/
   const optizmoPattern = /optizmo/
-  const mailboxPattern = /fbl|imap|mailbox/
   const postmasterPattern = /postmaster|snds|provider_credentials/
 
   const ses = statusFromAlerts(input.alerts, sesPattern)
@@ -472,7 +471,6 @@ export function buildIntegrationItems(input: {
     optizmoSync.status,
     statusFromAlerts(input.alerts, optizmoPattern)
   )
-  const mailbox = statusFromAlerts(input.alerts, mailboxPattern)
   const postmasterSync = statusFromKeys(input.integrations, [
     "google_postmaster",
     "snds",
@@ -527,15 +525,6 @@ export function buildIntegrationItems(input: {
       analyticsStatus,
       null,
       undefined,
-      input.formatWhen
-    ),
-    viewFor(
-      "imap",
-      "Report mailbox (IMAP)",
-      "Complaint mailbox",
-      mailbox,
-      null,
-      firstAlert(input.alerts, mailboxPattern),
       input.formatWhen
     ),
     viewFor(

@@ -53,4 +53,11 @@ describe("buildContentSecurityPolicy", () => {
     })
     expect(policy).toContain("connect-src 'self' https://o1.ingest.sentry.io")
   })
+
+  it("includes unsafe-eval in script-src only when allowUnsafeEval is true", () => {
+    expect(buildContentSecurityPolicy("n1")).not.toContain("'unsafe-eval'")
+    expect(
+      buildContentSecurityPolicy("n1", { allowUnsafeEval: true })
+    ).toContain("script-src 'self' 'nonce-n1' 'unsafe-eval'")
+  })
 })

@@ -21,32 +21,25 @@ import {
   BOUNCE_PAUSE_PERCENT,
   BOUNCE_WARN_PERCENT,
   CLICK_TARGET_PERCENT,
-  CLICK_WATCH_PERCENT,
   COMPLAINT_PAUSE_PERCENT,
   COMPLAINT_WARN_PERCENT,
   OPEN_TARGET_PERCENT,
-  OPEN_WATCH_PERCENT,
   UNSUBSCRIBE_PAUSE_PERCENT,
-  UNSUBSCRIBE_WATCH_PERCENT,
   alertHeadline,
   buildIntegrationItems,
   chartAxis,
   dashboardSends,
   formatAxis,
   formatRate,
-  limitTone,
   meterFill,
   normalizeEngagementRows,
   normalizeSendingRows,
   reportWindow,
   sentPerDay,
   summarizeRange,
-  targetTone,
-  type MeterTone,
   type ScheduleFilter,
   type SentDay,
 } from "@/features/dashboard/model"
-import { DashboardEmailRoutes } from "@/features/dashboard/dashboard-email-routes"
 import { useDashboardSummary } from "@/features/dashboard/use-dashboard-summary"
 import type { AlertJson } from "@/lib/alerts/serialize"
 import { isApiError } from "@/lib/api-client"
@@ -63,13 +56,6 @@ const RANGES = [
 
 const selectClass =
   "h-9 rounded-md border border-border bg-surface px-3 text-sm text-fg outline-none focus-visible:shadow-[0_0_0_3px_var(--ring)]"
-
-const meterBar: Record<MeterTone, string> = {
-  ok: "bg-ok",
-  warn: "bg-warn",
-  err: "bg-err",
-  neutral: "bg-fg-subtle",
-}
 
 function formatCount(value: number): string {
   return numberFmt.format(value)
@@ -92,30 +78,44 @@ function formatWhen(value: string): string {
 
 function Panel({
   title,
+  description,
   action,
   children,
   testId,
+  className,
+  bodyClassName,
 }: {
   title: string
+  description?: string
   action?: ReactNode
   children: ReactNode
   testId?: string
+  className?: string
+  bodyClassName?: string
 }) {
   return (
     <section
-      className="rounded-xl border border-border bg-surface p-4"
+      className={cn(
+        "rounded-xl border border-border bg-surface p-4",
+        className
+      )}
       data-testid={testId}
     >
-      <header className="mb-4 flex items-start justify-between gap-3">
-        <h2 className="text-sm font-semibold text-fg">{title}</h2>
+      <header className="mb-4 flex shrink-0 items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold text-fg">{title}</h2>
+          {description ? (
+            <p className="mt-0.5 text-sm text-fg-muted">{description}</p>
+          ) : null}
+        </div>
         {action}
       </header>
-      {children}
+      <div className={cn(bodyClassName)}>{children}</div>
     </section>
   )
 }
 
-type KpiId = "sent" | "delivered" | "bounced" | "complaints" | "alerts"
+type KpiId = "sent" | "delivered" | "bounced" | "complaints" | "queued"
 
 function KpiCard({
   label,
@@ -136,7 +136,7 @@ function KpiCard({
       onClick={onSelect}
       aria-pressed={selected}
       className={cn(
-        "rounded-lg border px-4 py-3 text-left transition-colors duration-300 ease-out outline-none focus-visible:shadow-[0_0_0_3px_var(--ring)]",
+        "flex min-h-[7.25rem] flex-col justify-between rounded-lg border px-5 py-5 text-left transition-colors duration-300 ease-out outline-none focus-visible:shadow-[0_0_0_3px_var(--ring)]",
         selected
           ? "border-primary bg-primary text-on-primary"
           : "border-border bg-surface text-fg hover:bg-surface-2"
@@ -144,8 +144,8 @@ function KpiCard({
     >
       <p
         className={cn(
-          "text-caption font-medium tracking-wide uppercase transition-colors duration-300",
-          selected ? "text-on-primary/70" : "text-fg-muted"
+          "text-base font-semibold transition-colors duration-300",
+          selected ? "text-on-primary/80" : "text-fg"
         )}
       >
         {label}
@@ -153,13 +153,13 @@ function KpiCard({
       {pending ? (
         <span
           className={cn(
-            "mt-2 block h-8 w-16 animate-pulse rounded",
+            "mt-3 block h-9 w-16 animate-pulse rounded",
             selected ? "bg-on-primary/20" : "bg-surface-2"
           )}
           aria-hidden
         />
       ) : (
-        <p className="mt-1 text-[28px] leading-8 font-semibold tracking-tight tabular-nums">
+        <p className="mt-3 text-[32px] leading-9 font-semibold tracking-tight tabular-nums">
           {value}
         </p>
       )}
@@ -167,39 +167,95 @@ function KpiCard({
   )
 }
 
+function markerPercent(thresholdPercent: number, ceilingPercent: number) {
+  if (ceilingPercent <= 0) {
+    return 0
+  }
+  return Math.min(100, Math.max(0, (thresholdPercent / ceilingPercent) * 100))
+}
+
 function RateMeter({
   label,
   value,
   fill,
-  tone,
-  markers,
   description,
+  barClassName,
+  alertAt,
+  pauseAt,
+  alertLabel,
+  pauseLabel,
 }: {
   label: string
   value: string
   fill: number
-  tone: MeterTone
-  markers: string
   description: string
+  barClassName: string
+  alertAt?: number
+  pauseAt?: number
+  alertLabel?: string
+  pauseLabel?: string
 }) {
+  const hasMarkers =
+    alertAt != null &&
+    pauseAt != null &&
+    alertLabel != null &&
+    pauseLabel != null
+
   return (
-    <div>
+    <div className="py-4 first:pt-0 last:pb-0">
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-sm text-fg">{label}</h3>
+        <h3 className="text-sm font-medium text-fg">{label}</h3>
         <p className="text-sm font-semibold text-fg tabular-nums">{value}</p>
       </div>
+
+      {hasMarkers ? (
+        <div className="relative mt-5 mb-1 h-4">
+          <span
+            className="absolute bottom-0 -translate-x-1/2 text-[11px] font-medium whitespace-nowrap text-fg"
+            style={{ left: `${alertAt}%` }}
+          >
+            {alertLabel}
+          </span>
+          <span
+            className={cn(
+              "absolute bottom-0 text-[11px] font-medium whitespace-nowrap text-err",
+              pauseAt >= 98 ? "right-0" : "-translate-x-1/2"
+            )}
+            style={pauseAt >= 98 ? undefined : { left: `${pauseAt}%` }}
+          >
+            {pauseLabel}
+          </span>
+        </div>
+      ) : (
+        <div className="mt-3" />
+      )}
+
       <div
-        className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2"
+        className="relative h-2 rounded-full bg-surface-2"
         role="img"
         aria-label={`${label} ${value}`}
       >
         <div
-          className={cn("h-1.5 rounded-full", meterBar[tone])}
+          className={cn("h-2 rounded-full", barClassName)}
           style={{ width: `${fill}%` }}
         />
+        {hasMarkers ? (
+          <>
+            <span
+              className="absolute top-0 bottom-0 w-px bg-fg"
+              style={{ left: `${alertAt}%` }}
+              aria-hidden
+            />
+            <span
+              className="absolute top-0 bottom-0 w-px bg-err"
+              style={{ left: `calc(${pauseAt}% - 1px)` }}
+              aria-hidden
+            />
+          </>
+        ) : null}
       </div>
-      <p className="mt-1.5 text-caption text-fg-muted">{markers}</p>
-      <p className="text-caption text-fg-subtle">{description}</p>
+
+      <p className="mt-2 text-caption text-fg-muted">{description}</p>
     </div>
   )
 }
@@ -222,6 +278,8 @@ function SentChart({
     <Panel
       title="Sent per day"
       testId="dashboard-sent-chart"
+      className="flex h-[28.5rem] flex-col"
+      bodyClassName="min-h-0 flex-1"
       action={<p className="text-caption text-fg-muted">{rangeLabel}</p>}
     >
       {error ? (
@@ -235,23 +293,26 @@ function SentChart({
       ) : null}
       {pending ? (
         <div
-          className="h-40 animate-pulse rounded-md bg-surface-2"
+          className="h-full min-h-0 animate-pulse rounded-md bg-surface-2"
           aria-hidden
         />
       ) : error ? null : (
-        <figure>
-          <div className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-2">
+        <figure className="flex h-full min-h-0 flex-col">
+          <div className="grid min-h-0 flex-1 grid-cols-[2.75rem_minmax(0,1fr)] gap-x-2">
             <div
-              className="flex h-40 flex-col justify-between text-right text-caption text-fg-subtle tabular-nums"
+              className="flex h-full flex-col justify-between text-right text-caption text-fg-subtle tabular-nums"
               aria-hidden
             >
               <span>{formatAxis(axis.max)}</span>
               <span>{formatAxis(axis.mid)}</span>
               <span>0</span>
             </div>
-            <div className="overflow-x-auto">
-              <div style={{ minWidth: Math.max(days.length, 1) * 40 }}>
-                <ul className="flex h-40 items-end gap-2 border-b border-border">
+            <div className="flex min-h-0 flex-col overflow-x-auto">
+              <div
+                className="flex min-h-0 flex-1 flex-col"
+                style={{ minWidth: Math.max(days.length, 1) * 40 }}
+              >
+                <ul className="flex min-h-0 flex-1 items-end gap-2 border-b border-border">
                   {days.map((day) => (
                     <li
                       key={day.day}
@@ -271,7 +332,7 @@ function SentChart({
                     </li>
                   ))}
                 </ul>
-                <ul className="mt-2 flex gap-2" aria-hidden>
+                <ul className="mt-2 flex shrink-0 gap-2" aria-hidden>
                   {days.map((day) => (
                     <li
                       key={day.day}
@@ -295,6 +356,8 @@ function OpenAlerts({ alerts }: { alerts: AlertJson[] }) {
     <Panel
       title="Open alerts"
       testId="dashboard-alerts"
+      className="flex h-[28.5rem] flex-col"
+      bodyClassName="min-h-0 flex-1 overflow-y-auto"
       action={
         <Link
           href="/alerts"
@@ -306,17 +369,20 @@ function OpenAlerts({ alerts }: { alerts: AlertJson[] }) {
     >
       {alerts.length === 0 ? (
         <p
-          className="py-6 text-center text-sm text-fg-muted"
+          className="flex h-full items-center justify-center text-sm text-fg-muted"
           data-testid="dashboard-alerts-empty"
         >
           No open alerts.
         </p>
       ) : (
-        <ul className="space-y-3" data-testid="dashboard-alerts-list">
+        <ul
+          className="divide-y divide-border"
+          data-testid="dashboard-alerts-list"
+        >
           {alerts.map((alert) => (
             <li
               key={alert.id}
-              className="flex gap-3"
+              className="flex gap-3 py-3 first:pt-0 last:pb-0"
               data-testid="dashboard-alert-row"
             >
               <span
@@ -351,7 +417,7 @@ function SendsTable({ sends }: { sends: SendJson[] }) {
       data-testid="dashboard-sends"
     >
       <header className="flex items-center justify-between gap-3 px-4 pt-4">
-        <h2 className="text-sm font-semibold text-fg">Sends</h2>
+        <h2 className="text-base font-semibold text-fg">Sends</h2>
         <Link href="/sends" className="text-sm text-fg-muted hover:text-fg">
           All sends
         </Link>
@@ -457,7 +523,15 @@ function DashboardBody({
   const range = useMemo(() => reportWindow(rangeDays), [rangeDays])
   const rangeLabel =
     RANGES.find((item) => item.days === rangeDays)?.label ?? "Last 7 days"
-  const [selectedKpi, setSelectedKpi] = useState<KpiId>("alerts")
+  const [selectedKpi, setSelectedKpi] = useState<KpiId>("queued")
+  const queuedCount = useMemo(
+    () =>
+      (data.queues ?? []).reduce(
+        (total, queue) => total + queue.waiting + queue.delayed,
+        0
+      ),
+    [data.queues]
+  )
   const sendingQuery = useQuery(
     listQueryOptions(
       "reports",
@@ -520,9 +594,7 @@ function DashboardBody({
     ]
   )
 
-  const volumeReady = sendingQuery.isSuccess
-  const volumeValue = (value: number) =>
-    volumeReady ? formatCount(value) : "—"
+  const volumeValue = (value: number) => formatCount(value)
 
   return (
     <>
@@ -559,15 +631,15 @@ function DashboardBody({
           onSelect={() => setSelectedKpi("complaints")}
         />
         <KpiCard
-          label="Open alerts"
-          value={formatCount(data.open_alert_count ?? data.open_alerts.length)}
-          selected={selectedKpi === "alerts"}
-          onSelect={() => setSelectedKpi("alerts")}
+          label="Queued"
+          value={formatCount(queuedCount)}
+          selected={selectedKpi === "queued"}
+          onSelect={() => setSelectedKpi("queued")}
         />
       </div>
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(18rem,0.9fr)]">
-        <div className="space-y-4">
+      <div className="space-y-4">
+        <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(18rem,0.9fr)]">
           <SentChart
             days={days}
             rangeLabel={rangeLabel}
@@ -577,110 +649,112 @@ function DashboardBody({
               void sendingQuery.refetch()
             }}
           />
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Panel title="Sending reputation" testId="dashboard-reputation">
-              <div className="space-y-4">
-                <RateMeter
-                  label="Bounce rate"
-                  value={formatRate(summary.bounceRate)}
-                  fill={meterFill(summary.bounceRate, BOUNCE_PAUSE_PERCENT)}
-                  tone={limitTone(
-                    summary.bounceRate,
-                    BOUNCE_WARN_PERCENT,
-                    BOUNCE_PAUSE_PERCENT
-                  )}
-                  markers={`Warn at ${BOUNCE_WARN_PERCENT}% · pause at ${BOUNCE_PAUSE_PERCENT}%`}
-                  description={`Pause at ${BOUNCE_PAUSE_PERCENT}% over the selected period. SES pauses sending at a ${BOUNCE_PAUSE_PERCENT}% bounce rate.`}
-                />
-                <RateMeter
-                  label="Complaint rate"
-                  value={formatRate(summary.complaintRate)}
-                  fill={meterFill(
-                    summary.complaintRate,
-                    COMPLAINT_PAUSE_PERCENT
-                  )}
-                  tone={limitTone(
-                    summary.complaintRate,
-                    COMPLAINT_WARN_PERCENT,
-                    COMPLAINT_PAUSE_PERCENT
-                  )}
-                  markers={`Warn at ${COMPLAINT_WARN_PERCENT}% · pause at ${COMPLAINT_PAUSE_PERCENT}%`}
-                  description={`Pause at ${COMPLAINT_PAUSE_PERCENT}% over the selected period. SES pauses sending at a ${COMPLAINT_PAUSE_PERCENT}% complaint rate.`}
-                />
-              </div>
-            </Panel>
-            <Panel title="Engagement" testId="dashboard-engagement">
-              {engagementQuery.isError ? (
-                <InlineErrorCard
-                  message={
-                    isApiError(engagementQuery.error)
-                      ? engagementQuery.error.message
-                      : "Could not load engagement."
-                  }
-                  requestId={
-                    isApiError(engagementQuery.error)
-                      ? engagementQuery.error.requestId
-                      : null
-                  }
-                  onRetry={() => {
-                    void engagementQuery.refetch()
-                  }}
-                />
-              ) : (
-                <div className="space-y-4">
-                  <RateMeter
-                    label="Open rate"
-                    value={formatRate(summary.openRate)}
-                    fill={meterFill(summary.openRate, OPEN_TARGET_PERCENT)}
-                    tone={targetTone(
-                      summary.openRate,
-                      OPEN_WATCH_PERCENT,
-                      OPEN_TARGET_PERCENT
-                    )}
-                    markers={`Watch below ${OPEN_WATCH_PERCENT}% · target ${OPEN_TARGET_PERCENT}%`}
-                    description="Opens divided by delivered in the selected period."
-                  />
-                  <RateMeter
-                    label="Click rate"
-                    value={formatRate(summary.clickRate)}
-                    fill={meterFill(summary.clickRate, CLICK_TARGET_PERCENT)}
-                    tone={targetTone(
-                      summary.clickRate,
-                      CLICK_WATCH_PERCENT,
-                      CLICK_TARGET_PERCENT
-                    )}
-                    markers={`Watch below ${CLICK_WATCH_PERCENT}% · target ${CLICK_TARGET_PERCENT}%`}
-                    description="Clicks divided by delivered in the selected period."
-                  />
-                  <RateMeter
-                    label="Unsubscribe rate"
-                    value={formatRate(summary.unsubscribeRate)}
-                    fill={meterFill(
-                      summary.unsubscribeRate,
-                      UNSUBSCRIBE_PAUSE_PERCENT
-                    )}
-                    tone={limitTone(
-                      summary.unsubscribeRate,
-                      UNSUBSCRIBE_WATCH_PERCENT,
-                      UNSUBSCRIBE_PAUSE_PERCENT
-                    )}
-                    markers={`Watch at ${UNSUBSCRIBE_WATCH_PERCENT}% · pause at ${UNSUBSCRIBE_PAUSE_PERCENT}%`}
-                    description="Unsubscribes divided by delivered in the selected period."
-                  />
-                </div>
-              )}
-            </Panel>
-          </div>
+          <OpenAlerts alerts={data.open_alerts} />
         </div>
 
-        <div className="space-y-4">
-          <OpenAlerts alerts={data.open_alerts} />
-          <Panel title="Integrations" testId="dashboard-integrations">
-            <ul className="space-y-3">
+        <div className="grid items-stretch gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,0.85fr)_minmax(18rem,0.9fr)]">
+          <Panel
+            title="Sending reputation"
+            description="Pauses the queue automatically"
+            testId="dashboard-reputation"
+            className="flex h-full flex-col"
+            bodyClassName="flex min-h-0 flex-1 flex-col justify-between"
+          >
+            <div className="divide-y divide-border">
+              <RateMeter
+                label="Bounce rate"
+                value={formatRate(summary.bounceRate)}
+                fill={meterFill(summary.bounceRate, BOUNCE_PAUSE_PERCENT)}
+                barClassName="bg-ok"
+                alertAt={markerPercent(
+                  BOUNCE_WARN_PERCENT,
+                  BOUNCE_PAUSE_PERCENT
+                )}
+                pauseAt={100}
+                alertLabel={`Alert ${BOUNCE_WARN_PERCENT}%`}
+                pauseLabel={`Pause ${BOUNCE_PAUSE_PERCENT}%`}
+                description={`SES pauses sending when bounce rate hits ${BOUNCE_PAUSE_PERCENT}% over a rolling window. Soft + hard bounces counted.`}
+              />
+              <RateMeter
+                label="Complaint rate"
+                value={formatRate(summary.complaintRate)}
+                fill={meterFill(summary.complaintRate, COMPLAINT_PAUSE_PERCENT)}
+                barClassName="bg-ok"
+                alertAt={markerPercent(
+                  COMPLAINT_WARN_PERCENT,
+                  COMPLAINT_PAUSE_PERCENT
+                )}
+                pauseAt={100}
+                alertLabel={`Alert ${COMPLAINT_WARN_PERCENT}%`}
+                pauseLabel={`Pause ${COMPLAINT_PAUSE_PERCENT}%`}
+                description={`SES pauses sending when complaint rate hits ${COMPLAINT_PAUSE_PERCENT}%. Spam complaints only.`}
+              />
+            </div>
+          </Panel>
+
+          <Panel
+            title="Engagement"
+            testId="dashboard-engagement"
+            className="flex h-full flex-col"
+            bodyClassName="flex min-h-0 flex-1 flex-col justify-between"
+          >
+            {engagementQuery.isError ? (
+              <InlineErrorCard
+                message={
+                  isApiError(engagementQuery.error)
+                    ? engagementQuery.error.message
+                    : "Could not load engagement."
+                }
+                requestId={
+                  isApiError(engagementQuery.error)
+                    ? engagementQuery.error.requestId
+                    : null
+                }
+                onRetry={() => {
+                  void engagementQuery.refetch()
+                }}
+              />
+            ) : (
+              <div className="divide-y divide-border">
+                <RateMeter
+                  label="Open rate"
+                  value={formatRate(summary.openRate)}
+                  fill={meterFill(summary.openRate, OPEN_TARGET_PERCENT)}
+                  barClassName="bg-accent"
+                  description="Unique opens tracked via pixel. Apple MPP opens counted separately."
+                />
+                <RateMeter
+                  label="Click rate"
+                  value={formatRate(summary.clickRate)}
+                  fill={meterFill(summary.clickRate, CLICK_TARGET_PERCENT)}
+                  barClassName="bg-accent"
+                  description="Unique clicks. Deduped per recipient per link."
+                />
+                <RateMeter
+                  label="Unsubscribe rate"
+                  value={formatRate(summary.unsubscribeRate)}
+                  fill={meterFill(
+                    summary.unsubscribeRate,
+                    UNSUBSCRIBE_PAUSE_PERCENT
+                  )}
+                  barClassName="bg-accent"
+                  description="One-click + preference-center unsubs. Counted against delivered."
+                />
+              </div>
+            )}
+          </Panel>
+
+          <Panel
+            title="Integrations"
+            testId="dashboard-integrations"
+            className="flex h-full flex-col lg:col-span-2 xl:col-span-1"
+            bodyClassName="min-h-0 flex-1"
+          >
+            <ul className="divide-y divide-border">
               {integrations.map((item) => (
                 <li
                   key={item.id}
-                  className="flex items-start justify-between gap-3"
+                  className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-fg">{item.name}</p>
@@ -695,8 +769,6 @@ function DashboardBody({
           </Panel>
         </div>
       </div>
-
-      <DashboardEmailRoutes routes={data.email_routes ?? []} />
 
       <SendsTable sends={sends} />
     </>
