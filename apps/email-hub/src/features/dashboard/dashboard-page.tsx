@@ -7,11 +7,28 @@ import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 
 import { getEtAbbreviation } from "@workspace/shared/client"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select"
 import { cn } from "@workspace/ui/lib/utils"
 
+import {
+  DateRangePicker,
+  resolveDateRangePreset,
+  type DateRangeSelection,
+} from "@/components/app/date-range-picker"
 import { EtDateTime } from "@/components/app/et-datetime"
 import { InlineErrorCard } from "@/components/app/inline-error-card"
 import { PageHeader } from "@/components/app/page-header"
+import {
+  appSelectContentClass,
+  appSelectItemClass,
+  appSelectTriggerClass,
+} from "@/components/app/select-styles"
 import { StatusBadge } from "@/components/app/status-badge"
 import {
   fetchDashboardReport,
@@ -34,7 +51,6 @@ import {
   meterFill,
   normalizeEngagementRows,
   normalizeSendingRows,
-  reportWindow,
   sentPerDay,
   summarizeRange,
   type ScheduleFilter,
@@ -44,18 +60,16 @@ import { useDashboardSummary } from "@/features/dashboard/use-dashboard-summary"
 import type { AlertJson } from "@/lib/alerts/serialize"
 import { isApiError } from "@/lib/api-client"
 import { listQueryOptions } from "@/lib/query-options"
+import { MAX_REPORT_RANGE_DAYS } from "@/lib/reports/schemas"
 import type { SendJson } from "@/lib/sends/serialize"
 
 const numberFmt = new Intl.NumberFormat("en-US")
 
-const RANGES = [
-  { days: 7, label: "Last 7 days" },
-  { days: 30, label: "Last 30 days" },
-  { days: 90, label: "Last 90 days" },
-] as const
-
-const selectClass =
-  "h-9 rounded-md border border-border bg-surface px-3 text-sm text-fg outline-none focus-visible:shadow-[0_0_0_3px_var(--ring)]"
+const SCHEDULE_OPTIONS: { value: ScheduleFilter; label: string }[] = [
+  { value: "all", label: "Schedule" },
+  { value: "upcoming", label: "Upcoming" },
+  { value: "completed", label: "Completed" },
+]
 
 function formatCount(value: number): string {
   return numberFmt.format(value)
@@ -513,16 +527,17 @@ function SendsTable({ sends }: { sends: SendJson[] }) {
 
 function DashboardBody({
   data,
-  rangeDays,
+  from,
+  to,
+  rangeLabel,
   schedule,
 }: {
   data: DashboardSummary
-  rangeDays: (typeof RANGES)[number]["days"]
+  from: string
+  to: string
+  rangeLabel: string
   schedule: ScheduleFilter
 }) {
-  const range = useMemo(() => reportWindow(rangeDays), [rangeDays])
-  const rangeLabel =
-    RANGES.find((item) => item.days === rangeDays)?.label ?? "Last 7 days"
   const [selectedKpi, setSelectedKpi] = useState<KpiId>("queued")
   const queuedCount = useMemo(
     () =>
@@ -535,19 +550,15 @@ function DashboardBody({
   const sendingQuery = useQuery(
     listQueryOptions(
       "reports",
-      () => fetchDashboardReport("sending", { from: range.from, to: range.to }),
-      ["sending", range.from, range.to]
+      () => fetchDashboardReport("sending", { from, to }),
+      ["sending", from, to]
     )
   )
   const engagementQuery = useQuery(
     listQueryOptions(
       "reports",
-      () =>
-        fetchDashboardReport("engagement", {
-          from: range.from,
-          to: range.to,
-        }),
-      ["engagement", range.from, range.to, false]
+      () => fetchDashboardReport("engagement", { from, to }),
+      ["engagement", from, to, false]
     )
   )
 
@@ -566,9 +577,8 @@ function DashboardBody({
     [engagementQuery.data, sendingQuery.data, sendingRows]
   )
   const days = useMemo(
-    () =>
-      sentPerDay(range.from, range.to, sendingQuery.data ? sendingRows : []),
-    [range.from, range.to, sendingQuery.data, sendingRows]
+    () => sentPerDay(from, to, sendingQuery.data ? sendingRows : []),
+    [from, to, sendingQuery.data, sendingRows]
   )
   const sends = useMemo(
     () => dashboardSends(data.recent_sends, data.upcoming_sends, schedule),
@@ -777,8 +787,13 @@ function DashboardBody({
 
 export function DashboardPage() {
   const summary = useDashboardSummary()
-  const [rangeDays, setRangeDays] = useState<(typeof RANGES)[number]["days"]>(7)
+  const [dateRange, setDateRange] = useState<DateRangeSelection>(() =>
+    resolveDateRangePreset("last_7_days", MAX_REPORT_RANGE_DAYS)
+  )
   const [schedule, setSchedule] = useState<ScheduleFilter>("all")
+  const scheduleLabel =
+    SCHEDULE_OPTIONS.find((item) => item.value === schedule)?.label ??
+    "Schedule"
 
   return (
     <div className="space-y-4" data-testid="dashboard-page">
@@ -786,42 +801,47 @@ export function DashboardPage() {
         title="Dashboard"
         actions={
           <>
-            <label>
-              <span className="sr-only">Schedule</span>
-              <select
-                className={selectClass}
-                value={schedule}
-                onChange={(event) =>
-                  setSchedule(event.target.value as ScheduleFilter)
+            <Select
+              value={schedule}
+              onValueChange={(next) => {
+                if (next != null) {
+                  setSchedule(next as ScheduleFilter)
                 }
+              }}
+            >
+              <SelectTrigger
+                aria-label="Schedule"
+                size="default"
                 data-testid="dashboard-schedule"
+                className={appSelectTriggerClass}
               >
-                <option value="all">Schedule</option>
-                <option value="upcoming">Upcoming</option>
-                <option value="completed">Completed</option>
-              </select>
-            </label>
-            <label>
-              <span className="sr-only">Date range</span>
-              <select
-                className={selectClass}
-                value={String(rangeDays)}
-                onChange={(event) =>
-                  setRangeDays(
-                    Number(
-                      event.target.value
-                    ) as (typeof RANGES)[number]["days"]
-                  )
-                }
-                data-testid="dashboard-range"
+                <SelectValue placeholder="Schedule">
+                  {scheduleLabel}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent
+                align="end"
+                side="bottom"
+                sideOffset={6}
+                className={appSelectContentClass}
               >
-                {RANGES.map((item) => (
-                  <option key={item.days} value={item.days}>
+                {SCHEDULE_OPTIONS.map((item) => (
+                  <SelectItem
+                    key={item.value}
+                    value={item.value}
+                    className={appSelectItemClass}
+                  >
                     {item.label}
-                  </option>
+                  </SelectItem>
                 ))}
-              </select>
-            </label>
+              </SelectContent>
+            </Select>
+            <DateRangePicker
+              value={dateRange}
+              onChange={setDateRange}
+              maxDays={MAX_REPORT_RANGE_DAYS}
+              testId="dashboard-range"
+            />
           </>
         }
       />
@@ -851,7 +871,9 @@ export function DashboardPage() {
       {summary.data ? (
         <DashboardBody
           data={summary.data}
-          rangeDays={rangeDays}
+          from={dateRange.from}
+          to={dateRange.to}
+          rangeLabel={dateRange.label}
           schedule={schedule}
         />
       ) : null}
