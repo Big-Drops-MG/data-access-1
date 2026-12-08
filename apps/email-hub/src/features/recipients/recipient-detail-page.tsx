@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useMemo, type ReactNode } from "react"
 
+import { appCardHeaderClass } from "@/components/app/card-styles"
 import { EtDateTime } from "@/components/app/et-datetime"
 import { InlineErrorCard } from "@/components/app/inline-error-card"
 import {
@@ -210,7 +211,7 @@ export function RecipientDetailPage({ recipientId }: RecipientDetailPageProps) {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
         <section className="overflow-hidden rounded-xl border border-border bg-surface">
           <header className="border-b border-border px-4 py-3">
-            <h2 className="text-sm font-semibold text-fg">Messages</h2>
+            <h2 className={appCardHeaderClass}>Messages</h2>
             <p className="text-[12px] text-fg-muted">Last 50</p>
           </header>
           {row.messages.length === 0 ? (
@@ -264,7 +265,7 @@ export function RecipientDetailPage({ recipientId }: RecipientDetailPageProps) {
 
         <section className="rounded-xl border border-border bg-surface">
           <header className="border-b border-border px-4 py-3">
-            <h2 className="text-sm font-semibold text-fg">Preferences</h2>
+            <h2 className={appCardHeaderClass}>Preferences</h2>
           </header>
           <ul
             className="divide-y divide-border"

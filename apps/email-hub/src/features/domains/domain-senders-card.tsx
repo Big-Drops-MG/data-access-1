@@ -1,5 +1,7 @@
 "use client"
 
+import { appCardHeaderClass } from "@/components/app/card-styles"
+
 import { useQuery } from "@tanstack/react-query"
 import { Mail } from "lucide-react"
 import Link from "next/link"
@@ -76,10 +78,7 @@ export function DomainSendersCard({
       data-testid="domains-senders"
     >
       <header className="flex items-center justify-between gap-2 px-5 pt-5 pb-3">
-        <h2
-          id="domains-senders-heading"
-          className="text-base font-semibold tracking-tight text-fg"
-        >
+        <h2 id="domains-senders-heading" className={appCardHeaderClass}>
           Senders
         </h2>
         {senderCount > 0 ? (

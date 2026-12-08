@@ -5,6 +5,7 @@ import { RefreshCw } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
+import { appCardHeaderClass } from "@/components/app/card-styles"
 import { ConfirmDialog } from "@/components/app/confirm-dialog"
 import { EtDateTime } from "@/components/app/et-datetime"
 import { InlineErrorCard } from "@/components/app/inline-error-card"
@@ -255,10 +256,7 @@ export function DomainDetailPage({
           data-testid="domains-dns-records"
         >
           <header className="space-y-1 border-b border-border px-5 py-4">
-            <h2
-              id="domains-dns-heading"
-              className="text-base font-semibold text-fg"
-            >
+            <h2 id="domains-dns-heading" className={appCardHeaderClass}>
               DNS records
             </h2>
             <p className="text-sm text-fg-muted">
@@ -359,10 +357,7 @@ export function DomainDetailPage({
             className="space-y-4 rounded-lg border border-border bg-surface p-5"
             aria-labelledby="domains-steps-heading"
           >
-            <h2
-              id="domains-steps-heading"
-              className="text-base font-semibold text-fg"
-            >
+            <h2 id="domains-steps-heading" className={appCardHeaderClass}>
               What happens next
             </h2>
             <SetupStepper steps={steps} />
@@ -381,10 +376,7 @@ export function DomainDetailPage({
                 aria-labelledby="domains-disable-heading"
                 data-testid="domains-disable"
               >
-                <h2
-                  id="domains-disable-heading"
-                  className="text-base font-semibold text-fg"
-                >
+                <h2 id="domains-disable-heading" className={appCardHeaderClass}>
                   Disable domain
                 </h2>
                 <p className="text-sm leading-5 text-fg-muted">
@@ -424,10 +416,7 @@ export function DomainDetailPage({
                 aria-labelledby="domains-delete-heading"
                 data-testid="domains-delete"
               >
-                <h2
-                  id="domains-delete-heading"
-                  className="text-base font-semibold text-fg"
-                >
+                <h2 id="domains-delete-heading" className={appCardHeaderClass}>
                   Delete domain
                 </h2>
                 <p className="text-sm leading-5 text-fg-muted">
