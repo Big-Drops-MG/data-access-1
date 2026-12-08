@@ -54,6 +54,8 @@ export const STAFF_API_MIN_ROLE: Readonly<Record<string, AppRole>> = {
   "GET /api/recipients/*": "viewer",
   "POST /api/recipients/import": "operator",
   "GET /api/recipients/import/latest": "viewer",
+  "GET /api/seeds": "viewer",
+  "POST /api/seeds/import": "operator",
   "GET /api/reports/*": "viewer",
   "GET /api/dashboard": "viewer",
   "GET /api/feedback": "operator",
