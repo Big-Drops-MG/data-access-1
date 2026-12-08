@@ -379,7 +379,12 @@ export function TemplateEditorPage({
       if (!templateId || !activeVersionId) {
         throw new Error("Save a version before sending a test")
       }
-      return testSendTemplate(templateId, activeVersionId, PREVIEW_SAMPLE_MERGE)
+      return testSendTemplate(
+        templateId,
+        activeVersionId,
+        PREVIEW_SAMPLE_MERGE,
+        selectedOfferId
+      )
     },
     meta: { skipConflictDialog: true },
     onSuccess: () => {
@@ -395,7 +400,9 @@ export function TemplateEditorPage({
         )
       ) {
         toast.error(
-          "No active default email route for this type. Open Email routes, create one with No offer, and use a published template."
+          selectedOfferId
+            ? "No active email route for this type and the selected offer. Open Email routes and create one for that offer with a published template."
+            : "No active default email route for this type. Open Email routes, create one with No offer, and use a published template."
         )
         return
       }
