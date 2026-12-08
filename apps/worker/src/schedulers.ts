@@ -2,6 +2,9 @@ import {
   BLOCKLIST_CHECK_INTERVAL_MS,
   BLOCKLIST_CHECK_JOB_NAME,
   BLOCKLIST_CHECK_JOB_OPTIONS,
+  DIGITAL_BULLDOGS_SEED_SYNC_INTERVAL_MS,
+  DIGITAL_BULLDOGS_SEED_SYNC_JOB_NAME,
+  DIGITAL_BULLDOGS_SEED_SYNC_JOB_OPTIONS,
   DNS_CHECK_INTERVAL_MS,
   DNS_CHECK_JOB_NAME,
   DNS_CHECK_JOB_OPTIONS,
@@ -126,6 +129,17 @@ export const SCHEDULER_DEFINITIONS: readonly SchedulerDefinition[] = [
     opts: {
       attempts: 3,
       backoff: { type: "exponential", delay: 60_000 },
+      ...SCHEDULER_DEFAULT_JOB_OPTIONS,
+    },
+  },
+  {
+    id: DIGITAL_BULLDOGS_SEED_SYNC_JOB_NAME,
+    queue: "sync",
+    jobName: DIGITAL_BULLDOGS_SEED_SYNC_JOB_NAME,
+    repeat: { every: DIGITAL_BULLDOGS_SEED_SYNC_INTERVAL_MS },
+    enabledInDev: true,
+    opts: {
+      ...DIGITAL_BULLDOGS_SEED_SYNC_JOB_OPTIONS,
       ...SCHEDULER_DEFAULT_JOB_OPTIONS,
     },
   },

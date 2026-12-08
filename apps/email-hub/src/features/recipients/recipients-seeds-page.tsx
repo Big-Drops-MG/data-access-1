@@ -1,7 +1,7 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Upload } from "lucide-react"
+import { RefreshCw, Upload } from "lucide-react"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -9,8 +9,10 @@ import { EtDateTime } from "@/components/app/et-datetime"
 import { InlineErrorCard } from "@/components/app/inline-error-card"
 import { PageHeader } from "@/components/app/page-header"
 import {
+  fetchDigitalBulldogsSyncStatus,
   fetchSeedAccounts,
   importSeedAccountsJson,
+  refreshDigitalBulldogsSeeds,
 } from "@/features/recipients/api"
 import { RecipientsTabs } from "@/features/recipients/recipients-tabs"
 import { recipientsOutlineControl } from "@/features/recipients/recipients-ui"
@@ -35,6 +37,11 @@ export function RecipientsSeedsPage({
   })
   const seeds = seedsQuery.data?.data ?? []
 
+  const digitalBulldogsQuery = useQuery({
+    queryKey: listQueryKey("digital-bulldogs-sync"),
+    queryFn: fetchDigitalBulldogsSyncStatus,
+  })
+
   const importMutation = useMutation({
     mutationFn: (file: File) => importSeedAccountsJson(file),
     onSuccess: async (result) => {
@@ -52,6 +59,23 @@ export function RecipientsSeedsPage({
     },
   })
 
+  const digitalBulldogsMutation = useMutation({
+    mutationFn: refreshDigitalBulldogsSeeds,
+    onSuccess: async () => {
+      toast.success("Digital Bulldogs seed sync queued")
+      await queryClient.invalidateQueries({
+        queryKey: listQueryKey("digital-bulldogs-sync"),
+      })
+    },
+    onError: (error) => {
+      toast.error(
+        isApiError(error)
+          ? error.message
+          : "Could not refresh Digital Bulldogs seeds"
+      )
+    },
+  })
+
   function takeFile(file: File | undefined | null) {
     if (!file || !canImport || importMutation.isPending) {
       return
@@ -59,21 +83,96 @@ export function RecipientsSeedsPage({
     importMutation.mutate(file)
   }
 
+  const digitalBulldogs = digitalBulldogsQuery.data
+  const lastSuccess = digitalBulldogs?.sync?.last_success_at ?? null
+  const syncStatus = digitalBulldogs?.sync?.status ?? null
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Recipients"
-        description="Seed inboxes used for placement checks. Credentials stay encrypted."
+        description="IMAP placement inboxes and vendor engagement seed sync."
       />
       <RecipientsTabs active="seeds" />
 
+      <section
+        className="rounded-xl border border-border bg-surface p-5"
+        data-testid="recipients-digital-bulldogs"
+      >
+        <h2 className="text-sm font-semibold text-fg">Digital Bulldogs</h2>
+        <p className="mt-1 text-[13px] text-fg-muted">
+          Engagement seed addresses synced into Recipients every 24 hours. Soft
+          removals keep history (no wipe-and-recreate).
+        </p>
+        <dl className="mt-4 grid gap-3 text-[13px] sm:grid-cols-3">
+          <div>
+            <dt className="text-fg-muted">Configured</dt>
+            <dd className="mt-0.5 font-medium text-fg">
+              {digitalBulldogsQuery.isLoading
+                ? "…"
+                : digitalBulldogs?.configured
+                  ? "Yes"
+                  : "No"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-fg-muted">Last sync</dt>
+            <dd className="mt-0.5 font-medium text-fg">
+              {lastSuccess ? <EtDateTime value={lastSuccess} /> : "—"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-fg-muted">Status</dt>
+            <dd className="mt-0.5 font-medium text-fg capitalize">
+              {syncStatus ?? "—"}
+            </dd>
+          </div>
+        </dl>
+        {digitalBulldogsQuery.isError ? (
+          <div className="mt-4">
+            <InlineErrorCard
+              message={
+                isApiError(digitalBulldogsQuery.error)
+                  ? digitalBulldogsQuery.error.message
+                  : "Could not load Digital Bulldogs sync status."
+              }
+            />
+          </div>
+        ) : null}
+        <button
+          type="button"
+          className={cn(
+            recipientsOutlineControl,
+            "mt-5 inline-flex items-center gap-2"
+          )}
+          disabled={
+            !canImport ||
+            digitalBulldogsMutation.isPending ||
+            digitalBulldogs?.configured === false
+          }
+          onClick={() => digitalBulldogsMutation.mutate()}
+          data-testid="recipients-digital-bulldogs-refresh"
+        >
+          <RefreshCw
+            className={cn(
+              "size-4",
+              digitalBulldogsMutation.isPending && "animate-spin"
+            )}
+            aria-hidden
+          />
+          Refresh Digital Bulldogs
+        </button>
+      </section>
+
       {!canImport ? (
-        <InlineErrorCard message="Operator access is required to import seed accounts." />
+        <InlineErrorCard message="Operator access is required to import seed accounts or refresh Digital Bulldogs." />
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className="rounded-xl border border-border bg-surface p-5">
-          <h2 className="text-sm font-semibold text-fg">Upload seed JSON</h2>
+          <h2 className="text-sm font-semibold text-fg">
+            Upload IMAP seed JSON
+          </h2>
           <div
             className={cn(
               "mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed px-6 py-12 text-center transition-colors",
@@ -147,9 +246,10 @@ export function RecipientsSeedsPage({
         </section>
 
         <section className="rounded-xl border border-border bg-surface p-5">
-          <h2 className="text-sm font-semibold text-fg">Loaded seeds</h2>
+          <h2 className="text-sm font-semibold text-fg">Loaded IMAP seeds</h2>
           <p className="mt-1 text-[13px] text-fg-muted">
-            Passwords are encrypted at rest and are never shown here.
+            Placement-check inboxes only. Passwords are encrypted at rest and
+            are never shown here.
           </p>
 
           {seedsQuery.isError ? (

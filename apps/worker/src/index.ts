@@ -17,6 +17,7 @@ import {
   AROHAA_FEEDBACK_SYNC_JOB_NAME,
   AROHAA_TIER_SYNC_JOB_NAME,
   CSV_INGEST_JOB_NAME,
+  DIGITAL_BULLDOGS_SEED_SYNC_JOB_NAME,
   DISPATCH_QUEUE_NAME,
   DISPATCH_SEND_JOB_NAME,
   BLOCKLIST_CHECK_JOB_NAME,
@@ -57,6 +58,7 @@ import {
   type DnsCheckJobData,
   type EventsJobData,
   type ArohaaFeedbackSyncJobData,
+  type DigitalBulldogsSeedSyncJobData,
   type EverflowRefreshJobData,
   type OptizmoSyncJobData,
   type SendEmailJobData,
@@ -66,6 +68,7 @@ import { Redis } from "ioredis"
 
 import { handleArohaaFeedbackSyncJob } from "./arohaa-feedback-sync.js"
 import { handleArohaaTierSyncJob } from "./arohaa-tier-sync.js"
+import { handleDigitalBulldogsSeedSyncJob } from "./digital-bulldogs-seed-sync.js"
 import {
   CLEANUP_EXPIRED_JOB_NAME,
   processCleanupExpiredJob,
@@ -450,6 +453,16 @@ async function main(): Promise<void> {
           if (job.name === AROHAA_FEEDBACK_SYNC_JOB_NAME) {
             await handleArohaaFeedbackSyncJob(
               job.data as ArohaaFeedbackSyncJobData,
+              {
+                db,
+                env,
+              }
+            )
+            return
+          }
+          if (job.name === DIGITAL_BULLDOGS_SEED_SYNC_JOB_NAME) {
+            await handleDigitalBulldogsSeedSyncJob(
+              job.data as DigitalBulldogsSeedSyncJobData,
               {
                 db,
                 env,

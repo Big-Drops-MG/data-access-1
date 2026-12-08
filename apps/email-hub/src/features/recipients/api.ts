@@ -158,3 +158,30 @@ export async function importSeedAccountsJson(
     body,
   })
 }
+
+export type DigitalBulldogsSyncStatus = {
+  configured: boolean
+  sync: {
+    last_success_at: string | null
+    last_attempt_at: string | null
+    status: string | null
+    last_error: string | null
+    consecutive_failures: number
+  } | null
+}
+
+export type DigitalBulldogsSyncEnqueueResult = {
+  queued: boolean
+  configured: boolean
+}
+
+export function fetchDigitalBulldogsSyncStatus(): Promise<DigitalBulldogsSyncStatus> {
+  return apiJson<DigitalBulldogsSyncStatus>("/api/seeds/digital-bulldogs/sync")
+}
+
+export function refreshDigitalBulldogsSeeds(): Promise<DigitalBulldogsSyncEnqueueResult> {
+  return apiJson<DigitalBulldogsSyncEnqueueResult>(
+    "/api/seeds/digital-bulldogs/sync",
+    { method: "POST" }
+  )
+}

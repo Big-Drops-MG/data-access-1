@@ -99,6 +99,8 @@ const baseEnvSchema = z
     AROHAA_API_KEY: optionalString,
     AROHAA_API_BASE_URL: optionalString,
     AROHAA_FEEDBACK_SUBMISSIONS_PATH: optionalString,
+    DIGITAL_BULLDOGS_API_KEY: optionalString,
+    DIGITAL_BULLDOGS_API_BASE_URL: optionalString,
     GOOGLE_POSTMASTER_CLIENT_ID: optionalString,
     GOOGLE_POSTMASTER_CLIENT_SECRET: optionalString,
     GOOGLE_POSTMASTER_REFRESH_TOKEN: optionalString,
