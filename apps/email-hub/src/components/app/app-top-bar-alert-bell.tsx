@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useState } from "react"
 import { toast } from "sonner"
 
+import { appCardHeaderClass } from "@/components/app/card-styles"
 import { EtDateTime } from "@/components/app/et-datetime"
 import { useOptionalOfferSelection } from "@/components/app/offer-provider"
 import {
@@ -124,7 +125,7 @@ export function AppTopBarAlertBell({
       >
         <header className="flex items-center justify-between border-b border-border px-4 py-3">
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold text-fg">Notifications</h2>
+            <h2 className={appCardHeaderClass}>Notifications</h2>
             {openAlertCount > 0 ? (
               <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-fg-muted tabular-nums">
                 {openAlertCount} open

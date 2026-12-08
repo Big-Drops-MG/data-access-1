@@ -1,6 +1,7 @@
 "use client"
 
 import { EtDateTime } from "@/components/app/et-datetime"
+import { appCardHeaderClass } from "@/components/app/card-styles"
 import type { TemplateDetail } from "@/features/templates/api"
 import { templatesOutlineControl } from "@/features/templates/templates-ui"
 import { cn } from "@workspace/ui/lib/utils"
@@ -36,10 +37,7 @@ export function TemplateVersionsPanel({
       aria-labelledby="template-versions-heading"
       data-testid="template-versions"
     >
-      <h2
-        id="template-versions-heading"
-        className="text-base font-semibold tracking-tight text-fg"
-      >
+      <h2 id="template-versions-heading" className={appCardHeaderClass}>
         Versions
       </h2>
 

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { z } from "zod"
 
+import { appCardHeaderClass } from "@/components/app/card-styles"
 import { useOfferSelection } from "@/components/app/offer-provider"
 import { FormField } from "@/components/app/form-field"
 import { InlineErrorCard } from "@/components/app/inline-error-card"
@@ -587,10 +588,7 @@ export function TemplateEditorPage({
             className={templatesSectionClass}
             aria-labelledby="template-details-heading"
           >
-            <h2
-              id="template-details-heading"
-              className="text-base font-semibold tracking-tight text-fg"
-            >
+            <h2 id="template-details-heading" className={appCardHeaderClass}>
               Template details
             </h2>
             <FormField
@@ -688,10 +686,7 @@ export function TemplateEditorPage({
             className={templatesSectionClass}
             aria-labelledby="template-content-heading"
           >
-            <h2
-              id="template-content-heading"
-              className="text-base font-semibold tracking-tight text-fg"
-            >
+            <h2 id="template-content-heading" className={appCardHeaderClass}>
               Content
             </h2>
             <FormField
@@ -735,10 +730,7 @@ export function TemplateEditorPage({
             aria-labelledby="template-merge-heading"
           >
             <div className="space-y-2">
-              <h2
-                id="template-merge-heading"
-                className="text-base font-semibold tracking-tight text-fg"
-              >
+              <h2 id="template-merge-heading" className={appCardHeaderClass}>
                 Merge tags
               </h2>
               <p className="text-sm text-fg-muted">
@@ -800,10 +792,7 @@ export function TemplateEditorPage({
             className="rounded-xl border border-border bg-surface p-6 sm:p-7"
             aria-labelledby="template-checklist-heading"
           >
-            <h2
-              id="template-checklist-heading"
-              className="text-base font-semibold tracking-tight text-fg"
-            >
+            <h2 id="template-checklist-heading" className={appCardHeaderClass}>
               Before publishing
             </h2>
             <ul className="mt-5 space-y-3.5">

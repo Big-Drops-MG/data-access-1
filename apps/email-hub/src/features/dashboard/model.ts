@@ -232,6 +232,52 @@ export function sentPerDay(
   }))
 }
 
+export type DashboardKpiId =
+  "sent" | "delivered" | "bounced" | "complaints" | "queued"
+
+export type KpiSeriesDay = {
+  day: string
+  label: string
+  value: number
+}
+
+export function kpiSeriesPerDay(
+  from: string,
+  to: string,
+  sending: SendingRow[],
+  kpi: Exclude<DashboardKpiId, "queued">
+): KpiSeriesDay[] {
+  const totals = new Map<string, number>()
+  for (const row of sending) {
+    const amount =
+      kpi === "sent"
+        ? row.sent
+        : kpi === "delivered"
+          ? row.delivered
+          : kpi === "bounced"
+            ? row.bounce_hard + row.bounce_soft
+            : row.complaint
+    totals.set(row.day, (totals.get(row.day) ?? 0) + amount)
+  }
+  return eachDay(from, to).map((day) => ({
+    day,
+    label: shortDayLabel(day),
+    value: totals.get(day) ?? 0,
+  }))
+}
+
+export function queuedSeriesPerDay(
+  from: string,
+  to: string,
+  queued: number
+): KpiSeriesDay[] {
+  return eachDay(from, to).map((day) => ({
+    day,
+    label: shortDayLabel(day),
+    value: queued,
+  }))
+}
+
 export function chartAxis(maxValue: number): { max: number; mid: number } {
   if (maxValue <= 0) {
     return { max: 1, mid: 0 }

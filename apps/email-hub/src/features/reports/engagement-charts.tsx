@@ -11,6 +11,7 @@ import {
   YAxis,
 } from "recharts"
 
+import { appCardHeaderClass } from "@/components/app/card-styles"
 import { formatCount, formatPercent } from "@/features/reports/reports-widgets"
 
 const TEAL_BAR = "#0097a7"
@@ -116,9 +117,7 @@ export function OpenFrequencyChart({
       data-testid={testId}
     >
       <header className="flex flex-wrap items-baseline gap-2 border-b border-border px-4 py-3">
-        <h2 className="text-sm font-semibold text-fg">
-          How many times people opened
-        </h2>
+        <h2 className={appCardHeaderClass}>How many times people opened</h2>
         <span className="text-[12px] text-fg-muted">
           {includeMachine
             ? "Unique recipients, Apple Mail included"
@@ -219,7 +218,7 @@ export function EmailClientChart({
       data-testid={testId}
     >
       <header className="border-b border-border px-4 py-3">
-        <h2 className="text-sm font-semibold text-fg">Email client</h2>
+        <h2 className={appCardHeaderClass}>Email client</h2>
       </header>
 
       <div
