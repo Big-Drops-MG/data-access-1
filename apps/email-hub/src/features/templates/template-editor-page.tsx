@@ -213,7 +213,8 @@ export function TemplateEditorPage({
     return categories.find((category) => category.key === watchedType)
   }, [categories, watchedType])
 
-  const emailTypeValue = (watchedType || undefined) as EmailType | undefined
+  const emailTypeValue = (watchedType || template?.email_type || undefined) as
+    EmailType | undefined
 
   const mergeChips = useMemo(
     () =>
@@ -248,6 +249,8 @@ export function TemplateEditorPage({
       previewTemplate({
         subject: watchedSubject,
         body_source: watchedBody,
+        email_type: emailTypeValue,
+        offer_id: selectedOfferId,
         merge_data:
           emailTypeValue === "engagement"
             ? Object.fromEntries(
@@ -276,7 +279,7 @@ export function TemplateEditorPage({
     }, 450)
     return () => window.clearTimeout(handle)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- debounce on content only
-  }, [watchedSubject, watchedBody, watchedType, canPreview])
+  }, [watchedSubject, watchedBody, watchedType, selectedOfferId, canPreview])
 
   const displayPreviewHtml = canPreview ? previewHtml : null
 
