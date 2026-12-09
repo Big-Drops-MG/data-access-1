@@ -62,16 +62,17 @@ export function KpiGrid({
   items: Array<{ label: string; value: string }>
 }) {
   return (
-    <div className="grid grid-cols-5 gap-3" data-testid="reports-kpis">
+    <div
+      className="grid grid-cols-2 gap-3 xl:grid-cols-5"
+      data-testid="reports-kpis"
+    >
       {items.map((item) => (
         <div
           key={item.label}
-          className="rounded-lg border border-border bg-surface px-3 py-3"
+          className="flex min-h-[7.25rem] flex-col justify-between rounded-lg border border-border bg-surface px-5 py-5 text-left text-fg"
         >
-          <p className="text-caption font-medium tracking-wide text-fg-muted uppercase">
-            {item.label}
-          </p>
-          <p className="mt-1 text-2xl font-semibold tracking-tight text-fg tabular-nums">
+          <p className="text-sm font-medium text-fg-muted">{item.label}</p>
+          <p className="mt-3 text-[32px] leading-9 font-semibold tracking-tight tabular-nums">
             {item.value}
           </p>
         </div>

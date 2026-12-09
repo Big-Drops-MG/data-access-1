@@ -1,11 +1,14 @@
 import { parse } from "@babel/parser"
 
 import {
+  ALLOWED_STYLE_PROPERTIES,
   ALLOWED_TEMPLATE_MODULES,
   isAllowedComponent,
+  isSafeStyleValue,
   type AllowedTemplateComponent,
   type IrNode,
   type IrProps,
+  type IrStyle,
 } from "./template-plan.js"
 import { TemplateRenderError } from "./template-render-error.js"
 
@@ -17,16 +20,16 @@ const ALLOWED_MODULE: string = ALLOWED_TEMPLATE_MODULES[0]
 const COMPONENT_PROPS: Record<AllowedTemplateComponent, readonly string[]> = {
   Html: [],
   Head: [],
-  Body: [],
-  Container: [],
-  Section: [],
-  Row: [],
-  Column: [],
-  Text: [],
-  Heading: ["as"],
-  Button: ["href"],
-  Link: ["href"],
-  Img: ["src", "alt", "width", "height"],
+  Body: ["style"],
+  Container: ["style"],
+  Section: ["style"],
+  Row: ["style"],
+  Column: ["style"],
+  Text: ["style"],
+  Heading: ["as", "style"],
+  Button: ["href", "style"],
+  Link: ["href", "style"],
+  Img: ["src", "alt", "width", "height", "style"],
   Preview: [],
 }
 
@@ -290,13 +293,32 @@ function jsxProps(
   return props
 }
 
-function jsxPropValue(attr: Ast, key: string): string | number | boolean {
+function jsxPropValue(
+  attr: Ast,
+  key: string
+): string | number | boolean | IrStyle {
   const value = child(attr, "value")
   if (!value) {
     throw new TemplateRenderError(
       "unsupported_source",
       `Attribute is not allowed: ${key}`
     )
+  }
+  if (key === "style") {
+    if (value.type !== "JSXExpressionContainer") {
+      throw new TemplateRenderError(
+        "unsupported_source",
+        "style must be an object expression"
+      )
+    }
+    const expression = child(value, "expression")
+    if (!expression || expression.type !== "ObjectExpression") {
+      throw new TemplateRenderError(
+        "unsupported_source",
+        "style must be an object expression"
+      )
+    }
+    return parseStyleObject(expression)
   }
   if (value.type === "StringLiteral") {
     return literalProp(key, stringValue(value, "value") ?? "")
@@ -333,6 +355,49 @@ function jsxPropValue(attr: Ast, key: string): string | number | boolean {
     "unsupported_source",
     "Unsupported JSX expression"
   )
+}
+
+function parseStyleObject(node: Ast): IrStyle {
+  const style: IrStyle = {}
+  for (const prop of array(node, "properties") ?? []) {
+    if (prop.type !== "ObjectProperty" || prop.computed === true) {
+      throw new TemplateRenderError(
+        "unsupported_source",
+        "Unsupported style property"
+      )
+    }
+    const keyNode = child(prop, "key")
+    const propName =
+      keyNode?.type === "Identifier"
+        ? stringValue(keyNode, "name")
+        : keyNode?.type === "StringLiteral"
+          ? stringValue(keyNode, "value")
+          : undefined
+    if (!propName || !ALLOWED_STYLE_PROPERTIES.has(propName)) {
+      throw new TemplateRenderError(
+        "unsupported_source",
+        `Style property is not allowed: ${propName ?? "unknown"}`
+      )
+    }
+    const valNode = child(prop, "value")
+    let rawVal: string | number | undefined
+    if (valNode?.type === "StringLiteral") {
+      rawVal = stringValue(valNode, "value")
+    } else if (
+      valNode?.type === "NumericLiteral" &&
+      typeof valNode.value === "number"
+    ) {
+      rawVal = valNode.value
+    }
+    if (rawVal === undefined || !isSafeStyleValue(rawVal)) {
+      throw new TemplateRenderError(
+        "unsupported_source",
+        `Style value is not allowed for ${propName}`
+      )
+    }
+    style[propName] = rawVal
+  }
+  return style
 }
 
 function jsxChild(node: Ast, imported: Set<string>, depth: number): IrNode[] {

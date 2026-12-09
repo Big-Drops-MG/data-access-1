@@ -1,8 +1,8 @@
 "use client"
 
-import { Download, Search } from "lucide-react"
+import { Download, Search, Upload } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 
 import { DataTable } from "@/components/app/data-table"
 import { InlineErrorCard } from "@/components/app/inline-error-card"
@@ -15,12 +15,19 @@ import {
   recipientDisplayStatus,
   recipientStatusLabel,
 } from "@/features/recipients/labels"
-import { recipientsColumns } from "@/features/recipients/recipients-columns"
+import {
+  leadsColumns,
+  recipientsColumns,
+} from "@/features/recipients/recipients-columns"
+import { RecipientsImportDialog } from "@/features/recipients/recipients-import-dialog"
 import {
   RecipientsStatusChips,
   type RecipientStatusChipValue,
 } from "@/features/recipients/recipients-status-chips"
-import { RecipientsTabs } from "@/features/recipients/recipients-tabs"
+import {
+  RecipientsTabs,
+  type RecipientsTabId,
+} from "@/features/recipients/recipients-tabs"
 import { recipientsOutlineControl } from "@/features/recipients/recipients-ui"
 import { useRecipientsList } from "@/features/recipients/use-recipients-list"
 import { isApiError } from "@/lib/api-client"
@@ -55,13 +62,24 @@ function rangeLabel(input: {
   return `${numberFmt.format(start)}-${numberFmt.format(end)} of ${totalLabel}`
 }
 
-export function RecipientsPage() {
+type RecipientsPageProps = {
+  canImport?: boolean
+  activeTab?: RecipientsTabId
+}
+
+export function RecipientsPage({
+  canImport = false,
+  activeTab = "list",
+}: RecipientsPageProps) {
   const router = useRouter()
+  const [importOpen, setImportOpen] = useState(false)
   const { selectedOfferId } = useOfferSelection()
   const tableState = useDataTableUrlState({ filterKeys: FILTER_KEYS })
   const selectedStatus = parseStatusChip(tableState.filters.status)
   const emailQuery = (tableState.filters.email ?? "").trim()
   const emailFilter = isValidEmailQuery(emailQuery) ? emailQuery : undefined
+
+  const isLeadsTab = activeTab === "leads"
 
   const listParams = useMemo(
     () => ({
@@ -74,9 +92,12 @@ export function RecipientsPage() {
       unsubscribed: selectedStatus === "unsubscribed" ? true : undefined,
       email: emailFilter,
       offer_id: selectedOfferId ?? undefined,
+      has_activity: isLeadsTab ? undefined : true,
+      type: isLeadsTab ? ("lead" as const) : undefined,
     }),
     [
       emailFilter,
+      isLeadsTab,
       selectedOfferId,
       selectedStatus,
       tableState.cursor,
@@ -113,53 +134,72 @@ export function RecipientsPage() {
         title="Recipients"
         description="Everyone Email Hub has emailed or imported. Tier comes from Arohaa."
         actions={
-          <button
-            type="button"
-            className={recipientsOutlineControl}
-            data-testid="recipients-export"
-            onClick={() => {
-              const header = [
-                "id",
-                "email",
-                "status",
-                "tier",
-                "offer",
-                "last_message",
-                "last_activity",
-              ]
-              const lines = [
-                header.join(","),
-                ...rows.map((row) =>
-                  [
-                    row.id,
-                    row.email,
-                    recipientStatusLabel(recipientDisplayStatus(row)),
-                    row.tier,
-                    row.offer?.external_ref ?? "",
-                    row.last_message
-                      ? messageStatusLabel(row.last_message.status)
-                      : "",
-                    row.last_emailed_at ?? "",
-                  ]
-                    .map((value) => `"${String(value).replaceAll('"', '""')}"`)
-                    .join(",")
-                ),
-              ]
-              const blob = new Blob([lines.join("\n")], {
-                type: "text/csv;charset=utf-8",
-              })
-              const url = URL.createObjectURL(blob)
-              const anchor = document.createElement("a")
-              anchor.href = url
-              anchor.download = "recipients.csv"
-              anchor.click()
-              URL.revokeObjectURL(url)
-            }}
-          >
-            <Download className="size-3.5" strokeWidth={1.75} aria-hidden />
-            Export CSV
-          </button>
+          <>
+            <button
+              type="button"
+              className={recipientsOutlineControl}
+              data-testid="recipients-import-open"
+              onClick={() => setImportOpen(true)}
+            >
+              <Upload className="size-3.5" strokeWidth={1.75} aria-hidden />
+              Import
+            </button>
+            <button
+              type="button"
+              className={recipientsOutlineControl}
+              data-testid="recipients-export"
+              onClick={() => {
+                const header = [
+                  "id",
+                  "email",
+                  "status",
+                  "tier",
+                  "offer",
+                  "last_message",
+                  "last_activity",
+                ]
+                const lines = [
+                  header.join(","),
+                  ...rows.map((row) =>
+                    [
+                      row.id,
+                      row.email,
+                      recipientStatusLabel(recipientDisplayStatus(row)),
+                      row.tier,
+                      row.offer?.external_ref ?? "",
+                      row.last_message
+                        ? messageStatusLabel(row.last_message.status)
+                        : "",
+                      row.last_emailed_at ?? "",
+                    ]
+                      .map(
+                        (value) => `"${String(value).replaceAll('"', '""')}"`
+                      )
+                      .join(",")
+                  ),
+                ]
+                const blob = new Blob([lines.join("\n")], {
+                  type: "text/csv;charset=utf-8",
+                })
+                const url = URL.createObjectURL(blob)
+                const anchor = document.createElement("a")
+                anchor.href = url
+                anchor.download = "recipients.csv"
+                anchor.click()
+                URL.revokeObjectURL(url)
+              }}
+            >
+              <Download className="size-3.5" strokeWidth={1.75} aria-hidden />
+              Export CSV
+            </button>
+          </>
         }
+      />
+
+      <RecipientsImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        canImport={canImport}
       />
 
       {list.isError ? (
@@ -178,7 +218,7 @@ export function RecipientsPage() {
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-border">
-          <RecipientsTabs active="list" className="-mb-px border-0" />
+          <RecipientsTabs active={activeTab} className="-mb-px border-0" />
           <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 pb-2">
             <RecipientsStatusChips
               value={selectedStatus}
@@ -230,8 +270,8 @@ export function RecipientsPage() {
         ) : null}
 
         <DataTable
-          storageKey="recipients"
-          columns={recipientsColumns}
+          storageKey={isLeadsTab ? "recipients-leads" : "recipients"}
+          columns={isLeadsTab ? leadsColumns : recipientsColumns}
           data={rows}
           getRowId={(row) => row.id}
           nextCursor={nextCursor}
@@ -242,18 +282,21 @@ export function RecipientsPage() {
           canPreviousPage={tableState.canGoPrevious}
           isLoading={list.isPending && !list.data}
           showColumnToggle={false}
+          equalColumnWidths
           animateRows
           pageSummary={summary}
           onRowClick={(row) => {
             router.push(`/recipients/${encodeURIComponent(row.id)}`)
           }}
-          testIdPrefix="recipients"
+          testIdPrefix={isLeadsTab ? "leads" : "recipients"}
           emptyState={
             <p
               className="px-4 py-10 text-center text-body text-fg-muted"
               data-testid="recipients-empty"
             >
-              No recipients match these filters.
+              {isLeadsTab
+                ? "No leads match these filters."
+                : "No recipients with send activity yet."}
             </p>
           }
         />

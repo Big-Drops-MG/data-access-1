@@ -153,7 +153,7 @@ export function FeedbackResponsesPage({
         testIdPrefix="feedback-responses"
         emptyState={
           <p
-            className="text-sm text-fg-muted"
+            className="px-4 py-10 text-center text-body text-fg-muted"
             data-testid="feedback-responses-empty"
           >
             No user feedback responses yet. Responses submitted from feedback

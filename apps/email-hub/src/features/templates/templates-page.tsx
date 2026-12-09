@@ -1,21 +1,25 @@
 "use client"
 
-import { Plus } from "lucide-react"
+import { Plus, Tags } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 
 import { useOfferSelection } from "@/components/app/offer-provider"
 import { DataTable } from "@/components/app/data-table"
 import { InlineErrorCard } from "@/components/app/inline-error-card"
 import { PageHeader } from "@/components/app/page-header"
 import type { EmailType } from "@/features/templates/api"
+import { CategoriesDrawer } from "@/features/templates/categories-drawer"
 import {
   TemplateTypeTabs,
   type TemplateTypeTabValue,
 } from "@/features/templates/template-type-tabs"
 import { templatesColumns } from "@/features/templates/templates-columns"
-import { templatesPrimaryControl } from "@/features/templates/templates-ui"
+import {
+  templatesOutlineControl,
+  templatesPrimaryControl,
+} from "@/features/templates/templates-ui"
 import { useTemplatesList } from "@/features/templates/use-templates-list"
 import { isApiError } from "@/lib/api-client"
 import { useDataTableUrlState } from "@/lib/data-table/use-data-table-url-state"
@@ -39,6 +43,7 @@ function parseTypeTab(value: string | undefined): TemplateTypeTabValue {
 
 export function TemplatesPage({ canWrite = false }: TemplatesPageProps) {
   const router = useRouter()
+  const [categoriesOpen, setCategoriesOpen] = useState(false)
   const { selectedOfferId } = useOfferSelection()
   const tableState = useDataTableUrlState({ filterKeys: TEMPLATE_FILTER_KEYS })
   const selectedType = parseTypeTab(tableState.filters.email_type)
@@ -82,17 +87,34 @@ export function TemplatesPage({ canWrite = false }: TemplatesPageProps) {
       <PageHeader
         title="Templates"
         actions={
-          canWrite ? (
-            <Link
-              href="/templates/new"
-              className={templatesPrimaryControl()}
-              data-testid="templates-add"
+          <>
+            <button
+              type="button"
+              onClick={() => setCategoriesOpen(true)}
+              className={templatesOutlineControl()}
+              data-testid="templates-categories-open"
             >
-              <Plus className="size-3.5" strokeWidth={2} aria-hidden />
-              New template
-            </Link>
-          ) : undefined
+              <Tags className="size-3.5" strokeWidth={1.75} aria-hidden />
+              Categories
+            </button>
+            {canWrite ? (
+              <Link
+                href="/templates/new"
+                className={templatesPrimaryControl()}
+                data-testid="templates-add"
+              >
+                <Plus className="size-3.5" strokeWidth={2} aria-hidden />
+                New template
+              </Link>
+            ) : null}
+          </>
         }
+      />
+
+      <CategoriesDrawer
+        open={categoriesOpen}
+        onOpenChange={setCategoriesOpen}
+        canWrite={canWrite}
       />
 
       {list.isError ? (

@@ -39,6 +39,8 @@ export type RecipientListParams = {
   unsubscribed?: boolean
   opted_out_category_id?: string
   offer_id?: string
+  has_activity?: boolean
+  type?: "lead" | "seed"
 }
 
 export type EmailCategoriesResponse = {
@@ -69,6 +71,12 @@ function toSearchParams(params: RecipientListParams = {}): string {
   if (params.offer_id) {
     search.set("offer_id", params.offer_id)
   }
+  if (params.has_activity) {
+    search.set("has_activity", "true")
+  }
+  if (params.type) {
+    search.set("type", params.type)
+  }
   const text = search.toString()
   return text ? `?${text}` : ""
 }
@@ -87,6 +95,41 @@ export function fetchRecipientDetail(id: string): Promise<RecipientDetail> {
 
 export function fetchEmailCategories(): Promise<EmailCategoriesResponse> {
   return apiJson<EmailCategoriesResponse>("/api/email-categories")
+}
+
+export type CreateEmailCategoryPayload = {
+  key: string
+  name: string
+  description?: string | null
+  kind: EmailCategoryJson["kind"]
+  default_opted_in?: boolean
+}
+
+export type UpdateEmailCategoryPayload = {
+  name?: string
+  description?: string | null
+  kind?: EmailCategoryJson["kind"]
+  default_opted_in?: boolean
+  is_active?: boolean
+}
+
+export function createEmailCategoryApi(
+  payload: CreateEmailCategoryPayload
+): Promise<EmailCategoryJson> {
+  return apiJson<EmailCategoryJson>("/api/email-categories", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateEmailCategoryApi(
+  id: string,
+  payload: UpdateEmailCategoryPayload
+): Promise<EmailCategoryJson> {
+  return apiJson<EmailCategoryJson>(`/api/email-categories/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  })
 }
 
 export type RecipientImportInvalidRow = {
