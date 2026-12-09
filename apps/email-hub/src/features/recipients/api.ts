@@ -39,6 +39,8 @@ export type RecipientListParams = {
   unsubscribed?: boolean
   opted_out_category_id?: string
   offer_id?: string
+  has_activity?: boolean
+  type?: "lead" | "seed"
 }
 
 export type EmailCategoriesResponse = {
@@ -68,6 +70,12 @@ function toSearchParams(params: RecipientListParams = {}): string {
   }
   if (params.offer_id) {
     search.set("offer_id", params.offer_id)
+  }
+  if (params.has_activity) {
+    search.set("has_activity", "true")
+  }
+  if (params.type) {
+    search.set("type", params.type)
   }
   const text = search.toString()
   return text ? `?${text}` : ""

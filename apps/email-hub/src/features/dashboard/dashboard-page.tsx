@@ -35,10 +35,6 @@ import {
   fetchDashboardReport,
   type DashboardSummary,
 } from "@/features/dashboard/api"
-import {
-  mockEngagementRows,
-  mockSendingRows,
-} from "@/features/dashboard/dashboard-mock"
 import { DashboardKpiChart } from "@/features/dashboard/dashboard-kpi-chart"
 import {
   BOUNCE_PAUSE_PERCENT,
@@ -527,33 +523,18 @@ function DashboardBody({
     )
   )
 
-  const { sendingRows, usingMockSending } = useMemo(() => {
+  const sendingRows = useMemo(() => {
     if (!sendingQuery.data) {
-      return { sendingRows: [], usingMockSending: false }
+      return []
     }
-    const live = normalizeSendingRows(sendingQuery.data.data)
-    const hasVolume = live.some((row) => row.sent > 0)
-    if (hasVolume) {
-      return { sendingRows: live, usingMockSending: false }
-    }
-    return {
-      sendingRows: mockSendingRows(from, to),
-      usingMockSending: true,
-    }
-  }, [from, sendingQuery.data, to])
+    return normalizeSendingRows(sendingQuery.data.data)
+  }, [sendingQuery.data])
   const engagementRows = useMemo(() => {
     if (!engagementQuery.data) {
       return null
     }
-    const live = normalizeEngagementRows(engagementQuery.data.data)
-    const hasVolume = live.some(
-      (row) => row.opens > 0 || row.clicks > 0 || row.unsubscribes > 0
-    )
-    if (hasVolume) {
-      return live
-    }
-    return usingMockSending ? mockEngagementRows(from, to) : live
-  }, [engagementQuery.data, from, to, usingMockSending])
+    return normalizeEngagementRows(engagementQuery.data.data)
+  }, [engagementQuery.data])
   const summary = useMemo(
     () => summarizeRange(sendingRows, engagementRows),
     [engagementRows, sendingRows]

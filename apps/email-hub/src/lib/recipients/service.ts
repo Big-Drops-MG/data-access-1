@@ -7,7 +7,12 @@ import {
   eq,
   exists,
   inArray,
+  isNotNull,
+  isNull,
+  like,
   lt,
+  notLike,
+  or,
   type SQL,
 } from "drizzle-orm"
 
@@ -23,7 +28,11 @@ import {
   type Recipient,
 } from "@workspace/db"
 import { getDb, type Database } from "@workspace/db/client"
-import { AppError, normaliseEmail } from "@workspace/shared"
+import {
+  AppError,
+  DIGITAL_BULLDOGS_EXTERNAL_ID_PREFIX,
+  normaliseEmail,
+} from "@workspace/shared"
 
 import { recipientScopedToOffer } from "@/lib/offer-scope"
 
@@ -52,6 +61,8 @@ export type ListRecipientsInput = {
   unsubscribed?: boolean
   optedOutCategoryId?: string
   offerId?: string
+  hasActivity?: boolean
+  type?: "lead" | "seed"
 }
 
 export async function listRecipients(
@@ -72,6 +83,14 @@ export async function listRecipients(
   }
   if (input.offerId) {
     conditions.push(recipientScopedToOffer(db, input.offerId))
+  }
+  if (input.hasActivity) {
+    conditions.push(recipientHasSendActivity(db))
+  }
+  if (input.type === "seed") {
+    conditions.push(recipientIsSeed())
+  } else if (input.type === "lead") {
+    conditions.push(recipientIsLead())
   }
   if (input.unsubscribed) {
     conditions.push(recipientHasOptOut(db))
@@ -129,6 +148,8 @@ export async function listRecipients(
     countRecipientsByStatus(db, {
       email: input.email,
       offerId: input.offerId,
+      hasActivity: input.hasActivity,
+      type: input.type,
     }),
   ])
 
@@ -178,9 +199,38 @@ function recipientHasOptOut(db: Database): SQL {
   )
 }
 
+function recipientHasSendActivity(db: Database): SQL {
+  const hasMessage = exists(
+    db
+      .select({ id: message.id })
+      .from(message)
+      .where(eq(message.recipientId, recipient.id))
+  )
+  return or(isNotNull(recipient.lastEmailedAt), hasMessage) as SQL
+}
+
+function recipientIsSeed(): SQL {
+  return like(
+    recipient.externalUserId,
+    `${DIGITAL_BULLDOGS_EXTERNAL_ID_PREFIX}%`
+  )
+}
+
+function recipientIsLead(): SQL {
+  return or(
+    isNull(recipient.externalUserId),
+    notLike(recipient.externalUserId, `${DIGITAL_BULLDOGS_EXTERNAL_ID_PREFIX}%`)
+  ) as SQL
+}
+
 async function countRecipientsByStatus(
   db: Database,
-  input: { email?: string; offerId?: string }
+  input: {
+    email?: string
+    offerId?: string
+    hasActivity?: boolean
+    type?: "lead" | "seed"
+  }
 ): Promise<RecipientStatusCounts> {
   const conditions: SQL[] = []
   if (input.email) {
@@ -188,6 +238,14 @@ async function countRecipientsByStatus(
   }
   if (input.offerId) {
     conditions.push(recipientScopedToOffer(db, input.offerId))
+  }
+  if (input.hasActivity) {
+    conditions.push(recipientHasSendActivity(db))
+  }
+  if (input.type === "seed") {
+    conditions.push(recipientIsSeed())
+  } else if (input.type === "lead") {
+    conditions.push(recipientIsLead())
   }
   const where =
     conditions.length === 0

@@ -92,6 +92,7 @@ describe("recipient serializers", () => {
       email: "maria.lopez@example.com",
       first_name: "Maria",
       last_name: "Lopez",
+      recipient_type: "lead",
       status: "active",
       tier: "premium",
       tier_updated_at: at.toISOString(),

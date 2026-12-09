@@ -252,7 +252,7 @@ export function DeliveredBouncedChart({
       </header>
 
       <div
-        className="h-[260px] w-full rounded-lg bg-surface-2/40 pt-3 pr-3 pb-1"
+        className="h-[380px] w-full rounded-lg bg-surface-2/40 pt-3 pr-3 pb-1"
         role="img"
         aria-label={`${heading} stacked bar chart`}
       >

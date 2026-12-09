@@ -2,12 +2,17 @@
 import { Suspense } from "react"
 
 import { RecipientsPage } from "@/features/recipients/recipients-page"
+import { getSession } from "@/lib/auth"
+import { hasAtLeastRole } from "@/lib/permissions"
 
 export const metadata: Metadata = {
   title: "Recipients",
 }
 
-export default function Page() {
+export default async function Page() {
+  const session = await getSession()
+  const canImport = hasAtLeastRole(session, "operator")
+
   return (
     <Suspense
       fallback={
@@ -18,7 +23,7 @@ export default function Page() {
         />
       }
     >
-      <RecipientsPage />
+      <RecipientsPage canImport={canImport} />
     </Suspense>
   )
 }
