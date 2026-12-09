@@ -402,11 +402,7 @@ describe("applyOfferUnsubscribe", () => {
 
   it("inserts an offer-scoped custom_unsubscribe suppression and writes audit", async () => {
     const { db, inserts } = offerDb(
-      [
-        [{ id: RECIPIENT_ID, emailHash: EMAIL_HASH }],
-        [{ id: OFFER_ID }],
-        [],
-      ],
+      [[{ id: RECIPIENT_ID, emailHash: EMAIL_HASH }], [{ id: OFFER_ID }], []],
       [{ id: ENTRY_ID }]
     )
     await expect(
