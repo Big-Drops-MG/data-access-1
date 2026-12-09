@@ -2,11 +2,14 @@ import { send, type Send } from "@workspace/db"
 import type { Database } from "@workspace/db/client"
 import { getContextLogger, maskEmail } from "@workspace/logger"
 import {
+  countDispatchRecipients,
   DISPATCH_RECIPIENT_PAGE_SIZE,
   loadDispatchRecipientPage,
   openSendLateAlert,
+  resolveAudienceTargetCount,
   triggerEmail,
   uuidSchema,
+  type DispatchAudience,
   type DispatchSendJobData,
   type MessageEnvironment,
   type TriggerEmailDeps,
@@ -20,12 +23,52 @@ export type DispatchSendDeps = {
   enqueueSendEmail: TriggerEmailDeps["enqueueSendEmail"]
   now?: () => Date
   loadRecipientPage?: typeof loadDispatchRecipientPage
+  countRecipients?: typeof countDispatchRecipients
   trigger?: typeof triggerEmail
   openLateAlert?: (
     sendId: string,
     scheduledFor: Date,
     now: Date
   ) => Promise<void>
+}
+
+type AudiencePass = {
+  audience: DispatchAudience
+  mode: Send["volumeMode"]
+  value: number
+}
+
+function audiencePassesForSend(active: Send): AudiencePass[] {
+  if (active.audienceScope === "seed") {
+    return [
+      {
+        audience: "seed",
+        mode: active.volumeMode,
+        value: active.volumeValue,
+      },
+    ]
+  }
+  if (active.audienceScope === "both") {
+    return [
+      {
+        audience: "lead",
+        mode: active.volumeMode,
+        value: active.volumeValue,
+      },
+      {
+        audience: "seed",
+        mode: active.seedVolumeMode ?? "percent",
+        value: active.seedVolumeValue ?? 100,
+      },
+    ]
+  }
+  return [
+    {
+      audience: "lead",
+      mode: active.volumeMode,
+      value: active.volumeValue,
+    },
+  ]
 }
 
 const TERMINAL_STATUSES = new Set<Send["status"]>([
@@ -111,6 +154,7 @@ export async function processDispatchSendJob(
   const now = deps.now?.() ?? new Date()
   const logger = getContextLogger()
   const loadPage = deps.loadRecipientPage ?? loadDispatchRecipientPage
+  const countRecipients = deps.countRecipients ?? countDispatchRecipients
   const runTrigger = deps.trigger ?? triggerEmail
   const openLate =
     deps.openLateAlert ??
@@ -165,82 +209,118 @@ export async function processDispatchSendJob(
   }
 
   const emailType = toTriggerEmailType(active.emailType)
-  let afterId: string | null = null
+  const passes = audiencePassesForSend(active)
   let processed = 0
   let pages = 0
 
-  for (;;) {
-    const [current] = await deps.db
-      .select({ status: send.status })
-      .from(send)
-      .where(eq(send.id, sendId))
-      .limit(1)
-
-    if (!current || current.status === "cancelled") {
-      logger.info(
-        {
-          event: "dispatch_send.cancelled",
-          send_id: sendId,
-          processed,
-          pages,
-        },
-        "Dispatch stopped after cancel"
-      )
-      return
-    }
-    if (current.status !== "dispatching") {
-      throw new UnrecoverableError(
-        `Send left dispatching unexpectedly (${current.status})`
-      )
+  for (const pass of passes) {
+    let targetLimit: number | null = null
+    if (pass.mode === "absolute") {
+      targetLimit = pass.value
+    } else if (pass.value < 100) {
+      const eligible = await countRecipients(deps.db, {
+        categoryId: active.categoryId,
+        emailType,
+        audience: pass.audience,
+      })
+      targetLimit = resolveAudienceTargetCount(eligible, pass.mode, pass.value)
     }
 
-    const page = await loadPage(deps.db, {
-      afterId,
-      limit: DISPATCH_RECIPIENT_PAGE_SIZE,
-      categoryId: active.categoryId,
-      emailType,
-    })
-    if (page.length === 0) {
-      break
+    if (targetLimit === 0) {
+      continue
     }
-    pages += 1
 
-    for (const row of page) {
-      const idempotencyKey = `${sendId}:${row.id}`
-      try {
-        await runTrigger(
-          deps.db,
+    let afterId: string | null = null
+    let audienceProcessed = 0
+
+    for (;;) {
+      const [current] = await deps.db
+        .select({ status: send.status })
+        .from(send)
+        .where(eq(send.id, sendId))
+        .limit(1)
+
+      if (!current || current.status === "cancelled") {
+        logger.info(
           {
-            email: row.email,
-            emailType,
-            offerId: active.offerId,
-            idempotencyKey,
-            templateVersionId: active.templateVersionId,
-            senderId: active.senderId,
-            sendId,
-            environment: "production" satisfies MessageEnvironment,
-          },
-          { enqueueSendEmail: deps.enqueueSendEmail }
-        )
-        processed += 1
-      } catch (error) {
-        logger.error(
-          {
-            event: "dispatch_send.recipient_failed",
+            event: "dispatch_send.cancelled",
             send_id: sendId,
-            recipient_id: row.id,
-            recipient: maskEmail(row.email),
-            err: error,
+            processed,
+            pages,
           },
-          "Failed to trigger email for recipient"
+          "Dispatch stopped after cancel"
         )
-        throw error
+        return
       }
-    }
+      if (current.status !== "dispatching") {
+        throw new UnrecoverableError(
+          `Send left dispatching unexpectedly (${current.status})`
+        )
+      }
 
-    afterId = page[page.length - 1]?.id ?? afterId
-    if (page.length < DISPATCH_RECIPIENT_PAGE_SIZE) {
-      break
+      const remaining =
+        targetLimit === null ? null : targetLimit - audienceProcessed
+      if (remaining !== null && remaining <= 0) {
+        break
+      }
+      const pageLimit =
+        remaining === null
+          ? DISPATCH_RECIPIENT_PAGE_SIZE
+          : Math.min(DISPATCH_RECIPIENT_PAGE_SIZE, remaining)
+
+      const page = await loadPage(deps.db, {
+        afterId,
+        limit: pageLimit,
+        categoryId: active.categoryId,
+        emailType,
+        audience: pass.audience,
+      })
+      if (page.length === 0) {
+        break
+      }
+      pages += 1
+
+      for (const row of page) {
+        const idempotencyKey = `${sendId}:${row.id}`
+        try {
+          await runTrigger(
+            deps.db,
+            {
+              email: row.email,
+              emailType,
+              offerId: active.offerId,
+              idempotencyKey,
+              templateVersionId: active.templateVersionId,
+              senderId: active.senderId,
+              sendId,
+              environment: "production" satisfies MessageEnvironment,
+            },
+            { enqueueSendEmail: deps.enqueueSendEmail }
+          )
+          processed += 1
+          audienceProcessed += 1
+        } catch (error) {
+          logger.error(
+            {
+              event: "dispatch_send.recipient_failed",
+              send_id: sendId,
+              recipient_id: row.id,
+              recipient: maskEmail(row.email),
+              err: error,
+            },
+            "Failed to trigger email for recipient"
+          )
+          throw error
+        }
+      }
+
+      afterId = page[page.length - 1]?.id ?? afterId
+      if (
+        page.length < pageLimit ||
+        (targetLimit !== null && audienceProcessed >= targetLimit)
+      ) {
+        break
+      }
     }
   }
 
