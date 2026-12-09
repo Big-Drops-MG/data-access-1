@@ -371,7 +371,9 @@ export function DomainsReputationPage() {
         equalColumnWidths
         animateRows
         emptyState={
-          <span className="text-fg-muted">No domain metrics in range.</span>
+          <p className="px-4 py-10 text-center text-body text-fg-muted">
+            No domain metrics in range.
+          </p>
         }
       />
     </div>

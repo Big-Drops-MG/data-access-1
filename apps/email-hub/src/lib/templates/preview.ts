@@ -71,6 +71,7 @@ export async function previewTemplate(
       mergeData,
       unsubscribeUrl: resolvedUnsubscribeUrl,
       postalAddress,
+      appendFooter: false,
     })
     return {
       html: rendered.html,

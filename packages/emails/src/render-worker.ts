@@ -1,7 +1,9 @@
 import { parentPort, workerData } from "node:worker_threads"
 import type { ReactElement, ReactNode } from "react"
 
-type IrProps = Record<string, string | number | boolean>
+type IrStyle = Record<string, string | number>
+
+type IrProps = Record<string, string | number | boolean | IrStyle>
 
 type IrNode =
   | { k: "el"; c: string; p: IrProps; ch: IrNode[] }
@@ -20,18 +22,21 @@ type EmailComponent = (props: Record<string, unknown>) => ReactElement | null
 const PROP_ALLOW: Record<string, readonly string[]> = {
   Html: [],
   Head: [],
-  Body: [],
-  Container: [],
-  Section: [],
-  Row: [],
-  Column: [],
-  Text: [],
-  Heading: ["as"],
-  Button: ["href"],
-  Link: ["href"],
-  Img: ["src", "alt", "width", "height"],
+  Body: ["style"],
+  Container: ["style"],
+  Section: ["style"],
+  Row: ["style"],
+  Column: ["style"],
+  Text: ["style"],
+  Heading: ["as", "style"],
+  Button: ["href", "style"],
+  Link: ["href", "style"],
+  Img: ["src", "alt", "width", "height", "style"],
   Preview: [],
 }
+
+const UNSAFE_STYLE_VALUE =
+  /url\s*\(|expression\s*\(|javascript:|vbscript:|data:|@import|behavior\s*:|-moz-binding|[<>;{}]/i
 
 type LoadedRenderer = {
   render: (
@@ -40,7 +45,7 @@ type LoadedRenderer = {
   ) => Promise<string>
   createElement: (
     component: EmailComponent,
-    props: Record<string, string | number | boolean>,
+    props: Record<string, string | number | boolean | IrStyle>,
     ...children: ReactNode[]
   ) => ReactElement
   components: Record<string, EmailComponent>
@@ -172,10 +177,27 @@ function toElement(node: IrNode, loaded: LoadedRenderer): ReactNode {
 function safeProps(
   props: IrProps,
   allowed: readonly string[]
-): Record<string, string | number | boolean> {
-  const safe: Record<string, string | number | boolean> = {}
+): Record<string, string | number | boolean | IrStyle> {
+  const safe: Record<string, string | number | boolean | IrStyle> = {}
   for (const key of allowed) {
     const value = props[key]
+    if (key === "style") {
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        const cleanStyle: IrStyle = {}
+        for (const [cssKey, cssVal] of Object.entries(value)) {
+          if (
+            (typeof cssVal === "string" &&
+              cssVal.length <= 256 &&
+              !UNSAFE_STYLE_VALUE.test(cssVal)) ||
+            (typeof cssVal === "number" && Number.isFinite(cssVal))
+          ) {
+            cleanStyle[cssKey] = cssVal
+          }
+        }
+        safe.style = cleanStyle
+      }
+      continue
+    }
     if (
       typeof value !== "string" &&
       typeof value !== "number" &&

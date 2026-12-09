@@ -1,7 +1,6 @@
 "use client"
 
-import { Download, Search, Tags, Upload } from "lucide-react"
-import Link from "next/link"
+import { Download, Search, Upload } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useMemo, useState } from "react"
 
@@ -136,14 +135,6 @@ export function RecipientsPage({
         description="Everyone Email Hub has emailed or imported. Tier comes from Arohaa."
         actions={
           <>
-            <Link
-              href="/recipients/categories"
-              className={recipientsOutlineControl}
-              data-testid="recipients-categories-open"
-            >
-              <Tags className="size-3.5" strokeWidth={1.75} aria-hidden />
-              Categories
-            </Link>
             <button
               type="button"
               className={recipientsOutlineControl}

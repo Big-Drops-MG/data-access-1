@@ -31,6 +31,7 @@ const renderInputSchema = z
       .optional(),
     unsubscribeUrl: z.string().max(2_000),
     postalAddress: z.string().max(500),
+    appendFooter: z.boolean().optional(),
   })
   .strict()
 
@@ -72,7 +73,10 @@ export async function renderEmailTemplate(
     )
   }
   const substituted = collapseText(substitute(tree, mergeData))
-  const withFooter = appendFooter(substituted, unsubscribeUrl, postalAddress)
+  const shouldAppendFooter = parsed.data.appendFooter !== false
+  const renderTree = shouldAppendFooter
+    ? appendFooter(substituted, unsubscribeUrl, postalAddress)
+    : substituted
   const subject = applySubject(parsed.data.subject ?? "", mergeData)
   if (deadline.expired()) {
     throw new TemplateRenderError(
@@ -81,15 +85,16 @@ export async function renderEmailTemplate(
     )
   }
   const rendered = await runWorkerJob(
-    { kind: "render", tree: withFooter },
+    { kind: "render", tree: renderTree },
     deadline
   )
   if (
     rendered.html.trim() === "" ||
     rendered.text.trim() === "" ||
-    !rendered.html.includes(unsubscribeUrl) ||
-    !rendered.text.includes(unsubscribeUrl) ||
-    !rendered.text.includes(postalAddress)
+    (shouldAppendFooter &&
+      (!rendered.html.includes(unsubscribeUrl) ||
+        !rendered.text.includes(unsubscribeUrl) ||
+        !rendered.text.includes(postalAddress)))
   ) {
     throw new TemplateRenderError("render_failed", "Render failed")
   }

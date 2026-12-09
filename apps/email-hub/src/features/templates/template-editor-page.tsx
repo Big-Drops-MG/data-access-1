@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { z } from "zod"
 
@@ -17,13 +17,13 @@ import { StatusBadge } from "@/components/app/status-badge"
 import {
   createTemplate,
   createTemplateVersion,
+  fetchArohaaMergeTags,
   fetchEmailCategories,
   fetchTemplate,
   previewTemplate,
   publishTemplateVersion,
   testSendTemplate,
   type EmailType,
-  type TemplateDetail,
 } from "@/features/templates/api"
 import {
   EMAIL_TYPE_OPTIONS,
@@ -37,7 +37,6 @@ import {
 } from "@/features/templates/merge-tags"
 import { TemplatePreviewFrame } from "@/features/templates/template-preview-frame"
 import { templatePublishLabel } from "@/features/templates/template-status"
-import { TemplateVersionsPanel } from "@/features/templates/template-versions-panel"
 import {
   templatesFieldControlClass,
   templatesFieldStackClass,
@@ -88,6 +87,54 @@ const editorSchema = z
       })
     }
   })
+
+function readTemplateDraft(key: string): EditorFormValues | null {
+  if (typeof window === "undefined" || !key) {
+    return null
+  }
+  try {
+    const raw = window.localStorage.getItem(key)
+    if (!raw) {
+      return null
+    }
+    const parsed = JSON.parse(raw) as Partial<EditorFormValues>
+    if (!parsed || typeof parsed !== "object") {
+      return null
+    }
+    return {
+      name: typeof parsed.name === "string" ? parsed.name : "",
+      email_type:
+        typeof parsed.email_type === "string" ? parsed.email_type : "",
+      subject: typeof parsed.subject === "string" ? parsed.subject : "",
+      body_source:
+        typeof parsed.body_source === "string" ? parsed.body_source : "",
+    }
+  } catch {
+    return null
+  }
+}
+
+function writeTemplateDraft(key: string, values: EditorFormValues): void {
+  if (typeof window === "undefined" || !key) {
+    return
+  }
+  try {
+    window.localStorage.setItem(key, JSON.stringify(values))
+  } catch {
+    // Ignore storage quota or private mode errors.
+  }
+}
+
+function clearTemplateDraft(key: string): void {
+  if (typeof window === "undefined" || !key) {
+    return
+  }
+  try {
+    window.localStorage.removeItem(key)
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 type TemplateEditorPageProps = {
   mode: "create" | "edit"
@@ -155,6 +202,14 @@ export function TemplateEditorPage({
     enabled: mode === "create" || canWrite,
   })
 
+  const arohaaMergeTagsQuery = useQuery(
+    listQueryOptions("arohaa-merge-tags", () => fetchArohaaMergeTags())
+  )
+  const arohaaMergeTags = useMemo(
+    () => arohaaMergeTagsQuery.data?.data ?? [],
+    [arohaaMergeTagsQuery.data?.data]
+  )
+
   const template = detailQuery.data ?? null
   const categories = useMemo(
     () => categoriesQuery.data?.data ?? [],
@@ -162,8 +217,6 @@ export function TemplateEditorPage({
   )
 
   const latestVersion = template?.versions[0] ?? null
-  const publishedVersion =
-    template?.versions.find((v) => v.id === template.current_version_id) ?? null
   const defaultVersionId =
     template?.current_version_id ?? template?.versions[0]?.id ?? null
 
@@ -172,6 +225,13 @@ export function TemplateEditorPage({
   )
   const [previewHtml, setPreviewHtml] = useState<string | null>(null)
   const activeVersionId = selectedVersionId ?? defaultVersionId
+  const activeVersion =
+    template?.versions.find((item) => item.id === activeVersionId) ?? null
+  const draftStorageKey =
+    mode === "create"
+      ? "eh:template-draft:new"
+      : `eh:template-draft:${templateId ?? ""}`
+  const draftHydratedRef = useRef(false)
 
   const form = useAppForm(editorSchema, {
     defaultValues: {
@@ -184,6 +244,18 @@ export function TemplateEditorPage({
   const dirty = form.formState.isDirty || mode === "create"
 
   useEffect(() => {
+    if (mode !== "create") {
+      return
+    }
+    const saved = readTemplateDraft(draftStorageKey)
+    if (saved) {
+      form.reset(saved)
+    }
+    draftHydratedRef.current = true
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- restore draft once on mount
+  }, [mode, draftStorageKey])
+
+  useEffect(() => {
     if (mode !== "edit" || !template || !activeVersionId) {
       return
     }
@@ -192,20 +264,49 @@ export function TemplateEditorPage({
     if (!version) {
       return
     }
+    const saved = readTemplateDraft(draftStorageKey)
+    if (saved && !draftHydratedRef.current) {
+      form.reset(saved, { keepDefaultValues: false })
+      draftHydratedRef.current = true
+      return
+    }
     form.reset({
       name: template.name,
       email_type: template.email_type,
       subject: version.subject,
       body_source: version.body_source,
     })
+    draftHydratedRef.current = true
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load selected version into the form
-  }, [mode, template?.id, activeVersionId, latestVersion?.id])
+  }, [mode, template?.id, activeVersionId, latestVersion?.id, draftStorageKey])
 
   const watchedName = form.watch("name")
   const watchedType = form.watch("email_type")
   const watchedSubject = form.watch("subject")
   const watchedBody = form.watch("body_source")
-  const canPreview = Boolean(watchedSubject?.trim() && watchedBody?.trim())
+  const canPreview = Boolean(watchedBody?.trim())
+
+  useEffect(() => {
+    if (!draftHydratedRef.current) {
+      return
+    }
+    const hasAnyValue = Boolean(
+      watchedName?.trim() ||
+      watchedType?.trim() ||
+      watchedSubject?.trim() ||
+      watchedBody?.trim()
+    )
+    if (hasAnyValue) {
+      writeTemplateDraft(draftStorageKey, {
+        name: watchedName ?? "",
+        email_type: watchedType ?? "",
+        subject: watchedSubject ?? "",
+        body_source: watchedBody ?? "",
+      })
+    } else {
+      clearTemplateDraft(draftStorageKey)
+    }
+  }, [draftStorageKey, watchedName, watchedType, watchedSubject, watchedBody])
 
   const selectedCategory = useMemo(() => {
     if (!watchedType) {
@@ -222,9 +323,10 @@ export function TemplateEditorPage({
       buildMergeTagChips(
         emailTypeValue,
         watchedSubject ?? "",
-        watchedBody ?? ""
+        watchedBody ?? "",
+        arohaaMergeTags
       ),
-    [emailTypeValue, watchedSubject, watchedBody]
+    [arohaaMergeTags, emailTypeValue, watchedSubject, watchedBody]
   )
 
   const complianceNote = engagementComplianceMessage(
@@ -248,7 +350,7 @@ export function TemplateEditorPage({
   const previewMutation = useMutation({
     mutationFn: () =>
       previewTemplate({
-        subject: watchedSubject,
+        subject: watchedSubject?.trim() || "Preview",
         body_source: watchedBody,
         email_type: emailTypeValue,
         offer_id: selectedOfferId,
@@ -316,6 +418,7 @@ export function TemplateEditorPage({
     },
     meta: { skipConflictDialog: true },
     onSuccess: async (created) => {
+      clearTemplateDraft(draftStorageKey)
       await queryClient.invalidateQueries({
         queryKey: listQueryKey("templates"),
       })
@@ -342,6 +445,7 @@ export function TemplateEditorPage({
     },
     meta: { skipConflictDialog: true },
     onSuccess: async (version) => {
+      clearTemplateDraft(draftStorageKey)
       await queryClient.invalidateQueries({
         queryKey: detailQueryKey("templates", templateId!),
       })
@@ -472,23 +576,24 @@ export function TemplateEditorPage({
           { label: mode === "create" ? "New template" : title },
         ]}
         titleBadge={
-          statusLabel ? (
-            <StatusBadge
-              variant={
-                statusLabel === "Published"
-                  ? "ok"
-                  : statusLabel === "Draft" || statusLabel === "Unsaved"
-                    ? "neutral"
-                    : "neutral"
-              }
-            >
-              {mode === "edit" && latestVersion
-                ? statusLabel === "Published" && publishedVersion
-                  ? `Published v${publishedVersion.version_no}`
-                  : `${statusLabel} v${latestVersion.version_no}`
-                : statusLabel}
+          <div className="flex flex-wrap items-center gap-2">
+            {statusLabel ? (
+              <StatusBadge
+                variant={statusLabel === "Published" ? "ok" : "neutral"}
+              >
+                {statusLabel}
+              </StatusBadge>
+            ) : null}
+            <StatusBadge variant="neutral" data-testid="template-version-chip">
+              {`Version: ${
+                activeVersion
+                  ? `v${activeVersion.version_no}`
+                  : latestVersion
+                    ? `v${latestVersion.version_no}`
+                    : "—"
+              }`}
             </StatusBadge>
-          ) : null
+          </div>
         }
         meta={
           template ? (
@@ -734,13 +839,18 @@ export function TemplateEditorPage({
                 Merge tags
               </h2>
               <p className="text-sm text-fg-muted">
-                Tags found in the subject and HTML source.
+                Available merge tags. Unused tags are grey and used tags turn
+                green.
               </p>
             </div>
             <ul className="flex flex-wrap gap-2.5">
-              {mergeChips.length === 0 ? (
+              {arohaaMergeTagsQuery.isPending ? (
                 <li className="text-sm text-fg-muted">
-                  Tags used in the subject or HTML appear here.
+                  Loading Arohaa merge tags…
+                </li>
+              ) : mergeChips.length === 0 ? (
+                <li className="text-sm text-fg-muted">
+                  No Arohaa merge tags synced yet.
                 </li>
               ) : (
                 mergeChips.map((chip) => (
@@ -782,57 +892,10 @@ export function TemplateEditorPage({
           </section>
         </div>
 
-        <aside className="space-y-8">
+        <aside className="space-y-8 lg:sticky lg:top-[7.5rem] lg:self-start">
           <TemplatePreviewFrame
             html={displayPreviewHtml}
             isLoading={previewMutation.isPending && !displayPreviewHtml}
-          />
-
-          <section
-            className="rounded-xl border border-border bg-surface p-6 sm:p-7"
-            aria-labelledby="template-checklist-heading"
-          >
-            <h2 id="template-checklist-heading" className={appCardHeaderClass}>
-              Before publishing
-            </h2>
-            <ul className="mt-5 space-y-3.5">
-              {checklist.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex items-start gap-3 text-sm leading-relaxed text-fg"
-                >
-                  <span
-                    className={cn(
-                      "mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-md border text-[11px]",
-                      item.done
-                        ? "border-ok bg-ok text-bg"
-                        : "border-border text-transparent"
-                    )}
-                    aria-hidden
-                  >
-                    ✓
-                  </span>
-                  <span className={item.done ? "text-fg" : "text-fg-muted"}>
-                    {item.label}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <TemplateVersionsPanel
-            template={template as TemplateDetail | null}
-            selectedVersionId={activeVersionId}
-            canWrite={canWrite}
-            publishingId={
-              publishMutation.isPending
-                ? (publishMutation.variables ?? null)
-                : null
-            }
-            onSelect={(versionId) => {
-              setSelectedVersionId(versionId)
-            }}
-            onPublish={(versionId) => publishMutation.mutate(versionId)}
           />
         </aside>
       </div>

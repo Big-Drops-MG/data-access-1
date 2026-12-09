@@ -22,6 +22,7 @@ import {
 import { isApiError } from "@/lib/api-client"
 import { listQueryKey } from "@/lib/query-keys"
 import { listQueryOptions } from "@/lib/query-options"
+import { cn } from "@workspace/ui/lib/utils"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -85,9 +86,12 @@ function OptionSelect({
         id={id}
         size="default"
         data-testid={testId}
-        className={suppressionSelectTriggerClass}
+        className={cn(
+          suppressionSelectTriggerClass,
+          "w-full max-w-full min-w-0 overflow-hidden"
+        )}
       >
-        <SelectValue placeholder={placeholder} />
+        <SelectValue placeholder={placeholder} className="min-w-0 truncate" />
       </SelectTrigger>
       <SelectContent
         align="start"
@@ -185,7 +189,7 @@ function AddSuppressionForm({
 
   return (
     <>
-      <div className="space-y-6 px-6 pt-6 pb-6">
+      <div className="min-w-0 space-y-6 px-6 pt-6 pb-6">
         <AlertDialogHeader className="place-items-start gap-1.5 text-left">
           <AlertDialogTitle className="text-lg leading-snug font-semibold tracking-tight text-fg">
             Add to suppression
@@ -212,12 +216,12 @@ function AddSuppressionForm({
           />
         ) : null}
 
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <FormField
             id="add-suppression-email"
             label="Email"
             required
-            className="gap-1.5"
+            className="min-w-0 gap-1.5"
             testIdPrefix="add-suppression"
             name="email"
           >
@@ -237,7 +241,7 @@ function AddSuppressionForm({
             id="add-suppression-offer"
             label="Offer"
             required
-            className="gap-1.5"
+            className="min-w-0 gap-1.5"
             testIdPrefix="add-suppression"
             name="offer_id"
           >

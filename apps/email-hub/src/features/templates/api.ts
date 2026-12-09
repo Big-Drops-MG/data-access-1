@@ -63,6 +63,10 @@ export function fetchTemplate(id: string): Promise<TemplateDetail> {
   return apiJson<TemplateDetail>(`/api/templates/${encodeURIComponent(id)}`)
 }
 
+export function fetchArohaaMergeTags(): Promise<{ data: string[] }> {
+  return apiJson<{ data: string[] }>("/api/templates/merge-tags")
+}
+
 export function fetchEmailCategories(): Promise<{ data: EmailCategoryJson[] }> {
   return apiJson<{ data: EmailCategoryJson[] }>("/api/email-categories")
 }

@@ -97,6 +97,41 @@ export function fetchEmailCategories(): Promise<EmailCategoriesResponse> {
   return apiJson<EmailCategoriesResponse>("/api/email-categories")
 }
 
+export type CreateEmailCategoryPayload = {
+  key: string
+  name: string
+  description?: string | null
+  kind: EmailCategoryJson["kind"]
+  default_opted_in?: boolean
+}
+
+export type UpdateEmailCategoryPayload = {
+  name?: string
+  description?: string | null
+  kind?: EmailCategoryJson["kind"]
+  default_opted_in?: boolean
+  is_active?: boolean
+}
+
+export function createEmailCategoryApi(
+  payload: CreateEmailCategoryPayload
+): Promise<EmailCategoryJson> {
+  return apiJson<EmailCategoryJson>("/api/email-categories", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateEmailCategoryApi(
+  id: string,
+  payload: UpdateEmailCategoryPayload
+): Promise<EmailCategoryJson> {
+  return apiJson<EmailCategoryJson>(`/api/email-categories/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  })
+}
+
 export type RecipientImportInvalidRow = {
   row: number
   column: string

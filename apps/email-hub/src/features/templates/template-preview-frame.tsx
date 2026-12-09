@@ -27,13 +27,13 @@ export function TemplatePreviewFrame({
     if (!html) {
       return null
     }
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base target="_blank" rel="noopener noreferrer"><style>body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:#fff;color:#111;}</style></head><body>${html}</body></html>`
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base target="_blank" rel="noopener noreferrer"><style>body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:#fff;color:#111;}.eh-preview-shell{max-width:640px;margin:0 auto;}</style></head><body><div class="eh-preview-shell">${html}</div></body></html>`
   }, [html])
 
   return (
     <section
       className={cn(
-        "flex min-h-[30rem] flex-col overflow-hidden rounded-xl border border-border bg-surface",
+        "flex h-[calc(100vh-14rem)] min-h-[28rem] flex-col overflow-hidden rounded-xl border border-border bg-surface",
         className
       )}
       aria-label="Email preview"
@@ -66,7 +66,7 @@ export function TemplatePreviewFrame({
           ))}
         </div>
       </header>
-      <div className="flex flex-1 justify-center bg-surface-2 p-5">
+      <div className="flex min-h-0 flex-1 justify-center bg-surface-2 p-5">
         {isLoading ? (
           <div
             className="h-48 w-full max-w-xl animate-pulse rounded-lg bg-surface"
@@ -80,8 +80,8 @@ export function TemplatePreviewFrame({
             referrerPolicy="no-referrer"
             srcDoc={srcDoc}
             className={cn(
-              "h-[34rem] border-0 bg-white shadow-sm",
-              viewport === "mobile" ? "w-[375px]" : "w-full max-w-3xl"
+              "h-full max-w-[640px] border-0 bg-white shadow-sm",
+              viewport === "mobile" ? "w-[375px]" : "w-full"
             )}
             data-testid="template-preview-frame"
           />

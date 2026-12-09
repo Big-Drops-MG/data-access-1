@@ -9,6 +9,7 @@ import { toast } from "sonner"
 
 import { DataTable } from "@/components/app/data-table"
 import { EtDateTime } from "@/components/app/et-datetime"
+import type { DataTablePageSize } from "@/lib/data-table/page-size"
 import { InlineErrorCard } from "@/components/app/inline-error-card"
 import { PageHeader } from "@/components/app/page-header"
 import { StatusBadge } from "@/components/app/status-badge"
@@ -153,7 +154,7 @@ export function RecipientsSeedsPage({
   canImport = false,
 }: RecipientsSeedsPageProps) {
   const queryClient = useQueryClient()
-  const [pageSize, setPageSize] = useState(50)
+  const [pageSize, setPageSize] = useState<DataTablePageSize>(50)
   const [cursorStack, setCursorStack] = useState<Array<string | null>>([null])
   const currentCursor = cursorStack[cursorStack.length - 1] ?? null
 

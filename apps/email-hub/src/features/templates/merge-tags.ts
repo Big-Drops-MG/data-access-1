@@ -37,12 +37,13 @@ export function tagsInSource(subject: string, body: string): Set<string> {
 export function buildMergeTagChips(
   emailType: EmailType | "" | undefined,
   subject: string,
-  body: string
+  body: string,
+  availableTags: readonly string[] = CATALOG_MERGE_TAGS
 ): MergeTagChip[] {
   const used = tagsInSource(subject, body)
   const chips: MergeTagChip[] = []
 
-  for (const name of CATALOG_MERGE_TAGS) {
+  for (const name of availableTags) {
     const inSource = used.has(name)
     if (emailType === "engagement" && name === "tier_label") {
       if (inSource) {
@@ -65,15 +66,7 @@ export function buildMergeTagChips(
       })
       continue
     }
-    if (inSource) {
-      chips.push({ name, tone: "available" })
-    }
-  }
-
-  for (const name of used) {
-    if (!(CATALOG_MERGE_TAGS as readonly string[]).includes(name)) {
-      chips.push({ name, tone: "available" })
-    }
+    chips.push({ name, tone: inSource ? "available" : "unused" })
   }
 
   return chips
