@@ -8,6 +8,7 @@ import {
   type ArohaaTierSyncJobData,
   type DigitalBulldogsSeedSyncJobData,
   type EverflowRefreshJobData,
+  type OptizmoPushQueueLike,
   type OptizmoSyncJobData,
 } from "@workspace/shared"
 
@@ -17,6 +18,10 @@ export type SyncQueueJobData =
   | ArohaaFeedbackSyncJobData
   | DigitalBulldogsSeedSyncJobData
   | EverflowRefreshJobData
+
+export function getOptizmoPushQueue(): OptizmoPushQueueLike {
+  return getSyncQueue() as unknown as OptizmoPushQueueLike
+}
 
 let queue: Queue<SyncQueueJobData> | undefined
 

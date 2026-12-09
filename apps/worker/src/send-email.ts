@@ -6,6 +6,7 @@ import {
 import { getContextLogger } from "@workspace/logger"
 import {
   applyRenderedComplianceMergeData,
+  buildOfferUnsubscribeUrl,
   buildUnsubscribeUrl,
   isTransactionalEmailType,
   sesSendRatePerSecond,
@@ -62,6 +63,7 @@ export type SendEmailJobDeps = {
   transport: MailTransport
   pauseQueue: () => Promise<void>
   openAccountPausedAlert: () => Promise<void>
+  openMissingOptizmoUrlAlert?: (offerId: string) => Promise<void>
   sendingBlocked?: () => Promise<boolean>
   compliance?: {
     origin?: string
@@ -109,6 +111,7 @@ export async function renderQueuedEmail(
   listUnsubscribeUrl?: string
   oneClickUnsubscribe?: boolean
   feedbackId: string
+  customHeaders?: { name: string; value: string }[]
 }> {
   const replyTo = context.replyTo?.trim() ?? ""
   const links = unsubscribeLinksFor(context, compliance)
@@ -134,6 +137,9 @@ export async function renderQueuedEmail(
     listUnsubscribeUrl: links.listUnsubscribeUrl,
     oneClickUnsubscribe: links.oneClickUnsubscribe,
     feedbackId: `eh:${context.messageId.replace(/[^a-zA-Z0-9_-]/g, "")}`,
+    ...(context.customHeaders && context.customHeaders.length > 0
+      ? { customHeaders: context.customHeaders }
+      : {}),
   }
 }
 
@@ -201,6 +207,13 @@ export async function processSendEmailJob(
 
   const skipReason = await deps.skipIfSendChecksFail(loaded.context)
   if (skipReason) {
+    if (
+      skipReason === "missing_unsubscribe_url" &&
+      loaded.context.offerId &&
+      deps.openMissingOptizmoUrlAlert
+    ) {
+      await deps.openMissingOptizmoUrlAlert(loaded.context.offerId)
+    }
     return
   }
 
@@ -356,34 +369,68 @@ function unsubscribeLinksFor(
   oneClickUnsubscribe: boolean
 } {
   const provided = context.unsubscribeUrl?.trim() ?? ""
-  if (provided !== "") {
-    // Engagement / Everflow: footer + List-Unsubscribe only (no Post, no Hub token).
+  const mode =
+    context.offerUnsubscribeMode ??
+    (provided !== ""
+      ? "optizmo"
+      : isTransactionalEmailType(context.emailType)
+        ? "custom"
+        : "optizmo")
+
+  if (mode === "optizmo") {
+    if (provided === "") {
+      throw new TemplateRenderError(
+        "compliance",
+        "Offer Optizmo unsubscribe URL is missing"
+      )
+    }
     return {
       footerUrl: provided,
       listUnsubscribeUrl: provided,
-      oneClickUnsubscribe: false,
+      oneClickUnsubscribe: true,
     }
   }
 
-  if (!isTransactionalEmailType(context.emailType)) {
-    throw new TemplateRenderError(
-      "compliance",
-      "Offer unsubscribe URL is missing"
-    )
+  const customUrl = context.customUnsubscribeUrl?.trim() ?? ""
+  if (customUrl !== "") {
+    return {
+      footerUrl: customUrl,
+      listUnsubscribeUrl: customUrl,
+      oneClickUnsubscribe: true,
+    }
   }
 
   try {
-    const footerUrl = buildUnsubscribeUrl({
-      origin: compliance?.origin,
-      secret: compliance?.secret,
-      messageId: context.messageId,
-    })
-    const listUnsubscribeUrl = buildUnsubscribeUrl({
-      origin: compliance?.origin,
-      secret: compliance?.secret,
-      messageId: context.messageId,
-      path: "api/u",
-    })
+    const footerUrl = context.offerId
+      ? buildOfferUnsubscribeUrl({
+          origin: compliance?.origin,
+          secret: compliance?.secret,
+          recipientId: context.recipient.id,
+          offerId: context.offerId,
+          sendId: context.sendId ?? null,
+          path: "unsubscribe",
+        })
+      : buildUnsubscribeUrl({
+          origin: compliance?.origin,
+          secret: compliance?.secret,
+          messageId: context.messageId,
+          path: "unsubscribe",
+        })
+    const listUnsubscribeUrl = context.offerId
+      ? buildOfferUnsubscribeUrl({
+          origin: compliance?.origin,
+          secret: compliance?.secret,
+          recipientId: context.recipient.id,
+          offerId: context.offerId,
+          sendId: context.sendId ?? null,
+          path: "api/u",
+        })
+      : buildUnsubscribeUrl({
+          origin: compliance?.origin,
+          secret: compliance?.secret,
+          messageId: context.messageId,
+          path: "api/u",
+        })
     return {
       footerUrl,
       listUnsubscribeUrl,

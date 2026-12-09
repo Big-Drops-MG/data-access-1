@@ -113,6 +113,9 @@ describe("GET/POST /api/sends", () => {
         volumeValue: 100,
         seedVolumeMode: null,
         seedVolumeValue: null,
+        unsubscribeMode: null,
+        customUnsubscribeUrl: null,
+        customHeaders: [],
       },
       { userId: session("operator").id, requestId: "req-send-1" }
     )

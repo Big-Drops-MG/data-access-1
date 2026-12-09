@@ -165,6 +165,8 @@ describe("renderQueuedEmail", { timeout: 20_000 }, () => {
       {
         ...queuedContext(),
         emailType: "thank_you",
+        offerId: "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d22",
+        offerUnsubscribeMode: "custom",
         unsubscribeUrl: undefined,
       },
       {
@@ -173,22 +175,64 @@ describe("renderQueuedEmail", { timeout: 20_000 }, () => {
       }
     )
     expect(rendered.unsubscribeUrl).toMatch(
-      /^http:\/\/127\.0\.0\.1:3000\/unsubscribe\/v1\.0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d44\./
+      /^http:\/\/127\.0\.0\.1:3000\/unsubscribe\/v2\./
     )
     expect(rendered.listUnsubscribeUrl).toMatch(
-      /^http:\/\/127\.0\.0\.1:3000\/api\/u\/v1\.0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d44\./
+      /^http:\/\/127\.0\.0\.1:3000\/api\/u\/v2\./
     )
     expect(rendered.oneClickUnsubscribe).toBe(true)
     expect(rendered.html).toContain(rendered.unsubscribeUrl)
   })
 
-  it("keeps Everflow URL without List-Unsubscribe-Post for engagement", async () => {
+  it("uses Optizmo link with List-Unsubscribe-Post for thank-you in optizmo mode", async () => {
+    const rendered = await renderQueuedEmail({
+      ...queuedContext(),
+      emailType: "thank_you",
+      offerUnsubscribeMode: "optizmo",
+      offerOptizmoOneClick: false,
+      unsubscribeUrl: "https://optizmo.example/optout/123",
+    })
+    expect(rendered.unsubscribeUrl).toBe("https://optizmo.example/optout/123")
+    expect(rendered.listUnsubscribeUrl).toBe(
+      "https://optizmo.example/optout/123"
+    )
+    expect(rendered.oneClickUnsubscribe).toBe(true)
+  })
+
+  it("includes List-Unsubscribe-Post in optizmo mode for engagement", async () => {
+    const rendered = await renderQueuedEmail({
+      ...queuedContext(),
+      emailType: "engagement",
+      offerUnsubscribeMode: "optizmo",
+      offerOptizmoOneClick: true,
+      unsubscribeUrl: "https://optizmo.example/optout/123",
+    })
+    expect(rendered.unsubscribeUrl).toBe("https://optizmo.example/optout/123")
+    expect(rendered.listUnsubscribeUrl).toBe(
+      "https://optizmo.example/optout/123"
+    )
+    expect(rendered.oneClickUnsubscribe).toBe(true)
+  })
+
+  it("uses Everflow URL with List-Unsubscribe-Post for engagement", async () => {
     const rendered = await renderQueuedEmail(queuedContext())
     expect(rendered.unsubscribeUrl).toBe("https://example.com/unsubscribe/ada")
     expect(rendered.listUnsubscribeUrl).toBe(
       "https://example.com/unsubscribe/ada"
     )
-    expect(rendered.oneClickUnsubscribe).toBe(false)
+    expect(rendered.oneClickUnsubscribe).toBe(true)
+  })
+
+  it("uses the custom unsubscribe URL in custom mode when provided", async () => {
+    const rendered = await renderQueuedEmail({
+      ...queuedContext(),
+      emailType: "engagement",
+      offerUnsubscribeMode: "custom",
+      customUnsubscribeUrl: "https://custom.example/unsub",
+    })
+    expect(rendered.unsubscribeUrl).toBe("https://custom.example/unsub")
+    expect(rendered.listUnsubscribeUrl).toBe("https://custom.example/unsub")
+    expect(rendered.oneClickUnsubscribe).toBe(true)
   })
 
   it("does not mint a Hub token for engagement without an Everflow URL", async () => {
@@ -199,7 +243,7 @@ describe("renderQueuedEmail", { timeout: 20_000 }, () => {
       })
     ).rejects.toMatchObject({
       code: "compliance",
-      message: "Offer unsubscribe URL is missing",
+      message: "Offer Optizmo unsubscribe URL is missing",
     })
   })
 

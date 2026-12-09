@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useState } from "react"
 import { toast } from "sonner"
 import { z } from "zod"
 
@@ -10,6 +11,10 @@ import { FormField } from "@/components/app/form-field"
 import { useMutationDisabledProps } from "@/components/app/online-status"
 import { PageHeader } from "@/components/app/page-header"
 import { importOffer } from "@/features/offers/api"
+import {
+  OfferUnsubscribeSettings,
+  type OfferUnsubscribeMode,
+} from "@/features/offers/offer-unsubscribe-settings"
 import {
   offersOutlineControl,
   offersPrimaryControl,
@@ -37,6 +42,9 @@ export function ImportOfferPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const mutationDisabled = useMutationDisabledProps()
+  const [unsubscribeMode, setUnsubscribeMode] =
+    useState<OfferUnsubscribeMode>("optizmo")
+  const [optizmoOneClick, setOptizmoOneClick] = useState(false)
 
   const form = useAppForm(importOfferFormSchema, {
     defaultValues: { everflow_offer_id: "" },
@@ -44,7 +52,10 @@ export function ImportOfferPage() {
 
   const mutation = useMutation({
     mutationFn: (values: ImportOfferFormValues) =>
-      importOffer(Number(values.everflow_offer_id)),
+      importOffer(Number(values.everflow_offer_id), {
+        unsubscribe_mode: unsubscribeMode,
+        optizmo_one_click: optizmoOneClick,
+      }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: listQueryKey("offers"),
@@ -112,6 +123,18 @@ export function ImportOfferPage() {
             {...form.register("everflow_offer_id")}
           />
         </FormField>
+
+        <OfferUnsubscribeSettings
+          mode={unsubscribeMode}
+          optizmoOneClick={optizmoOneClick}
+          optizmoUrl={null}
+          hubOrigin={
+            typeof window !== "undefined" ? window.location.origin : undefined
+          }
+          disabled={mutation.isPending || mutationDisabled.disabled}
+          onModeChange={setUnsubscribeMode}
+          onOptizmoOneClickChange={setOptizmoOneClick}
+        />
 
         <div className="flex flex-wrap items-center gap-3">
           <button

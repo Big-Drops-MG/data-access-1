@@ -1,10 +1,10 @@
 "use client"
 
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { InfoIcon } from "lucide-react"
+import { InfoIcon, PlusIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import Link from "next/link"
-import { useState } from "react"
-import type { Path, PathValue } from "react-hook-form"
+import { useRef, useState } from "react"
+import { useFieldArray, type Path, type PathValue } from "react-hook-form"
 import { toast } from "sonner"
 
 import { appCardHeaderClass } from "@/components/app/card-styles"
@@ -26,12 +26,14 @@ import {
 } from "@/features/sends/api"
 import {
   AUDIENCE_SCOPE_OPTIONS,
+  UNSUBSCRIBE_MODE_OPTIONS,
   VOLUME_MODE_OPTIONS,
   buildOfferOptions,
   buildSenderOptions,
   buildTemplateOptions,
   formatVolumeLabel,
   isScheduleLeadValid,
+  parseCustomHeadersJson,
   sendFormDefaults,
   sendFormSchema,
   toSendPayload,
@@ -293,6 +295,43 @@ export function SendForm({
     }),
   })
 
+  const customHeaders = useFieldArray({
+    control: form.control,
+    name: "custom_headers",
+  })
+  const headersFileInputRef = useRef<HTMLInputElement | null>(null)
+
+  async function handleHeadersJsonUpload(file: File | undefined) {
+    if (!file) {
+      return
+    }
+    const text = await file.text()
+    const result = parseCustomHeadersJson(text)
+    if ("error" in result) {
+      toast.error(result.error)
+      return
+    }
+    const existing = form
+      .getValues("custom_headers")
+      .filter((h) => h.name.trim() !== "" || h.value.trim() !== "")
+    const merged = [...existing]
+    for (const incoming of result.headers) {
+      const idx = merged.findIndex(
+        (h) => h.name.trim().toLowerCase() === incoming.name.toLowerCase()
+      )
+      if (idx >= 0) {
+        merged[idx] = incoming
+      } else {
+        merged.push(incoming)
+      }
+    }
+    customHeaders.replace(merged)
+    void form.trigger("custom_headers")
+    toast.success(
+      `Loaded ${result.headers.length} header${result.headers.length === 1 ? "" : "s"} from JSON.`
+    )
+  }
+
   const watched = form.watch()
   const selectedTemplate = templateOptions.find(
     (option) => option.versionId === watched.template_version_id
@@ -303,6 +342,25 @@ export function SendForm({
   const selectedOffer = offerOptions.find(
     (option) => option.value === watched.offer_id
   )
+  const selectedOfferRecord = offers.find(
+    (offerItem) => offerItem.id === watched.offer_id
+  )
+  const hubOrigin =
+    typeof window !== "undefined"
+      ? window.location.origin
+      : "https://hub.example.com"
+  const resolvedListUnsubscribe =
+    watched.unsubscribe_mode === "optizmo"
+      ? selectedOfferRecord
+        ? selectedOfferRecord.unsubscribe_url?.trim()
+          ? `<${selectedOfferRecord.unsubscribe_url.trim()}>`
+          : "Missing Optizmo unsubscribe URL (send will be blocked)"
+        : "Select an offer to preview its Optizmo unsubscribe URL"
+      : `<${hubOrigin}/api/u/{token}>`
+  const resolvedUnsubscribeDescription =
+    watched.unsubscribe_mode === "optizmo"
+      ? "Optizmo opt-out URL from Everflow for the selected offer."
+      : "Enter a custom unsubscribe URL, or leave blank to use Email Hub's generated one-click unsubscribe URL."
 
   const submit = useMutation({
     mutationFn: async ({
@@ -552,7 +610,13 @@ export function SendForm({
                 disabled={controlsDisabled}
                 invalid={Boolean(form.formState.errors.offer_id)}
                 testId="send-offer"
-                onChange={(value) => setField("offer_id", value)}
+                onChange={(value) => {
+                  setField("offer_id", value)
+                  const nextOffer = offers.find((item) => item.id === value)
+                  if (nextOffer) {
+                    setField("unsubscribe_mode", nextOffer.unsubscribe_mode)
+                  }
+                }}
               />
             </FormField>
           </div>
@@ -742,37 +806,270 @@ export function SendForm({
           className={sendsSectionClass}
           aria-labelledby="send-headers-heading"
         >
-          <h2 id="send-headers-heading" className={headingClass}>
-            Headers
-          </h2>
-          <FormField
-            id="send-list-unsubscribe"
-            label="List-Unsubscribe"
-            description="Unique unsubscribe link added to every message at send time."
-            className={sendsFieldStackClass}
-          >
-            <input
-              id="send-list-unsubscribe"
-              className={cn(sendsFieldControlClass, "font-mono text-[13px]")}
-              value="<per-recipient unsubscribe URL>"
-              readOnly
-              disabled
-            />
-          </FormField>
-          <FormField
-            id="send-list-unsubscribe-post"
-            label="List-Unsubscribe-Post"
-            description="One-click unsubscribe where the recipient mail client supports it."
-            className={sendsFieldStackClass}
-          >
-            <input
-              id="send-list-unsubscribe-post"
-              className={cn(sendsFieldControlClass, "font-mono text-[13px]")}
-              value="List-Unsubscribe=One-Click"
-              readOnly
-              disabled
-            />
-          </FormField>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="send-headers-heading" className={headingClass}>
+              Headers
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={headersFileInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="sr-only"
+                data-testid="send-upload-headers-json-input"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ""
+                  void handleHeadersJsonUpload(file)
+                }}
+              />
+              <button
+                type="button"
+                disabled={controlsDisabled}
+                title={mutationDisabled.title}
+                data-testid="send-upload-headers-json"
+                className={sendsOutlineControl()}
+                onClick={() => {
+                  headersFileInputRef.current?.click()
+                }}
+              >
+                <UploadIcon className="size-3.5" aria-hidden="true" />
+                Upload JSON
+              </button>
+              <button
+                type="button"
+                disabled={controlsDisabled}
+                title={mutationDisabled.title}
+                data-testid="send-add-header"
+                className={sendsOutlineControl()}
+                onClick={() => {
+                  customHeaders.append({ name: "", value: "" })
+                }}
+              >
+                <PlusIcon className="size-3.5" aria-hidden="true" />
+                Add header
+              </button>
+            </div>
+          </div>
+          <div className="space-y-4">
+            <div className="flex flex-col gap-2">
+              <span
+                id="send-unsubscribe-mode-label"
+                className="block text-sm font-medium text-fg"
+              >
+                Unsubscribe URL source
+              </span>
+              <div
+                className={cn(
+                  "grid max-w-xs grid-cols-2 gap-1 rounded-lg border border-border-strong bg-surface-2/40 p-1",
+                  controlsDisabled && "opacity-50"
+                )}
+                role="radiogroup"
+                aria-labelledby="send-unsubscribe-mode-label"
+                data-testid="send-unsubscribe-mode"
+              >
+                {UNSUBSCRIBE_MODE_OPTIONS.map((option) => {
+                  const checked = watched.unsubscribe_mode === option.value
+                  return (
+                    <label
+                      key={option.value}
+                      className={cn(
+                        segmentOptionClass(checked, controlsDisabled),
+                        "px-3 py-2"
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="unsubscribe_mode"
+                        value={option.value}
+                        checked={checked}
+                        disabled={controlsDisabled}
+                        className="sr-only"
+                        data-testid={`send-unsubscribe-mode-${option.value}`}
+                        onChange={() =>
+                          setField("unsubscribe_mode", option.value)
+                        }
+                      />
+                      <span>{option.label}</span>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-start">
+                <FormField
+                  id="send-list-unsubscribe-name"
+                  label="Header name"
+                  className={sendsFieldStackClass}
+                >
+                  <input
+                    id="send-list-unsubscribe-name"
+                    className={cn(
+                      sendsFieldControlClass,
+                      "font-mono text-[13px]"
+                    )}
+                    value="List-Unsubscribe"
+                    readOnly
+                    disabled
+                  />
+                </FormField>
+                <FormField
+                  id="send-list-unsubscribe"
+                  label="Header value"
+                  error={form.formState.errors.custom_unsubscribe_url?.message}
+                  className={sendsFieldStackClass}
+                >
+                  {watched.unsubscribe_mode === "custom" ? (
+                    <input
+                      id="send-list-unsubscribe"
+                      type="url"
+                      data-testid="send-list-unsubscribe-value"
+                      placeholder={`https://example.com/unsubscribe (default: ${hubOrigin}/api/u/{token})`}
+                      disabled={controlsDisabled}
+                      aria-invalid={Boolean(
+                        form.formState.errors.custom_unsubscribe_url
+                      )}
+                      className={cn(
+                        sendsFieldControlClass,
+                        "font-mono text-[13px]",
+                        form.formState.errors.custom_unsubscribe_url &&
+                          sendsFieldInvalidClass
+                      )}
+                      {...form.register("custom_unsubscribe_url")}
+                    />
+                  ) : (
+                    <input
+                      id="send-list-unsubscribe"
+                      data-testid="send-list-unsubscribe-value"
+                      className={cn(
+                        sendsFieldControlClass,
+                        "font-mono text-[13px]"
+                      )}
+                      value={resolvedListUnsubscribe}
+                      readOnly
+                      disabled
+                    />
+                  )}
+                </FormField>
+                <div className="hidden sm:block sm:w-12" aria-hidden="true" />
+              </div>
+              <p className="text-xs text-fg-muted">
+                {resolvedUnsubscribeDescription}
+              </p>
+            </div>
+            <div
+              className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-start"
+              data-testid="send-list-unsubscribe-post-row"
+            >
+              <FormField
+                id="send-list-unsubscribe-post-name"
+                label="Header name"
+                className={sendsFieldStackClass}
+              >
+                <input
+                  id="send-list-unsubscribe-post-name"
+                  className={cn(
+                    sendsFieldControlClass,
+                    "font-mono text-[13px]"
+                  )}
+                  value="List-Unsubscribe-Post"
+                  readOnly
+                  disabled
+                />
+              </FormField>
+              <FormField
+                id="send-list-unsubscribe-post"
+                label="Header value"
+                className={sendsFieldStackClass}
+              >
+                <input
+                  id="send-list-unsubscribe-post"
+                  className={cn(
+                    sendsFieldControlClass,
+                    "font-mono text-[13px]"
+                  )}
+                  value="List-Unsubscribe=One-Click"
+                  readOnly
+                  disabled
+                />
+              </FormField>
+              <div className="hidden sm:block sm:w-12" aria-hidden="true" />
+            </div>
+          </div>
+          {customHeaders.fields.length > 0 ? (
+            <ul className="space-y-4" data-testid="send-custom-headers">
+              {customHeaders.fields.map((field, index) => {
+                const nameError =
+                  form.formState.errors.custom_headers?.[index]?.name?.message
+                const valueError =
+                  form.formState.errors.custom_headers?.[index]?.value?.message
+                return (
+                  <li
+                    key={field.id}
+                    className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-start"
+                    data-testid="send-custom-header-row"
+                  >
+                    <FormField
+                      id={`send-custom-header-name-${index}`}
+                      label="Header name"
+                      error={nameError}
+                      className={sendsFieldStackClass}
+                    >
+                      <input
+                        id={`send-custom-header-name-${index}`}
+                        type="text"
+                        placeholder="X-Campaign-Tag"
+                        disabled={controlsDisabled}
+                        aria-invalid={Boolean(nameError)}
+                        data-testid={`send-custom-header-name-${index}`}
+                        className={cn(
+                          sendsFieldControlClass,
+                          "font-mono text-[13px]"
+                        )}
+                        {...form.register(`custom_headers.${index}.name`)}
+                      />
+                    </FormField>
+                    <FormField
+                      id={`send-custom-header-value-${index}`}
+                      label="Header value"
+                      error={valueError}
+                      className={sendsFieldStackClass}
+                    >
+                      <input
+                        id={`send-custom-header-value-${index}`}
+                        type="text"
+                        placeholder="spring-2026"
+                        disabled={controlsDisabled}
+                        aria-invalid={Boolean(valueError)}
+                        data-testid={`send-custom-header-value-${index}`}
+                        className={cn(
+                          sendsFieldControlClass,
+                          "font-mono text-[13px]"
+                        )}
+                        {...form.register(`custom_headers.${index}.value`)}
+                      />
+                    </FormField>
+                    <button
+                      type="button"
+                      disabled={controlsDisabled}
+                      title={mutationDisabled.title}
+                      aria-label={`Remove header ${index + 1}`}
+                      data-testid={`send-remove-header-${index}`}
+                      className={sendsOutlineControl(
+                        "h-12 w-12 shrink-0 rounded-lg p-0 sm:mt-9"
+                      )}
+                      onClick={() => {
+                        customHeaders.remove(index)
+                      }}
+                    >
+                      <Trash2Icon className="size-4" aria-hidden="true" />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : null}
         </section>
 
         <div className="flex flex-wrap items-center justify-end gap-2">

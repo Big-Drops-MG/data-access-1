@@ -27,9 +27,13 @@ import {
   INTAKE_QUEUE_NAME,
   MONITORING_QUEUE_NAME,
   EVERFLOW_REFRESH_JOB_NAME,
+  OPTIZMO_PUSH_OPTOUT_JOB_NAME,
   OPTIZMO_SYNC_JOB_NAME,
+  processOptizmoPushOptoutJob,
+  openAlert,
   SCHEDULE_PROMOTER_JOB_NAME,
   SYNC_QUEUE_NAME,
+  type OptizmoPushOptoutJobData,
   claimQueuedMessage,
   createEnqueueSendEmail,
   loadQueuedSend,
@@ -435,6 +439,14 @@ async function main(): Promise<void> {
             })
             return
           }
+          if (job.name === OPTIZMO_PUSH_OPTOUT_JOB_NAME) {
+            await processOptizmoPushOptoutJob(
+              db,
+              job.data as OptizmoPushOptoutJobData,
+              env
+            )
+            return
+          }
           if (job.name === EVERFLOW_REFRESH_JOB_NAME) {
             await handleEverflowRefreshJob(job.data as EverflowRefreshJobData, {
               db,
@@ -587,6 +599,17 @@ async function main(): Promise<void> {
               },
               pauseQueue: () => sendEmailQueue.pause(),
               openAccountPausedAlert: () => openSesAccountPausedAlert(tx),
+              openMissingOptizmoUrlAlert: async (offerId: string) => {
+                await openAlert(tx, {
+                  type: "optizmo_unsubscribe_url_missing",
+                  severity: "warning",
+                  dedupeKey: `optizmo_unsub_missing:${offerId}`,
+                  payload: {
+                    offer_id: offerId,
+                    message: `Send blocked: offer ${offerId} is in Optizmo mode but has no Optizmo unsubscribe URL.`,
+                  },
+                })
+              },
               ...(env.MAIL_TRANSPORT === "ses"
                 ? { sendingBlocked: () => isSesSendingBlocked(sesRedis) }
                 : {}),

@@ -23,11 +23,52 @@ export const VOLUME_MODE_OPTIONS = [
   { value: "absolute", label: "Absolute" },
 ] as const
 
+export const UNSUBSCRIBE_MODE_OPTIONS = [
+  { value: "optizmo", label: "Optizmo" },
+  { value: "custom", label: "Custom" },
+] as const
+
 const volumeModeSchema = z.enum(["percent", "absolute"])
 const volumeValueSchema = z.coerce
   .number()
   .int()
   .positive("Enter a volume greater than 0")
+
+const RESERVED_CUSTOM_HEADER_NAMES = new Set([
+  "from",
+  "to",
+  "cc",
+  "bcc",
+  "subject",
+  "reply-to",
+  "date",
+  "message-id",
+  "mime-version",
+  "content-type",
+  "content-transfer-encoding",
+  "list-unsubscribe",
+  "list-unsubscribe-post",
+  "feedback-id",
+])
+
+const customHeaderSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Header name is required")
+    .max(100, "Header name is too long")
+    .regex(/^[A-Za-z0-9-]+$/, "Use letters, numbers, and hyphens only")
+    .refine(
+      (name) => !RESERVED_CUSTOM_HEADER_NAMES.has(name.toLowerCase()),
+      "This header is managed automatically"
+    ),
+  value: z
+    .string()
+    .trim()
+    .min(1, "Header value is required")
+    .max(1000, "Header value is too long")
+    .regex(/^[^\r\n]+$/, "Header value cannot contain line breaks"),
+})
 
 export const sendFormSchema = z
   .object({
@@ -42,6 +83,9 @@ export const sendFormSchema = z
     volume_value: volumeValueSchema,
     seed_volume_mode: volumeModeSchema,
     seed_volume_value: volumeValueSchema,
+    unsubscribe_mode: z.enum(["optizmo", "custom"]).default("custom"),
+    custom_unsubscribe_url: z.string().trim().max(2000).default(""),
+    custom_headers: z.array(customHeaderSchema).max(50).default([]),
   })
   .strict()
   .superRefine((values, ctx) => {
@@ -62,6 +106,40 @@ export const sendFormSchema = z
         path: ["seed_volume_value"],
         message: "Percent volume cannot exceed 100",
       })
+    }
+    const seen = new Set<string>()
+    values.custom_headers.forEach((header, index) => {
+      const key = header.name.toLowerCase()
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["custom_headers", index, "name"],
+          message: "Duplicate header name",
+        })
+      } else {
+        seen.add(key)
+      }
+    })
+    if (
+      values.unsubscribe_mode === "custom" &&
+      values.custom_unsubscribe_url.trim() !== ""
+    ) {
+      try {
+        const parsed = new URL(values.custom_unsubscribe_url.trim())
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+          ctx.addIssue({
+            code: "custom",
+            path: ["custom_unsubscribe_url"],
+            message: "Enter a valid http(s) URL",
+          })
+        }
+      } catch {
+        ctx.addIssue({
+          code: "custom",
+          path: ["custom_unsubscribe_url"],
+          message: "Enter a valid http(s) URL",
+        })
+      }
     }
   })
 
@@ -111,6 +189,9 @@ export function sendFormDefaults(
       volume_value: 100,
       seed_volume_mode: "percent",
       seed_volume_value: 100,
+      unsubscribe_mode: "custom",
+      custom_unsubscribe_url: "",
+      custom_headers: [],
     }
   }
   return {
@@ -125,11 +206,19 @@ export function sendFormDefaults(
     volume_value: initial.volume_value,
     seed_volume_mode: initial.seed_volume_mode ?? "percent",
     seed_volume_value: initial.seed_volume_value ?? 100,
+    unsubscribe_mode: initial.unsubscribe_mode ?? "custom",
+    custom_unsubscribe_url: initial.custom_unsubscribe_url ?? "",
+    custom_headers: initial.custom_headers ?? [],
   }
 }
 
 export function toSendPayload(values: SendFormValues): CreateSendInput {
   const both = values.audience_scope === "both"
+  const customUnsubUrl =
+    values.unsubscribe_mode === "custom" &&
+    values.custom_unsubscribe_url.trim() !== ""
+      ? values.custom_unsubscribe_url.trim()
+      : null
   return {
     name: values.name.trim(),
     template_version_id: values.template_version_id,
@@ -142,7 +231,90 @@ export function toSendPayload(values: SendFormValues): CreateSendInput {
     volume_value: values.volume_value,
     seed_volume_mode: both ? values.seed_volume_mode : null,
     seed_volume_value: both ? values.seed_volume_value : null,
+    unsubscribe_mode: values.unsubscribe_mode,
+    custom_unsubscribe_url: customUnsubUrl,
+    custom_headers: values.custom_headers.map((header) => ({
+      name: header.name.trim(),
+      value: header.value.trim(),
+    })),
   }
+}
+
+export type ParsedCustomHeader = {
+  name: string
+  value: string
+}
+
+export function parseCustomHeadersJson(
+  raw: string
+): { headers: ParsedCustomHeader[] } | { error: string } {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { error: "Invalid JSON file." }
+  }
+
+  const entries: ParsedCustomHeader[] = []
+  if (Array.isArray(parsed)) {
+    for (const item of parsed) {
+      if (typeof item !== "object" || item === null || Array.isArray(item)) {
+        return {
+          error:
+            "JSON array items must be objects with name (or key) and value.",
+        }
+      }
+      const record = item as Record<string, unknown>
+      const rawName = record.name ?? record.key
+      const rawValue = record.value
+      if (
+        typeof rawName !== "string" ||
+        (typeof rawValue !== "string" &&
+          typeof rawValue !== "number" &&
+          typeof rawValue !== "boolean")
+      ) {
+        return {
+          error:
+            "Each header item must have string name (or key) and value fields.",
+        }
+      }
+      const name = rawName.trim()
+      const value = String(rawValue).trim()
+      if (name && value) {
+        entries.push({ name, value })
+      }
+    }
+  } else if (typeof parsed === "object" && parsed !== null) {
+    for (const [rawName, rawValue] of Object.entries(
+      parsed as Record<string, unknown>
+    )) {
+      if (
+        typeof rawValue !== "string" &&
+        typeof rawValue !== "number" &&
+        typeof rawValue !== "boolean"
+      ) {
+        return {
+          error: `Header "${rawName}" must have a string, number, or boolean value.`,
+        }
+      }
+      const name = rawName.trim()
+      const value = String(rawValue).trim()
+      if (name && value) {
+        entries.push({ name, value })
+      }
+    }
+  } else {
+    return {
+      error:
+        'JSON must be an object ({"Header-Name": "value"}) or an array of { name, value } objects.',
+    }
+  }
+
+  if (entries.length === 0) {
+    return { error: "No headers found in JSON file." }
+  }
+
+  return { headers: entries }
 }
 
 export function buildTemplateOptions(

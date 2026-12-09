@@ -41,6 +41,63 @@ export const sendVolumeModeSchema = z.enum(["percent", "absolute"])
 
 export const sendVolumeValueSchema = z.number().int().positive()
 
+const RESERVED_CUSTOM_HEADER_NAMES = new Set([
+  "from",
+  "to",
+  "cc",
+  "bcc",
+  "subject",
+  "reply-to",
+  "date",
+  "message-id",
+  "mime-version",
+  "content-type",
+  "content-transfer-encoding",
+  "list-unsubscribe",
+  "list-unsubscribe-post",
+  "feedback-id",
+])
+
+export const sendCustomHeaderSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, "Header name is required")
+      .max(100, "Header name is too long")
+      .regex(/^[A-Za-z0-9-]+$/, "Use letters, numbers, and hyphens only")
+      .refine(
+        (name) => !RESERVED_CUSTOM_HEADER_NAMES.has(name.toLowerCase()),
+        "This header is managed automatically"
+      ),
+    value: z
+      .string()
+      .trim()
+      .min(1, "Header value is required")
+      .max(1000, "Header value is too long")
+      .regex(/^[^\r\n]+$/, "Header value cannot contain line breaks"),
+  })
+  .strict()
+
+export const sendCustomHeadersSchema = z
+  .array(sendCustomHeaderSchema)
+  .max(50, "At most 50 custom headers are allowed")
+  .superRefine((headers, ctx) => {
+    const seen = new Set<string>()
+    headers.forEach((header, index) => {
+      const key = header.name.toLowerCase()
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: "custom",
+          path: [index, "name"],
+          message: "Duplicate header name",
+        })
+      } else {
+        seen.add(key)
+      }
+    })
+  })
+
 const sendAudienceVolumeFields = {
   audience_scope: sendAudienceScopeSchema.default("lead"),
   volume_mode: sendVolumeModeSchema.default("percent"),
@@ -102,6 +159,23 @@ function refineAudienceVolume<
   }
 }
 
+export const sendUnsubscribeModeSchema = z.enum(["optizmo", "custom"])
+
+export const sendCustomUnsubscribeUrlSchema = z
+  .string()
+  .trim()
+  .max(2000, "Unsubscribe URL is too long")
+  .refine((value) => {
+    if (value === "") return true
+    try {
+      const parsed = new URL(value)
+      return parsed.protocol === "http:" || parsed.protocol === "https:"
+    } catch {
+      return false
+    }
+  }, "Enter a valid http(s) URL")
+  .transform((value) => (value === "" ? null : value))
+
 export const createSendBodySchema = z
   .object({
     name: sendNameSchema,
@@ -111,6 +185,11 @@ export const createSendBodySchema = z
     offer_id: uuidSchema.nullable().optional(),
     scheduled_for: isoUtcTimestampSchema,
     ...sendAudienceVolumeFields,
+    unsubscribe_mode: sendUnsubscribeModeSchema.nullable().optional(),
+    custom_unsubscribe_url: sendCustomUnsubscribeUrlSchema
+      .nullable()
+      .optional(),
+    custom_headers: sendCustomHeadersSchema.default([]),
   })
   .strict()
   .superRefine(refineAudienceVolume)
@@ -129,6 +208,11 @@ export const updateSendBodySchema = z
     volume_value: sendVolumeValueSchema.optional(),
     seed_volume_mode: sendVolumeModeSchema.nullable().optional(),
     seed_volume_value: sendVolumeValueSchema.nullable().optional(),
+    unsubscribe_mode: sendUnsubscribeModeSchema.nullable().optional(),
+    custom_unsubscribe_url: sendCustomUnsubscribeUrlSchema
+      .nullable()
+      .optional(),
+    custom_headers: sendCustomHeadersSchema.optional(),
   })
   .strict()
   .refine(
@@ -143,10 +227,13 @@ export const updateSendBodySchema = z
       body.volume_mode !== undefined ||
       body.volume_value !== undefined ||
       body.seed_volume_mode !== undefined ||
-      body.seed_volume_value !== undefined,
+      body.seed_volume_value !== undefined ||
+      body.unsubscribe_mode !== undefined ||
+      body.custom_unsubscribe_url !== undefined ||
+      body.custom_headers !== undefined,
     {
       message:
-        "At least one of name, template_version_id, sender_id, category_id, offer_id, scheduled_for, audience_scope, volume_mode, volume_value, seed_volume_mode, or seed_volume_value is required",
+        "At least one of name, template_version_id, sender_id, category_id, offer_id, scheduled_for, audience_scope, volume_mode, volume_value, seed_volume_mode, seed_volume_value, unsubscribe_mode, custom_unsubscribe_url, or custom_headers is required",
     }
   )
   .superRefine(refineAudienceVolume)

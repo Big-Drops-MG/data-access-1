@@ -1,6 +1,7 @@
 import {
   emailCategory,
   message,
+  offer,
   recipient,
   recipientPreference,
   suppressionEntry,
@@ -24,6 +25,135 @@ export type ApplyUnsubscribeInput = {
   requestId?: string | null
   ip?: string | null
   userAgent?: string | null
+}
+
+export type ApplyOfferUnsubscribeInput = {
+  recipientId: string
+  offerId: string
+  sendId?: string | null
+  requestId?: string | null
+  ip?: string | null
+  userAgent?: string | null
+}
+
+export type ApplyOfferUnsubscribeResult =
+  | {
+      status: "applied"
+      recipientId: string
+      offerId: string
+      suppressionEntryId: string
+      created: boolean
+    }
+  | { status: "not_found" }
+
+/**
+ * Offer-scoped custom opt-out: creates (or reuses idempotently) an active
+ * `suppression_entry` for `(recipient, offer)` with source `custom_unsubscribe`.
+ */
+export async function applyOfferUnsubscribe(
+  db: ApplyDb,
+  input: ApplyOfferUnsubscribeInput
+): Promise<ApplyOfferUnsubscribeResult> {
+  const [recipientRow] = await db
+    .select({ id: recipient.id, emailHash: recipient.emailHash })
+    .from(recipient)
+    .where(eq(recipient.id, input.recipientId))
+    .limit(1)
+  if (!recipientRow) {
+    return { status: "not_found" }
+  }
+
+  const [offerRow] = await db
+    .select({ id: offer.id })
+    .from(offer)
+    .where(eq(offer.id, input.offerId))
+    .limit(1)
+  if (!offerRow) {
+    return { status: "not_found" }
+  }
+
+  const [existing] = await db
+    .select({ id: suppressionEntry.id })
+    .from(suppressionEntry)
+    .where(
+      and(
+        eq(suppressionEntry.emailHash, recipientRow.emailHash),
+        eq(suppressionEntry.scope, "offer"),
+        eq(suppressionEntry.offerId, offerRow.id),
+        isNull(suppressionEntry.removedAt)
+      )
+    )
+    .limit(1)
+
+  if (existing) {
+    return {
+      status: "applied",
+      recipientId: recipientRow.id,
+      offerId: offerRow.id,
+      suppressionEntryId: existing.id,
+      created: false,
+    }
+  }
+
+  const now = new Date()
+  const [inserted] = await db
+    .insert(suppressionEntry)
+    .values({
+      emailHash: recipientRow.emailHash,
+      recipientId: recipientRow.id,
+      scope: "offer",
+      offerId: offerRow.id,
+      source: "custom_unsubscribe",
+      reason: input.sendId ? `send:${input.sendId}` : "custom_unsubscribe",
+      optizmoPushStatus: "pending",
+      createdAt: now,
+    })
+    .onConflictDoNothing()
+    .returning({ id: suppressionEntry.id })
+
+  const entryId =
+    inserted?.id ??
+    (
+      await db
+        .select({ id: suppressionEntry.id })
+        .from(suppressionEntry)
+        .where(
+          and(
+            eq(suppressionEntry.emailHash, recipientRow.emailHash),
+            eq(suppressionEntry.scope, "offer"),
+            eq(suppressionEntry.offerId, offerRow.id),
+            isNull(suppressionEntry.removedAt)
+          )
+        )
+        .limit(1)
+    )[0]?.id ??
+    ""
+
+  if (inserted) {
+    await writeAudit(db, {
+      actor: { type: "system" },
+      action: "recipient.unsubscribe",
+      objectType: "recipient",
+      objectId: recipientRow.id,
+      requestId: input.requestId ?? null,
+      ip: input.ip ?? null,
+      userAgent: input.userAgent ?? null,
+      after: {
+        offer_id: offerRow.id,
+        send_id: input.sendId ?? null,
+        source: "custom_unsubscribe",
+        suppression_entry_id: entryId,
+      },
+    })
+  }
+
+  return {
+    status: "applied",
+    recipientId: recipientRow.id,
+    offerId: offerRow.id,
+    suppressionEntryId: entryId,
+    created: Boolean(inserted),
+  }
 }
 
 export type ApplyUnsubscribeResult =

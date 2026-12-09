@@ -96,6 +96,7 @@ const baseEnvSchema = z
     EVERFLOW_API_BASE_URL: optionalString,
     OPTIZMO_API_KEY: optionalString,
     OPTIZMO_API_BASE_URL: optionalString,
+    OPTIZMO_PUSH_ENABLED: optionalString,
     AROHAA_API_KEY: optionalString,
     AROHAA_API_BASE_URL: optionalString,
     AROHAA_FEEDBACK_SUBMISSIONS_PATH: optionalString,

@@ -67,6 +67,9 @@ export type SendConfigInput = {
   volumeValue?: number
   seedVolumeMode?: Send["seedVolumeMode"]
   seedVolumeValue?: number | null
+  unsubscribeMode?: Send["unsubscribeMode"]
+  customUnsubscribeUrl?: string | null
+  customHeaders?: Send["customHeaders"]
 }
 
 export type UpdateSendInput = {
@@ -82,6 +85,9 @@ export type UpdateSendInput = {
   volumeValue?: number
   seedVolumeMode?: Send["seedVolumeMode"]
   seedVolumeValue?: number | null
+  unsubscribeMode?: Send["unsubscribeMode"]
+  customUnsubscribeUrl?: string | null
+  customHeaders?: Send["customHeaders"]
 }
 
 type SendConfig = {
@@ -680,6 +686,9 @@ export async function createSend(
           input.audienceScope === "both"
             ? (input.seedVolumeValue ?? 100)
             : null,
+        unsubscribeMode: input.unsubscribeMode ?? null,
+        customUnsubscribeUrl: input.customUnsubscribeUrl ?? null,
+        customHeaders: input.customHeaders ?? [],
         status: "draft",
         version: 1,
         createdBy: actor.userId,
@@ -768,6 +777,15 @@ export async function updateSend(
           }
           return before.seedVolumeValue ?? 100
         })(),
+        unsubscribeMode:
+          input.unsubscribeMode !== undefined
+            ? input.unsubscribeMode
+            : before.unsubscribeMode,
+        customUnsubscribeUrl:
+          input.customUnsubscribeUrl !== undefined
+            ? input.customUnsubscribeUrl
+            : before.customUnsubscribeUrl,
+        customHeaders: input.customHeaders ?? before.customHeaders,
         version: before.version + 1,
         updatedAt: now,
       })

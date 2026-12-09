@@ -9,12 +9,23 @@ export const offerListQuerySchema = z
   })
   .strict()
 
+export const offerUnsubscribeModeSchema = z.enum(["optizmo", "custom"])
+
 export const importOfferBodySchema = z
   .object({
     everflow_offer_id: z.coerce
       .number()
       .int()
       .positive("Everflow offer ID must be a positive integer"),
+    unsubscribe_mode: offerUnsubscribeModeSchema.optional(),
+    optizmo_one_click: z.boolean().optional(),
+  })
+  .strict()
+
+export const updateOfferUnsubscribeBodySchema = z
+  .object({
+    unsubscribe_mode: offerUnsubscribeModeSchema,
+    optizmo_one_click: z.boolean().optional(),
   })
   .strict()
 

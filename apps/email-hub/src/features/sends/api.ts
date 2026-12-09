@@ -113,6 +113,9 @@ export type CreateSendInput = {
   volume_value: number
   seed_volume_mode: "percent" | "absolute" | null
   seed_volume_value: number | null
+  unsubscribe_mode?: "optizmo" | "custom" | null
+  custom_unsubscribe_url?: string | null
+  custom_headers: { name: string; value: string }[]
 }
 
 export function createSend(input: CreateSendInput): Promise<SendListItem> {

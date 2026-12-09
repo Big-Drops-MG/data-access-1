@@ -51,6 +51,9 @@ async function handlePost(request: Request): Promise<Response> {
           : null,
       seedVolumeValue:
         body.audience_scope === "both" ? (body.seed_volume_value ?? 100) : null,
+      unsubscribeMode: body.unsubscribe_mode ?? null,
+      customUnsubscribeUrl: body.custom_unsubscribe_url ?? null,
+      customHeaders: body.custom_headers,
     },
     {
       userId: session.id,

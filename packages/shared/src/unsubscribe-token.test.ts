@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  buildOfferUnsubscribeUrl,
   buildUnsubscribeUrl,
+  signOfferUnsubscribeToken,
   signUnsubscribeToken,
   UNSUBSCRIBE_TOKEN_MAX_AGE_MS,
   verifyUnsubscribeToken,
@@ -139,5 +141,58 @@ describe("unsubscribe tokens", () => {
     expect(verifyUnsubscribeToken(SECRET, `v1.${MESSAGE_ID}.0.mac`)).toEqual({
       status: "invalid",
     })
+  })
+
+  it("signs, verifies, expires, and rejects tampered v2 offer-scoped tokens", () => {
+    const recipientId = "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d11"
+    const offerId = "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d22"
+    const sendId = "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d33"
+
+    const token = signOfferUnsubscribeToken(
+      SECRET,
+      { recipientId, offerId, sendId },
+      { now: NOW }
+    )
+    expect(verifyUnsubscribeToken(SECRET, token, { now: NOW })).toEqual({
+      status: "valid",
+      version: "v2",
+      recipientId,
+      offerId,
+      sendId,
+      issuedAt: NOW,
+    })
+
+    const tampered = `${token.slice(0, -2)}AA`
+    expect(verifyUnsubscribeToken(SECRET, tampered, { now: NOW })).toEqual({
+      status: "invalid",
+    })
+
+    const expiredIssued = new Date(
+      NOW.getTime() - UNSUBSCRIBE_TOKEN_MAX_AGE_MS - 1_000
+    )
+    const expiredToken = signOfferUnsubscribeToken(
+      SECRET,
+      { recipientId, offerId, sendId: null },
+      { now: expiredIssued }
+    )
+    expect(verifyUnsubscribeToken(SECRET, expiredToken, { now: NOW })).toEqual({
+      status: "expired",
+      version: "v2",
+      recipientId,
+      offerId,
+      sendId: null,
+      issuedAt: expiredIssued,
+    })
+
+    const url = buildOfferUnsubscribeUrl({
+      origin: "https://hub.example.com/",
+      secret: SECRET,
+      recipientId,
+      offerId,
+      sendId,
+      path: "api/u",
+      now: NOW,
+    })
+    expect(url).toMatch(/^https:\/\/hub\.example\.com\/api\/u\/v2\./)
   })
 })

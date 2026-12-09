@@ -74,22 +74,38 @@ export {
   type MessageEnvironment,
 } from "./compliance-tags.js"
 export {
+  buildOfferUnsubscribeUrl,
   buildUnsubscribeUrl,
+  signOfferUnsubscribeToken,
   signUnsubscribeToken,
   UnsubscribeTokenError,
   UNSUBSCRIBE_TOKEN_MAX_AGE_MS,
   verifyUnsubscribeToken,
+  type OfferUnsubscribeTokenPayload,
   type UnsubscribeTokenVerification,
 } from "./unsubscribe-token.js"
 export { resolveUnsubscribeOrigin } from "./unsubscribe-origin.js"
 export {
+  applyOfferUnsubscribe,
   applyUnsubscribe,
   LIST_UNSUBSCRIBE_ONE_CLICK_BODY,
   parseUnsubscribeRequestBody,
+  type ApplyOfferUnsubscribeInput,
+  type ApplyOfferUnsubscribeResult,
   type ApplyUnsubscribeInput,
   type ApplyUnsubscribeResult,
   type ApplyUnsubscribeScope,
 } from "./apply-unsubscribe.js"
+export {
+  enqueueOptizmoPushOptoutJob,
+  isOptizmoPushEnabled,
+  OPTIZMO_PUSH_JOB_OPTIONS,
+  OPTIZMO_PUSH_OPTOUT_JOB_NAME,
+  optizmoPushJobId,
+  processOptizmoPushOptoutJob,
+  type OptizmoPushOptoutJobData,
+  type OptizmoPushQueueLike,
+} from "./optizmo-push-queue.js"
 export {
   BULLMQ_PREFIX,
   SEND_EMAIL_JOB_NAME,

@@ -244,7 +244,7 @@ export function EngagementPanel({
             </ReportSection>
             <ReportSection
               title="Unsubscribes per send"
-              description="Grouped by email type. Delivered comes from the sending rollup."
+              description="Grouped by email type. Optizmo opt-outs come from the daily sync; custom opt-outs are live events."
               testId="reports-unsubscribes"
             >
               <ReportTable
