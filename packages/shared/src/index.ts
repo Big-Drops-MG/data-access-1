@@ -189,8 +189,12 @@ export {
   type ProcessBlocklistCheckJobResult,
 } from "./blocklist-check.js"
 export {
+  countDispatchRecipients,
   DISPATCH_RECIPIENT_PAGE_SIZE,
   loadDispatchRecipientPage,
+  resolveAudienceTargetCount,
+  type CountDispatchRecipientsInput,
+  type DispatchAudience,
   type DispatchRecipientPage,
   type LoadDispatchRecipientPageInput,
 } from "./dispatch-recipients.js"
