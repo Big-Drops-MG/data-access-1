@@ -89,26 +89,7 @@ export function buildOfferUnsubscribeUrl(input: {
   path?: "unsubscribe" | "api/u"
   now?: Date
 }): string {
-  const origin = input.origin?.trim().replace(/\/+$/, "") ?? ""
-  const secret = input.secret?.trim() ?? ""
-  if (origin === "" || secret === "") {
-    throw new UnsubscribeTokenError(
-      "Hub unsubscribe origin or secret is not configured"
-    )
-  }
-  let parsed: URL
-  try {
-    parsed = new URL(origin)
-  } catch {
-    throw new UnsubscribeTokenError(
-      "Hub unsubscribe origin must be an http(s) URL"
-    )
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new UnsubscribeTokenError(
-      "Hub unsubscribe origin must be an http(s) URL"
-    )
-  }
+  const { origin, secret } = resolveHubConfig(input.origin, input.secret)
   const token = signOfferUnsubscribeToken(
     secret,
     {
@@ -119,7 +100,7 @@ export function buildOfferUnsubscribeUrl(input: {
     { now: input.now }
   )
   const path = input.path ?? "unsubscribe"
-  return `${parsed.origin}/${path}/${token}`
+  return `${origin}/${path}/${token}`
 }
 
 export function signUnsubscribeToken(
@@ -175,39 +156,13 @@ export function verifyUnsubscribeToken(
   }
 
   const payload = `${TOKEN_VERSION}.${messageId}.${iatRaw}`
-  const candidates = normalizeSecrets(secrets)
-  if (candidates.length === 0) {
+  if (!macMatches(secrets, payload, mac)) {
     return { status: "invalid" }
   }
 
-  let matched = false
-  for (const secret of candidates) {
-    const expected = createHmac("sha256", secret)
-      .update(payload)
-      .digest("base64url")
-    const expectedBytes = Buffer.from(expected)
-    const actualBytes = Buffer.from(mac)
-    if (
-      expectedBytes.length === actualBytes.length &&
-      timingSafeEqual(expectedBytes, actualBytes)
-    ) {
-      matched = true
-      break
-    }
-  }
-  if (!matched) {
-    return { status: "invalid" }
-  }
-
-  const now = options.now ?? new Date()
-  const maxAgeMs = options.maxAgeMs ?? UNSUBSCRIBE_TOKEN_MAX_AGE_MS
-  if (
-    issuedAt.getTime() > now.getTime() + 60_000 ||
-    now.getTime() - issuedAt.getTime() > maxAgeMs
-  ) {
-    return { status: "expired", messageId, issuedAt }
-  }
-  return { status: "valid", messageId, issuedAt }
+  return isWithinWindow(issuedAt, options)
+    ? { status: "valid", messageId, issuedAt }
+    : { status: "expired", messageId, issuedAt }
 }
 
 export function buildUnsubscribeUrl(input: {
@@ -218,8 +173,20 @@ export function buildUnsubscribeUrl(input: {
   path?: "unsubscribe" | "api/u"
   now?: Date
 }): string {
-  const origin = input.origin?.trim().replace(/\/+$/, "") ?? ""
-  const secret = input.secret?.trim() ?? ""
+  const { origin, secret } = resolveHubConfig(input.origin, input.secret)
+  const token = signUnsubscribeToken(secret, input.messageId, {
+    now: input.now,
+  })
+  const path = input.path ?? "unsubscribe"
+  return `${origin}/${path}/${token}`
+}
+
+function resolveHubConfig(
+  rawOrigin: string | undefined,
+  rawSecret: string | undefined
+): { origin: string; secret: string } {
+  const origin = rawOrigin?.trim().replace(/\/+$/, "") ?? ""
+  const secret = rawSecret?.trim() ?? ""
   if (origin === "" || secret === "") {
     throw new UnsubscribeTokenError(
       "Hub unsubscribe origin or secret is not configured"
@@ -238,11 +205,34 @@ export function buildUnsubscribeUrl(input: {
       "Hub unsubscribe origin must be an http(s) URL"
     )
   }
-  const token = signUnsubscribeToken(secret, input.messageId, {
-    now: input.now,
+  return { origin: parsed.origin, secret }
+}
+
+function macMatches(
+  secrets: string | readonly (string | undefined | null)[],
+  body: string,
+  mac: string
+): boolean {
+  const actualBytes = Buffer.from(mac)
+  return normalizeSecrets(secrets).some((secret) => {
+    const expectedBytes = Buffer.from(
+      createHmac("sha256", secret).update(body).digest("base64url")
+    )
+    return (
+      expectedBytes.length === actualBytes.length &&
+      timingSafeEqual(expectedBytes, actualBytes)
+    )
   })
-  const path = input.path ?? "unsubscribe"
-  return `${parsed.origin}/${path}/${token}`
+}
+
+function isWithinWindow(
+  issuedAt: Date,
+  options: { now?: Date; maxAgeMs?: number }
+): boolean {
+  const now = (options.now ?? new Date()).getTime()
+  const maxAgeMs = options.maxAgeMs ?? UNSUBSCRIBE_TOKEN_MAX_AGE_MS
+  const issued = issuedAt.getTime()
+  return issued <= now + 60_000 && now - issued <= maxAgeMs
 }
 
 function normalizeSecrets(
@@ -283,29 +273,7 @@ function verifyOfferToken(
   if (!encoded || !mac) {
     return { status: "invalid" }
   }
-
-  const candidates = normalizeSecrets(secrets)
-  if (candidates.length === 0) {
-    return { status: "invalid" }
-  }
-
-  const body = `${OFFER_TOKEN_VERSION}.${encoded}`
-  let matched = false
-  for (const secret of candidates) {
-    const expected = createHmac("sha256", secret)
-      .update(body)
-      .digest("base64url")
-    const expectedBytes = Buffer.from(expected)
-    const actualBytes = Buffer.from(mac)
-    if (
-      expectedBytes.length === actualBytes.length &&
-      timingSafeEqual(expectedBytes, actualBytes)
-    ) {
-      matched = true
-      break
-    }
-  }
-  if (!matched) {
+  if (!macMatches(secrets, `${OFFER_TOKEN_VERSION}.${encoded}`, mac)) {
     return { status: "invalid" }
   }
 
@@ -339,23 +307,8 @@ function verifyOfferToken(
     return { status: "invalid" }
   }
 
-  const now = options.now ?? new Date()
-  const maxAgeMs = options.maxAgeMs ?? UNSUBSCRIBE_TOKEN_MAX_AGE_MS
-  if (
-    issuedAt.getTime() > now.getTime() + 60_000 ||
-    now.getTime() - issuedAt.getTime() > maxAgeMs
-  ) {
-    return {
-      status: "expired",
-      version: "v2",
-      recipientId,
-      offerId,
-      sendId,
-      issuedAt,
-    }
-  }
   return {
-    status: "valid",
+    status: isWithinWindow(issuedAt, options) ? "valid" : "expired",
     version: "v2",
     recipientId,
     offerId,

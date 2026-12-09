@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto"
+
 import { describe, expect, it } from "vitest"
 
 import {
@@ -13,6 +15,9 @@ const MESSAGE_ID = "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d44"
 const SECRET = "test-unsubscribe-secret"
 const PREVIOUS = "previous-unsubscribe-secret"
 const NOW = new Date("2026-11-05T12:00:00.000Z")
+const RECIPIENT_ID = "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d11"
+const OFFER_ID = "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d22"
+const SEND_ID = "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d33"
 
 describe("unsubscribe tokens", () => {
   it("signs a message id and verifies that token", () => {
@@ -239,26 +244,127 @@ describe("unsubscribe tokens", () => {
         sendId: "bad",
       })
     ).toThrow(/Invalid send id/)
+  })
+
+  it("verifies v2 tokens across secret rotation and rejects wrong or empty secrets", () => {
+    const token = signOfferUnsubscribeToken(
+      PREVIOUS,
+      { recipientId: RECIPIENT_ID, offerId: OFFER_ID, sendId: null },
+      { now: NOW }
+    )
     expect(
-      verifyUnsubscribeToken(SECRET, `v2.${recipientId}.${offerId}.-.0.mac`)
-    ).toEqual({ status: "invalid" })
+      verifyUnsubscribeToken([SECRET, PREVIOUS], token, { now: NOW })
+    ).toMatchObject({ status: "valid", version: "v2", sendId: null })
+    expect(verifyUnsubscribeToken(SECRET, token, { now: NOW })).toEqual({
+      status: "invalid",
+    })
+    expect(verifyUnsubscribeToken(["", null], token, { now: NOW })).toEqual({
+      status: "invalid",
+    })
+
+    const futureToken = signOfferUnsubscribeToken(
+      SECRET,
+      { recipientId: RECIPIENT_ID, offerId: OFFER_ID, sendId: null },
+      { now: new Date(NOW.getTime() + 120_000) }
+    )
+    expect(
+      verifyUnsubscribeToken(SECRET, futureToken, { now: NOW })
+    ).toMatchObject({ status: "expired", version: "v2" })
+  })
+
+  it("rejects v2 tokens with missing parts or signed but malformed payloads", () => {
+    expect(verifyUnsubscribeToken(SECRET, "v2..mac")).toEqual({
+      status: "invalid",
+    })
+    expect(verifyUnsubscribeToken(SECRET, "v2.payload.")).toEqual({
+      status: "invalid",
+    })
+
+    const valid = {
+      r: RECIPIENT_ID,
+      o: OFFER_ID,
+      s: null,
+      i: Math.floor(NOW.getTime() / 1000),
+    }
+    const malformed: unknown[] = [
+      "not json",
+      null,
+      [valid],
+      { ...valid, r: 42 },
+      { ...valid, r: "bad-recipient" },
+      { ...valid, o: undefined },
+      { ...valid, o: "bad-offer" },
+      { ...valid, s: 7 },
+      { ...valid, s: "" },
+      { ...valid, s: "bad-send" },
+      { ...valid, i: "1700000000" },
+      { ...valid, i: 0 },
+      { ...valid, i: 1.5 },
+      { ...valid, i: 9_000_000_000_000 },
+    ]
+    for (const payload of malformed) {
+      expect(
+        verifyUnsubscribeToken(SECRET, signRawOfferToken(payload), {
+          now: NOW,
+        })
+      ).toEqual({ status: "invalid" })
+    }
+
     expect(
       verifyUnsubscribeToken(
         SECRET,
-        `v2.${recipientId}.${offerId}.bad-send.1700000000.mac`
+        signRawOfferToken({ ...valid, s: SEND_ID }),
+        { now: NOW }
       )
+    ).toMatchObject({ status: "valid", sendId: SEND_ID })
+  })
+
+  it("rejects v1 tokens with unsafe or out-of-range issue times", () => {
+    expect(
+      verifyUnsubscribeToken(SECRET, `v1.${MESSAGE_ID}.${"9".repeat(20)}.mac`)
     ).toEqual({ status: "invalid" })
     expect(
-      verifyUnsubscribeToken(
-        SECRET,
-        `v2.bad-recipient.${offerId}.-.1700000000.mac`
-      )
+      verifyUnsubscribeToken(SECRET, `v1.${MESSAGE_ID}.9000000000000.mac`)
     ).toEqual({ status: "invalid" })
-    expect(
-      verifyUnsubscribeToken(
-        SECRET,
-        `v2.${recipientId}.bad-offer.-.1700000000.mac`
-      )
-    ).toEqual({ status: "invalid" })
+    expect(verifyUnsubscribeToken(SECRET, `v1.${MESSAGE_ID}.1.`)).toEqual({
+      status: "invalid",
+    })
+  })
+
+  it("rejects offer URLs with a missing secret or an unparseable origin", () => {
+    expect(() =>
+      buildOfferUnsubscribeUrl({
+        origin: "https://hub.example.com",
+        secret: undefined,
+        recipientId: RECIPIENT_ID,
+        offerId: OFFER_ID,
+        sendId: null,
+      })
+    ).toThrow(/Hub unsubscribe origin or secret is not configured/)
+    expect(() =>
+      buildOfferUnsubscribeUrl({
+        origin: undefined,
+        secret: SECRET,
+        recipientId: RECIPIENT_ID,
+        offerId: OFFER_ID,
+        sendId: null,
+      })
+    ).toThrow(/Hub unsubscribe origin or secret is not configured/)
+    expect(() =>
+      buildOfferUnsubscribeUrl({
+        origin: "not-a-url",
+        secret: SECRET,
+        recipientId: RECIPIENT_ID,
+        offerId: OFFER_ID,
+        sendId: null,
+      })
+    ).toThrow(/Hub unsubscribe origin must be an http\(s\) URL/)
   })
 })
+
+function signRawOfferToken(payload: unknown): string {
+  const json = typeof payload === "string" ? payload : JSON.stringify(payload)
+  const body = `v2.${Buffer.from(json, "utf8").toString("base64url")}`
+  const mac = createHmac("sha256", SECRET).update(body).digest("base64url")
+  return `${body}.${mac}`
+}
