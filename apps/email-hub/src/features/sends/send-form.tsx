@@ -932,9 +932,7 @@ export function SendForm({
                       )}
                       className={cn(
                         sendsFieldControlClass,
-                        "font-mono text-[13px]",
-                        form.formState.errors.custom_unsubscribe_url &&
-                          sendsFieldInvalidClass
+                        "font-mono text-[13px]"
                       )}
                       {...form.register("custom_unsubscribe_url")}
                     />
