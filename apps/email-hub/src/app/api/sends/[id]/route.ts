@@ -56,6 +56,9 @@ async function handlePatch(
       volumeValue: body.volume_value,
       seedVolumeMode: body.seed_volume_mode,
       seedVolumeValue: body.seed_volume_value,
+      unsubscribeMode: body.unsubscribe_mode,
+      customUnsubscribeUrl: body.custom_unsubscribe_url,
+      customHeaders: body.custom_headers,
     },
     {
       userId: session.id,

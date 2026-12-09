@@ -33,6 +33,7 @@ export type RenderedMessage = {
    * Format: colon-separated identifiers (no spaces).
    */
   feedbackId?: string
+  customHeaders?: { name: string; value: string }[]
 }
 
 export type SendResult = {
@@ -226,23 +227,37 @@ function mailHeaders(
     | "listUnsubscribeUrl"
     | "oneClickUnsubscribe"
     | "feedbackId"
+    | "customHeaders"
   >
 ): { Name: string; Value: string }[] {
   const headers: { Name: string; Value: string }[] = []
+  const seen = new Set<string>()
+  const push = (name: string, value: string) => {
+    const key = name.toLowerCase()
+    if (seen.has(key)) {
+      return
+    }
+    seen.add(key)
+    headers.push({ Name: name, Value: value })
+  }
   const feedbackId = message.feedbackId?.trim() ?? ""
   if (feedbackId !== "") {
-    headers.push({ Name: FEEDBACK_ID_HEADER, Value: feedbackId })
+    push(FEEDBACK_ID_HEADER, feedbackId)
   }
   const url =
     message.listUnsubscribeUrl?.trim() || message.unsubscribeUrl?.trim() || ""
   if (url !== "") {
     const value = url.startsWith("<") ? url : `<${url}>`
-    headers.push({ Name: LIST_UNSUBSCRIBE_HEADER, Value: value })
+    push(LIST_UNSUBSCRIBE_HEADER, value)
     if (message.oneClickUnsubscribe !== false) {
-      headers.push({
-        Name: LIST_UNSUBSCRIBE_POST_HEADER,
-        Value: LIST_UNSUBSCRIBE_POST,
-      })
+      push(LIST_UNSUBSCRIBE_POST_HEADER, LIST_UNSUBSCRIBE_POST)
+    }
+  }
+  for (const header of message.customHeaders ?? []) {
+    const name = header.name.trim()
+    const value = header.value.trim()
+    if (name !== "" && value !== "") {
+      push(name, value)
     }
   }
   return headers
@@ -255,6 +270,7 @@ function smtpMailHeaders(
     | "listUnsubscribeUrl"
     | "oneClickUnsubscribe"
     | "feedbackId"
+    | "customHeaders"
   >
 ): Record<string, string> | undefined {
   const headers = mailHeaders(message)

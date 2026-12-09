@@ -3,6 +3,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -14,7 +15,7 @@ import { uuidv7PrimaryKey } from "./columns.js"
 
 import { emailCategory } from "./email-category.js"
 import { emailType } from "./email-type.js"
-import { offer } from "./offer.js"
+import { offer, offerUnsubscribeMode } from "./offer.js"
 import { sender } from "./sender.js"
 import { templateVersion } from "./template.js"
 import { user } from "./user.js"
@@ -39,6 +40,11 @@ export const sendVolumeMode = pgEnum("send_volume_mode", [
   "percent",
   "absolute",
 ])
+
+export type SendCustomHeader = {
+  name: string
+  value: string
+}
 
 export const send = pgTable(
   "send",
@@ -69,6 +75,12 @@ export const send = pgTable(
     volumeValue: integer("volume_value").notNull().default(100),
     seedVolumeMode: sendVolumeMode("seed_volume_mode"),
     seedVolumeValue: integer("seed_volume_value"),
+    unsubscribeMode: offerUnsubscribeMode("unsubscribe_mode"),
+    customUnsubscribeUrl: text("custom_unsubscribe_url"),
+    customHeaders: jsonb("custom_headers")
+      .$type<SendCustomHeader[]>()
+      .notNull()
+      .default([]),
     status: sendStatus("status").notNull(),
     dispatchStartedAt: timestamp("dispatch_started_at", {
       withTimezone: true,

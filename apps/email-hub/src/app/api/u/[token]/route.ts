@@ -2,8 +2,11 @@ import { NextResponse } from "next/server"
 import { getDb } from "@workspace/db/client"
 import { getRequestId } from "@workspace/logger"
 import {
+  applyOfferUnsubscribe,
   applyUnsubscribe,
   AppError,
+  enqueueOptizmoPushOptoutJob,
+  isOptizmoPushEnabled,
   loadServerEnv,
   parseUnsubscribeRequestBody,
   verifyUnsubscribeToken,
@@ -11,9 +14,15 @@ import {
 
 import { readClientIp } from "@/lib/auth/machine-hmac"
 import { handler } from "@/lib/handler"
+import { getOptizmoPushQueue } from "@/lib/sync-queue"
 import { consumeUnsubscribeRateLimitFromEnv } from "@/lib/unsubscribe-rate-limit"
 
 type RouteContext = { params: Promise<{ token: string }> }
+
+/** Mail scanners prefetch links; GET must be a fast no-op. */
+async function handleGet(): Promise<NextResponse> {
+  return NextResponse.json({ ok: true })
+}
 
 async function handlePost(
   request: Request,
@@ -51,6 +60,37 @@ async function handlePost(
     ])
   }
 
+  if (verification.version === "v2") {
+    const result = await applyOfferUnsubscribe(getDb(), {
+      recipientId: verification.recipientId,
+      offerId: verification.offerId,
+      sendId: verification.sendId,
+      requestId: getRequestId(),
+      ip,
+      userAgent: request.headers.get("user-agent"),
+    })
+    if (result.status === "not_found") {
+      throw AppError.notFound()
+    }
+    if (
+      result.created &&
+      result.suppressionEntryId &&
+      isOptizmoPushEnabled(env)
+    ) {
+      const queue = getOptizmoPushQueue()
+      await enqueueOptizmoPushOptoutJob(
+        queue,
+        {
+          suppressionEntryId: result.suppressionEntryId,
+          offerId: result.offerId,
+          recipientId: result.recipientId,
+        },
+        env
+      )
+    }
+    return NextResponse.json({ ok: true, scope: "offer" })
+  }
+
   const result = await applyUnsubscribe(getDb(), {
     messageId: verification.messageId,
     scope: parsed.scope,
@@ -66,4 +106,5 @@ async function handlePost(
   return NextResponse.json({ ok: true, scope: parsed.scope })
 }
 
+export const GET = handler(handleGet)
 export const POST = handler(handlePost)

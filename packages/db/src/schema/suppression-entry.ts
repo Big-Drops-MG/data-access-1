@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm"
 import {
   check,
   index,
+  integer,
   pgEnum,
   pgTable,
   text,
@@ -25,10 +26,19 @@ export const suppressionScope = pgEnum("suppression_scope", [
 
 export const suppressionSource = pgEnum("suppression_source", [
   "optizmo",
+  "custom_unsubscribe",
   "list_unsub",
   "feedback_review",
+  "complaint",
   "manual",
   "hard_bounce",
+])
+
+export const optizmoPushStatus = pgEnum("optizmo_push_status", [
+  "pending",
+  "sent",
+  "failed",
+  "skipped",
 ])
 
 export const suppressionEntry = pgTable(
@@ -50,6 +60,13 @@ export const suppressionEntry = pgTable(
     }),
     syncRunId: uuid("sync_run_id").references(() => suppressionSyncRun.id, {
       onDelete: "set null",
+    }),
+    optizmoPushStatus: optizmoPushStatus("optizmo_push_status"),
+    optizmoPushAttempts: integer("optizmo_push_attempts").notNull().default(0),
+    optizmoPushLastError: text("optizmo_push_last_error"),
+    optizmoPushedAt: timestamp("optizmo_pushed_at", {
+      withTimezone: true,
+      mode: "date",
     }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .notNull()

@@ -45,6 +45,9 @@ export type SendJson = {
   volume_value: number
   seed_volume_mode: Send["seedVolumeMode"]
   seed_volume_value: number | null
+  unsubscribe_mode: Send["unsubscribeMode"]
+  custom_unsubscribe_url: string | null
+  custom_headers: Send["customHeaders"]
   status: Send["status"]
   dispatch_started_at: string | null
   completed_at: string | null
@@ -107,6 +110,9 @@ export function serializeSend(
     volume_value: row.volumeValue,
     seed_volume_mode: row.seedVolumeMode,
     seed_volume_value: row.seedVolumeValue,
+    unsubscribe_mode: row.unsubscribeMode,
+    custom_unsubscribe_url: row.customUnsubscribeUrl,
+    custom_headers: row.customHeaders ?? [],
     status: row.status,
     dispatch_started_at: row.dispatchStartedAt
       ? isoUtc(row.dispatchStartedAt)

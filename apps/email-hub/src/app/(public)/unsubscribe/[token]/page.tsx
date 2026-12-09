@@ -4,7 +4,10 @@ import { notFound } from "next/navigation"
 import { loadServerEnv, verifyUnsubscribeToken } from "@workspace/shared"
 
 import { AuthCard } from "@/components/auth/auth-card"
-import { loadUnsubscribeContext } from "@/features/unsubscribe/load-unsubscribe-context"
+import {
+  loadOfferUnsubscribeContext,
+  loadUnsubscribeContext,
+} from "@/features/unsubscribe/load-unsubscribe-context"
 import { unsubscribeExpiredMessage } from "@/features/unsubscribe/unsubscribe-copy"
 import { UnsubscribeForm } from "@/features/unsubscribe/unsubscribe-form"
 import { getPublicUnsubscribeLogoUrl } from "@/lib/unsubscribe-admin/settings-service"
@@ -49,12 +52,22 @@ export default async function UnsubscribePage({
     )
   }
 
-  const context = await loadUnsubscribeContext(verification.messageId)
+  const context =
+    verification.version === "v2"
+      ? await loadOfferUnsubscribeContext(
+          verification.recipientId,
+          verification.offerId
+        )
+      : await loadUnsubscribeContext(verification.messageId)
+
+  if (verification.version === "v2" && !context) {
+    notFound()
+  }
 
   return (
     <UnsubscribeForm
       token={token}
-      categoryName={context?.categoryName ?? null}
+      offerName={context?.offerName ?? context?.categoryName ?? null}
       logoUrl={logoUrl}
     />
   )

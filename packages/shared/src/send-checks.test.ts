@@ -115,14 +115,14 @@ describe("firstFailedSendCheck", () => {
     ).toBe("missing_unsubscribe_url")
   })
 
-  it("ignores missingOfferUnsubscribeUrl for transactional types", () => {
+  it("blocks thank_you when Optizmo mode offer is missing unsubscribe URL", () => {
     expect(
       firstFailedSendCheck({
         ...baseFacts(),
         emailType: "thank_you",
         missingOfferUnsubscribeUrl: true,
       })
-    ).toBeNull()
+    ).toBe("missing_unsubscribe_url")
   })
 
   it("returns recipient_bounced when status is not active", () => {
@@ -163,7 +163,7 @@ describe("firstFailedSendCheck", () => {
     ).toBe("suppressed")
   })
 
-  it("ignores engagement suppressions for transactional types", () => {
+  it("ignores offer-level opt-outs for thank_you but suppresses feedback_request", () => {
     expect(
       firstFailedSendCheck({
         ...baseFacts(),
@@ -178,19 +178,18 @@ describe("firstFailedSendCheck", () => {
         emailType: "feedback_request",
         recipientTier: "premium",
         engagementSuppressed: true,
-        categoryOptedOut: true,
       })
-    ).toBeNull()
+    ).toBe("suppressed")
   })
 
-  it("returns opted_out for engagement category opt-out", () => {
+  it("ignores legacy category opt-out in favor of offer-level opt-out", () => {
     expect(
       firstFailedSendCheck({
         ...baseFacts(),
         emailType: "engagement",
         categoryOptedOut: true,
       })
-    ).toBe("opted_out")
+    ).toBeNull()
   })
 
   it("returns not_premium for feedback_request on non-premium recipients", () => {
@@ -303,7 +302,7 @@ describe("firstFailedSendCheck", () => {
         categoryOptedOut: true,
         frequencyCapHit: true,
       })
-    ).toBe("opted_out")
+    ).toBe("frequency_cap")
 
     expect(
       firstFailedSendCheck({
@@ -371,8 +370,8 @@ describe("runSendChecks", () => {
     ).resolves.toBe("missing_unsubscribe_url")
   })
 
-  it("returns missing_unsubscribe_url when engagement has no offerId", async () => {
-    const tx = createTx([[], [], [], [], []])
+  it("allows engagement when offerId is null (no Optizmo offer to validate)", async () => {
+    const tx = createTx([[], [], []])
 
     await expect(
       runSendChecks(tx, {
@@ -382,7 +381,7 @@ describe("runSendChecks", () => {
         categoryId: "cat-1",
         now,
       })
-    ).resolves.toBe("missing_unsubscribe_url")
+    ).resolves.toBeNull()
   })
 
   it("returns suppressed for engagement Optizmo without checking opt-out first", async () => {
@@ -432,7 +431,7 @@ describe("runSendChecks", () => {
         categoryId: "cat-1",
         now,
       })
-    ).resolves.toBe("opted_out")
+    ).resolves.toBeNull()
   })
 
   it("returns recipient_bounced from recipient status without needing suppressions", async () => {
@@ -563,7 +562,6 @@ describe("runSendChecks", () => {
   it("uses the global frequency cap when no category cap exists", async () => {
     const tx = createTx([
       OFFER_WITH_UNSUB,
-      [],
       [],
       [],
       [],

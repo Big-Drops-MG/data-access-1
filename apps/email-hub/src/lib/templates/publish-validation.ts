@@ -54,10 +54,6 @@ export async function validateTemplateForPublishing(
     throw publishRenderError(error)
   }
 
-  if (input.categoryKind === "transactional") {
-    return
-  }
-
   const bodyTags = new Set(extractMergeTagNames(input.bodySource))
   const details: AppErrorDetail[] = [
     complianceDetail(
@@ -68,14 +64,18 @@ export async function validateTemplateForPublishing(
       "TEMPLATE_UNSUBSCRIBE_TAG_MISSING",
       "TEMPLATE_UNSUBSCRIBE_TAG_INVALID"
     ),
-    complianceDetail(
-      bodyTags,
-      rendered,
-      POSTAL_ADDRESS_MERGE_TAG,
-      TAG_POSTAL_ADDRESS,
-      "TEMPLATE_POSTAL_ADDRESS_TAG_MISSING",
-      "TEMPLATE_POSTAL_ADDRESS_TAG_INVALID"
-    ),
+    ...(input.categoryKind === "transactional"
+      ? []
+      : [
+          complianceDetail(
+            bodyTags,
+            rendered,
+            POSTAL_ADDRESS_MERGE_TAG,
+            TAG_POSTAL_ADDRESS,
+            "TEMPLATE_POSTAL_ADDRESS_TAG_MISSING",
+            "TEMPLATE_POSTAL_ADDRESS_TAG_INVALID"
+          ),
+        ]),
   ].filter((detail): detail is AppErrorDetail => detail !== null)
 
   if (details.length > 0) {

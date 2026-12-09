@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm"
 
-import { sender } from "@workspace/db"
+import { offer, sender } from "@workspace/db"
 import { getDb } from "@workspace/db/client"
 import {
   TemplateRenderError,
@@ -10,6 +10,7 @@ import {
   AppError,
   extractMergeTagNames,
   resolveEmailRoute,
+  resolveUnsubscribeOrigin,
   type TriggerEmailType,
 } from "@workspace/shared"
 
@@ -43,15 +44,16 @@ export type PreviewTemplateResult = {
 export async function previewTemplate(
   input: PreviewTemplateInput
 ): Promise<PreviewTemplateResult> {
-  const postalAddress = await resolvePreviewPostalAddress(
-    input.emailType,
-    input.offerId ?? null
-  )
+  const [postalAddress, resolvedUnsubscribeUrl] = await Promise.all([
+    resolvePreviewPostalAddress(input.emailType, input.offerId ?? null),
+    resolvePreviewUnsubscribeUrl(input.offerId ?? null),
+  ])
   const tagNames = extractMergeTagNames(input.subject, input.bodySource)
   const mergeData: Record<string, string> = {
     ...PREVIEW_SAMPLE_MERGE,
     ...(input.mergeData ?? {}),
     postal_address: postalAddress,
+    unsubscribe_url: resolvedUnsubscribeUrl,
   }
   const missing: string[] = []
   for (const name of tagNames) {
@@ -67,7 +69,7 @@ export async function previewTemplate(
       source: input.bodySource,
       subject: input.subject,
       mergeData,
-      unsubscribeUrl: PREVIEW_UNSUBSCRIBE_URL,
+      unsubscribeUrl: resolvedUnsubscribeUrl,
       postalAddress,
     })
     return {
@@ -116,4 +118,35 @@ async function resolvePreviewPostalAddress(
 
   const postal = fromSender?.postalAddress?.trim()
   return postal && postal.length > 0 ? postal : PREVIEW_POSTAL_ADDRESS
+}
+
+async function resolvePreviewUnsubscribeUrl(
+  offerId: string | null
+): Promise<string> {
+  if (!offerId) {
+    return PREVIEW_UNSUBSCRIBE_URL
+  }
+
+  const db = getDb()
+  const [row] = await db
+    .select({
+      unsubscribeMode: offer.unsubscribeMode,
+      unsubscribeUrl: offer.unsubscribeUrl,
+    })
+    .from(offer)
+    .where(eq(offer.id, offerId))
+    .limit(1)
+
+  if (!row) {
+    return PREVIEW_UNSUBSCRIBE_URL
+  }
+
+  if (row.unsubscribeMode === "optizmo") {
+    const url = row.unsubscribeUrl?.trim()
+    return url && url.length > 0 ? url : PREVIEW_UNSUBSCRIBE_URL
+  }
+
+  const origin = await resolveUnsubscribeOrigin(db, process.env.BETTER_AUTH_URL)
+  const cleanOrigin = (origin ?? "https://hub.example.com").replace(/\/+$/, "")
+  return `${cleanOrigin}/unsubscribe/preview-token`
 }
