@@ -29,6 +29,17 @@ export const sendStatus = pgEnum("send_status", [
   "failed",
 ])
 
+export const sendAudienceScope = pgEnum("send_audience_scope", [
+  "lead",
+  "seed",
+  "both",
+])
+
+export const sendVolumeMode = pgEnum("send_volume_mode", [
+  "percent",
+  "absolute",
+])
+
 export const send = pgTable(
   "send",
   {
@@ -51,6 +62,13 @@ export const send = pgTable(
       withTimezone: true,
       mode: "date",
     }).notNull(),
+    audienceScope: sendAudienceScope("audience_scope")
+      .notNull()
+      .default("lead"),
+    volumeMode: sendVolumeMode("volume_mode").notNull().default("percent"),
+    volumeValue: integer("volume_value").notNull().default(100),
+    seedVolumeMode: sendVolumeMode("seed_volume_mode"),
+    seedVolumeValue: integer("seed_volume_value"),
     status: sendStatus("status").notNull(),
     dispatchStartedAt: timestamp("dispatch_started_at", {
       withTimezone: true,
@@ -75,6 +93,23 @@ export const send = pgTable(
     index("send_status_scheduled_for_idx").on(table.status, table.scheduledFor),
     index("send_category_id_idx").on(table.categoryId),
     check("send_version_positive", sql`${table.version} > 0`),
+    check("send_volume_value_positive", sql`${table.volumeValue} > 0`),
+    check(
+      "send_volume_percent_max",
+      sql`${table.volumeMode} <> 'percent' OR ${table.volumeValue} <= 100`
+    ),
+    check(
+      "send_seed_volume_value_positive",
+      sql`${table.seedVolumeValue} IS NULL OR ${table.seedVolumeValue} > 0`
+    ),
+    check(
+      "send_seed_volume_percent_max",
+      sql`${table.seedVolumeMode} IS NULL OR ${table.seedVolumeMode} <> 'percent' OR ${table.seedVolumeValue} <= 100`
+    ),
+    check(
+      "send_seed_volume_both_required",
+      sql`(${table.audienceScope} <> 'both' AND ${table.seedVolumeMode} IS NULL AND ${table.seedVolumeValue} IS NULL) OR (${table.audienceScope} = 'both' AND ${table.seedVolumeMode} IS NOT NULL AND ${table.seedVolumeValue} IS NOT NULL)`
+    ),
   ]
 )
 

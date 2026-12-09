@@ -6,7 +6,7 @@ import { getTableColumns, getTableName } from "drizzle-orm"
 import { getTableConfig } from "drizzle-orm/pg-core"
 import { describe, expect, it } from "vitest"
 
-import { send, sendStatus } from "./send.js"
+import { send, sendAudienceScope, sendStatus, sendVolumeMode } from "./send.js"
 
 const migrationDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -32,6 +32,13 @@ describe("send schema", () => {
     expect(columns.categoryId.notNull).toBe(true)
     expect(columns.offerId.notNull).toBe(false)
     expect(columns.scheduledFor.notNull).toBe(true)
+    expect(columns.audienceScope.notNull).toBe(true)
+    expect(columns.volumeMode.notNull).toBe(true)
+    expect(columns.volumeValue.notNull).toBe(true)
+    expect(columns.seedVolumeMode.notNull).toBe(false)
+    expect(columns.seedVolumeValue.notNull).toBe(false)
+    expect(sendAudienceScope.enumValues).toEqual(["lead", "seed", "both"])
+    expect(sendVolumeMode.enumValues).toEqual(["percent", "absolute"])
     expect(columns.version.notNull).toBe(true)
     expect(columns.status.notNull).toBe(true)
 
@@ -78,6 +85,38 @@ describe("send schema", () => {
     expect(sql).toContain("send can only be edited while status is draft")
     expect(sql).toContain('DROP TRIGGER IF EXISTS "send_only_while_scheduled"')
     expect(sql).toContain('CREATE TRIGGER "send_only_while_draft"')
+    expect(sql.toLowerCase()).not.toContain("delete from")
+    expect(sql.toLowerCase()).not.toContain("truncate")
+  })
+
+  it("migration adds audience scope and volume fields", () => {
+    const sql = readFileSync(
+      path.join(migrationDir, "0026_send_audience_volume.sql"),
+      "utf8"
+    )
+    expect(sql).toContain('CREATE TYPE "public"."send_audience_scope"')
+    expect(sql).toContain('CREATE TYPE "public"."send_volume_mode"')
+    expect(sql).toContain('ADD COLUMN "audience_scope"')
+    expect(sql).toContain('ADD COLUMN "volume_mode"')
+    expect(sql).toContain('ADD COLUMN "volume_value"')
+    expect(sql).toContain(
+      "NEW.audience_scope IS DISTINCT FROM OLD.audience_scope"
+    )
+    expect(sql.toLowerCase()).not.toContain("delete from")
+    expect(sql.toLowerCase()).not.toContain("truncate")
+  })
+
+  it("migration adds seed volume fields for both audiences", () => {
+    const sql = readFileSync(
+      path.join(migrationDir, "0027_send_seed_volume.sql"),
+      "utf8"
+    )
+    expect(sql).toContain('ADD COLUMN "seed_volume_mode"')
+    expect(sql).toContain('ADD COLUMN "seed_volume_value"')
+    expect(sql).toContain("send_seed_volume_both_required")
+    expect(sql).toContain(
+      "NEW.seed_volume_mode IS DISTINCT FROM OLD.seed_volume_mode"
+    )
     expect(sql.toLowerCase()).not.toContain("delete from")
     expect(sql.toLowerCase()).not.toContain("truncate")
   })

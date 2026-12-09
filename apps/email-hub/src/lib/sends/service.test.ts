@@ -157,6 +157,11 @@ function sendRow(
     offerId: overrides.offerId === undefined ? null : overrides.offerId,
     scheduledFor:
       overrides.scheduledFor ?? new Date(clock.getTime() + 30 * 60_000),
+    audienceScope: "lead" as const,
+    volumeMode: "percent" as const,
+    volumeValue: 100,
+    seedVolumeMode: null,
+    seedVolumeValue: null,
     status: overrides.status ?? "draft",
     dispatchStartedAt: null,
     completedAt: null,

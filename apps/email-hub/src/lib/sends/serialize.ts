@@ -40,6 +40,11 @@ export type SendJson = {
   offer_name: string | null
   offer_external_ref: string | null
   scheduled_for: string
+  audience_scope: Send["audienceScope"]
+  volume_mode: Send["volumeMode"]
+  volume_value: number
+  seed_volume_mode: Send["seedVolumeMode"]
+  seed_volume_value: number | null
   status: Send["status"]
   dispatch_started_at: string | null
   completed_at: string | null
@@ -97,6 +102,11 @@ export function serializeSend(
     offer_name: display.offerName ?? null,
     offer_external_ref: display.offerExternalRef ?? null,
     scheduled_for: isoUtc(row.scheduledFor),
+    audience_scope: row.audienceScope,
+    volume_mode: row.volumeMode,
+    volume_value: row.volumeValue,
+    seed_volume_mode: row.seedVolumeMode,
+    seed_volume_value: row.seedVolumeValue,
     status: row.status,
     dispatch_started_at: row.dispatchStartedAt
       ? isoUtc(row.dispatchStartedAt)

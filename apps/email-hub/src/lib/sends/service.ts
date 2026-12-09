@@ -62,6 +62,11 @@ export type SendConfigInput = {
   categoryId: string
   offerId?: string | null
   scheduledFor: Date
+  audienceScope?: Send["audienceScope"]
+  volumeMode?: Send["volumeMode"]
+  volumeValue?: number
+  seedVolumeMode?: Send["seedVolumeMode"]
+  seedVolumeValue?: number | null
 }
 
 export type UpdateSendInput = {
@@ -72,6 +77,11 @@ export type UpdateSendInput = {
   categoryId?: string
   offerId?: string | null
   scheduledFor?: Date
+  audienceScope?: Send["audienceScope"]
+  volumeMode?: Send["volumeMode"]
+  volumeValue?: number
+  seedVolumeMode?: Send["seedVolumeMode"]
+  seedVolumeValue?: number | null
 }
 
 type SendConfig = {
@@ -659,6 +669,17 @@ export async function createSend(
         categoryId: config.categoryId,
         offerId: config.offerId,
         scheduledFor: config.scheduledFor,
+        audienceScope: input.audienceScope ?? "lead",
+        volumeMode: input.volumeMode ?? "percent",
+        volumeValue: input.volumeValue ?? 100,
+        seedVolumeMode:
+          input.audienceScope === "both"
+            ? (input.seedVolumeMode ?? "percent")
+            : null,
+        seedVolumeValue:
+          input.audienceScope === "both"
+            ? (input.seedVolumeValue ?? 100)
+            : null,
         status: "draft",
         version: 1,
         createdBy: actor.userId,
@@ -724,6 +745,29 @@ export async function updateSend(
         categoryId: next.categoryId,
         offerId: next.offerId,
         scheduledFor: next.scheduledFor,
+        audienceScope: input.audienceScope ?? before.audienceScope,
+        volumeMode: input.volumeMode ?? before.volumeMode,
+        volumeValue: input.volumeValue ?? before.volumeValue,
+        seedVolumeMode: (() => {
+          const scope = input.audienceScope ?? before.audienceScope
+          if (scope !== "both") {
+            return null
+          }
+          if (input.seedVolumeMode !== undefined) {
+            return input.seedVolumeMode
+          }
+          return before.seedVolumeMode ?? "percent"
+        })(),
+        seedVolumeValue: (() => {
+          const scope = input.audienceScope ?? before.audienceScope
+          if (scope !== "both") {
+            return null
+          }
+          if (input.seedVolumeValue !== undefined) {
+            return input.seedVolumeValue
+          }
+          return before.seedVolumeValue ?? 100
+        })(),
         version: before.version + 1,
         updatedAt: now,
       })
