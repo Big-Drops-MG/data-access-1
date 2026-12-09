@@ -53,13 +53,14 @@ describe("proxy request ids", () => {
     )
     expect(invalid.headers.get("x-request-id")).toMatch(UUID)
 
+    const oversizedId = `a${"b".repeat(200)}`
     const oversized = proxy(
       new NextRequest("http://localhost/api/health", {
-        headers: { "x-request-id": `a${"b".repeat(200)}` },
+        headers: { "x-request-id": oversizedId },
       })
     )
     expect(oversized.headers.get("x-request-id")).toMatch(UUID)
-    expect(oversized.headers.get("x-request-id")).not.toContain("bbb")
+    expect(oversized.headers.get("x-request-id")).not.toBe(oversizedId)
   })
 })
 
