@@ -9,6 +9,7 @@ vi.mock("./audit.js", () => ({
 }))
 
 import {
+  applyOfferUnsubscribe,
   applyUnsubscribe,
   LIST_UNSUBSCRIBE_ONE_CLICK_BODY,
   parseUnsubscribeRequestBody,
@@ -309,5 +310,152 @@ describe("applyUnsubscribe", () => {
     await expect(
       applyUnsubscribe(db, { messageId: MESSAGE_ID, scope: "all" })
     ).resolves.toEqual({ status: "not_found" })
+  })
+})
+
+describe("applyOfferUnsubscribe", () => {
+  const OFFER_ID = "01900000-0000-7000-8000-000000000050"
+  const SEND_ID = "01900000-0000-7000-8000-000000000051"
+  const ENTRY_ID = "01900000-0000-7000-8000-000000000052"
+
+  function offerDb(selectQueue: unknown[][], insertReturning: unknown[] = []) {
+    const queue = [...selectQueue]
+    const inserts: Record<string, unknown>[] = []
+    const db = {
+      select() {
+        const chain = {
+          from() {
+            return chain
+          },
+          where() {
+            const rows = (queue.shift() ?? []) as unknown[]
+            return thenableRows(rows)
+          },
+        }
+        return chain
+      },
+      insert() {
+        return {
+          values(row: Record<string, unknown>) {
+            inserts.push(row)
+            return {
+              onConflictDoNothing() {
+                return {
+                  returning: async () => insertReturning,
+                }
+              },
+            }
+          },
+        }
+      },
+    }
+    return { db: db as unknown as Database, inserts }
+  }
+
+  beforeEach(() => {
+    writeAudit.mockReset()
+    writeAudit.mockResolvedValue(undefined)
+  })
+
+  it("returns not_found when recipient or offer is missing", async () => {
+    const missingRecipient = offerDb([[]])
+    await expect(
+      applyOfferUnsubscribe(missingRecipient.db, {
+        recipientId: RECIPIENT_ID,
+        offerId: OFFER_ID,
+      })
+    ).resolves.toEqual({ status: "not_found" })
+
+    const missingOffer = offerDb([
+      [{ id: RECIPIENT_ID, emailHash: EMAIL_HASH }],
+      [],
+    ])
+    await expect(
+      applyOfferUnsubscribe(missingOffer.db, {
+        recipientId: RECIPIENT_ID,
+        offerId: OFFER_ID,
+      })
+    ).resolves.toEqual({ status: "not_found" })
+  })
+
+  it("returns idempotently when an offer suppression already exists", async () => {
+    const { db, inserts } = offerDb([
+      [{ id: RECIPIENT_ID, emailHash: EMAIL_HASH }],
+      [{ id: OFFER_ID }],
+      [{ id: ENTRY_ID }],
+    ])
+    await expect(
+      applyOfferUnsubscribe(db, {
+        recipientId: RECIPIENT_ID,
+        offerId: OFFER_ID,
+      })
+    ).resolves.toEqual({
+      status: "applied",
+      recipientId: RECIPIENT_ID,
+      offerId: OFFER_ID,
+      suppressionEntryId: ENTRY_ID,
+      created: false,
+    })
+    expect(inserts).toHaveLength(0)
+    expect(writeAudit).not.toHaveBeenCalled()
+  })
+
+  it("inserts an offer-scoped custom_unsubscribe suppression and writes audit", async () => {
+    const { db, inserts } = offerDb(
+      [
+        [{ id: RECIPIENT_ID, emailHash: EMAIL_HASH }],
+        [{ id: OFFER_ID }],
+        [],
+      ],
+      [{ id: ENTRY_ID }]
+    )
+    await expect(
+      applyOfferUnsubscribe(db, {
+        recipientId: RECIPIENT_ID,
+        offerId: OFFER_ID,
+        sendId: SEND_ID,
+        requestId: "req-1",
+        ip: "127.0.0.1",
+        userAgent: "TestAgent",
+      })
+    ).resolves.toEqual({
+      status: "applied",
+      recipientId: RECIPIENT_ID,
+      offerId: OFFER_ID,
+      suppressionEntryId: ENTRY_ID,
+      created: true,
+    })
+    expect(inserts[0]).toMatchObject({
+      scope: "offer",
+      offerId: OFFER_ID,
+      source: "custom_unsubscribe",
+      reason: `send:${SEND_ID}`,
+    })
+    expect(writeAudit).toHaveBeenCalledTimes(1)
+  })
+
+  it("handles concurrent insert conflicts without writing duplicate audit", async () => {
+    const { db } = offerDb(
+      [
+        [{ id: RECIPIENT_ID, emailHash: EMAIL_HASH }],
+        [{ id: OFFER_ID }],
+        [],
+        [{ id: ENTRY_ID }],
+      ],
+      []
+    )
+    await expect(
+      applyOfferUnsubscribe(db, {
+        recipientId: RECIPIENT_ID,
+        offerId: OFFER_ID,
+      })
+    ).resolves.toEqual({
+      status: "applied",
+      recipientId: RECIPIENT_ID,
+      offerId: OFFER_ID,
+      suppressionEntryId: ENTRY_ID,
+      created: false,
+    })
+    expect(writeAudit).not.toHaveBeenCalled()
   })
 })
