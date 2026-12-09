@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { InfoIcon } from "lucide-react"
 import Link from "next/link"
 import { useState } from "react"
+import type { Path, PathValue } from "react-hook-form"
 import { toast } from "sonner"
 
 import { appCardHeaderClass } from "@/components/app/card-styles"
@@ -383,9 +384,9 @@ export function SendForm({
   const pending = submit.isPending
   const controlsDisabled = pending || mutationDisabled.disabled
 
-  function setField<K extends keyof SendFormValues>(
+  function setField<K extends Path<SendFormValues>>(
     key: K,
-    value: SendFormValues[K]
+    value: PathValue<SendFormValues, K>
   ) {
     form.setValue(key, value, {
       shouldDirty: true,
