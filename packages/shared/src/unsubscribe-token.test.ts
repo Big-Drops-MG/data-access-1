@@ -194,5 +194,71 @@ describe("unsubscribe tokens", () => {
       now: NOW,
     })
     expect(url).toMatch(/^https:\/\/hub\.example\.com\/api\/u\/v2\./)
+
+    const pageUrl = buildOfferUnsubscribeUrl({
+      origin: "https://hub.example.com",
+      secret: SECRET,
+      recipientId,
+      offerId,
+      now: NOW,
+    })
+    expect(pageUrl).toMatch(/^https:\/\/hub\.example\.com\/unsubscribe\/v2\./)
+
+    expect(() =>
+      buildOfferUnsubscribeUrl({
+        origin: "",
+        secret: SECRET,
+        recipientId,
+        offerId,
+      })
+    ).toThrow(/Hub unsubscribe origin or secret is not configured/)
+    expect(() =>
+      buildOfferUnsubscribeUrl({
+        origin: "ftp://hub.example.com",
+        secret: SECRET,
+        recipientId,
+        offerId,
+      })
+    ).toThrow(/Hub unsubscribe origin must be an http\(s\) URL/)
+    expect(() =>
+      signOfferUnsubscribeToken(SECRET, {
+        recipientId: "bad",
+        offerId,
+      })
+    ).toThrow(/Invalid recipient id/)
+    expect(() =>
+      signOfferUnsubscribeToken(SECRET, {
+        recipientId,
+        offerId: "bad",
+      })
+    ).toThrow(/Invalid offer id/)
+    expect(() =>
+      signOfferUnsubscribeToken(SECRET, {
+        recipientId,
+        offerId,
+        sendId: "bad",
+      })
+    ).toThrow(/Invalid send id/)
+    expect(
+      verifyUnsubscribeToken(SECRET, `v2.${recipientId}.${offerId}.-.0.mac`)
+    ).toEqual({ status: "invalid" })
+    expect(
+      verifyUnsubscribeToken(
+        SECRET,
+        `v2.${recipientId}.${offerId}.bad-send.1700000000.mac`
+      )
+    ).toEqual({ status: "invalid" })
+    expect(
+      verifyUnsubscribeToken(
+        SECRET,
+        `v2.bad-recipient.${offerId}.-.1700000000.mac`
+      )
+    ).toEqual({ status: "invalid" })
+    expect(
+      verifyUnsubscribeToken(
+        SECRET,
+        `v2.${recipientId}.bad-offer.-.1700000000.mac`
+      )
+    ).toEqual({ status: "invalid" })
   })
 })
