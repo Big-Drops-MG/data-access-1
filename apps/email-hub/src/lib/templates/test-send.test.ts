@@ -24,6 +24,7 @@ const templateId = "019a0000-0000-7000-8000-0000000000aa"
 const versionId = "019a0000-0000-7000-8000-0000000000bb"
 const messageId = "019a0000-0000-7000-8000-0000000000cc"
 const userId = "019a0000-0000-7000-8000-000000000001"
+const offerId = "019a0000-0000-7000-8000-0000000000dd"
 
 function query(result: unknown) {
   const q: Record<string, unknown> = {}
@@ -36,6 +37,29 @@ function query(result: unknown) {
     onRejected?: (reason: unknown) => unknown
   ) => Promise.resolve(result).then(onFulfilled, onRejected)
   return q
+}
+
+function activeTemplateDb() {
+  const onConflictDoNothing = vi.fn().mockResolvedValue(undefined)
+  const values = vi.fn(() => ({ onConflictDoNothing }))
+  const insert = vi.fn(() => ({ values }))
+  return {
+    db: {
+      select: vi.fn(() =>
+        query([
+          {
+            id: templateId,
+            emailType: "thank_you",
+            status: "active",
+            versionId,
+          },
+        ])
+      ),
+      insert,
+    },
+    insert,
+    values,
+  }
 }
 
 function message(
@@ -219,6 +243,72 @@ describe("sendTemplateTest", () => {
       { userId }
     )
     expect(result.httpStatus).toBe(200)
+  })
+
+  it("sends to the signed-in address and does not store it", async () => {
+    const { db, insert } = activeTemplateDb()
+    getDb.mockReturnValue(db)
+    triggerEmail.mockResolvedValue({
+      message: message("queued"),
+      created: true,
+      recipient: {},
+    })
+
+    await sendTemplateTest(
+      {
+        templateId,
+        versionId,
+        offerId,
+        email: "Me@Example.com",
+        persistRecipient: false,
+      },
+      { userId }
+    )
+
+    expect(triggerEmail).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        email: "me@example.com",
+        emailType: "thank_you",
+        offerId,
+        environment: "test",
+      }),
+      expect.anything()
+    )
+    expect(insert).not.toHaveBeenCalled()
+  })
+
+  it("stores a typed address for that offer and email type", async () => {
+    const { db, values } = activeTemplateDb()
+    getDb.mockReturnValue(db)
+    triggerEmail.mockResolvedValue({
+      message: message("queued"),
+      created: true,
+      recipient: {},
+    })
+
+    await sendTemplateTest(
+      {
+        templateId,
+        versionId,
+        offerId,
+        email: "  Ada@Example.com ",
+        persistRecipient: true,
+      },
+      { userId }
+    )
+
+    expect(triggerEmail).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ email: "ada@example.com", offerId }),
+      expect.anything()
+    )
+    expect(values).toHaveBeenCalledWith({
+      email: "ada@example.com",
+      emailType: "thank_you",
+      offerId,
+      createdBy: userId,
+    })
   })
 
   it("maps skipped and non-queued messages to 409", async () => {

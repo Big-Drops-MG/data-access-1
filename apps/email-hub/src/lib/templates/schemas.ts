@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { paginationSchema, uuidSchema } from "@workspace/shared"
+import { emailSchema, paginationSchema, uuidSchema } from "@workspace/shared"
 
 import { mergeDataSchema } from "@/lib/ext-emails/schemas"
 
@@ -64,7 +64,25 @@ export const testSendTemplateBodySchema = z
     offer_id: uuidSchema.nullable().optional(),
     idempotency_key: z.string().trim().min(1).max(200).optional(),
     merge_data: mergeDataSchema.optional(),
+    email: emailSchema.optional(),
+    to_self: z.literal(true).optional(),
   })
   .strict()
+  .superRefine((value, ctx) => {
+    if (value.to_self && value.email) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["email"],
+        message: "Send test to me does not take another address",
+      })
+    }
+  })
 
 export const templateIdParamSchema = uuidSchema
+
+export const templateTestRecipientQuerySchema = z
+  .object({
+    email_type: emailTypeSchema,
+    offer_id: uuidSchema.optional(),
+  })
+  .strict()

@@ -2,7 +2,7 @@
 
 Status: IMPLEMENTED
 
-Publish refuses a template version that cannot render, and refuses a non-transactional category when the body does not contain live unsubscribe and postal-address merge tags. `POST /api/templates/{id}/test-send` queues a message through the existing `triggerEmail` path to the signed-in user's email with `environment` `test`.
+Publish refuses a template version that cannot render, and refuses a non-transactional category when the body does not contain live unsubscribe and postal-address merge tags. `POST /api/templates/{id}/test-send` queues a message through the existing `triggerEmail` path with `environment` `test`. The recipient is the optional body `email`, or the signed-in user's email when that field is omitted.
 
 This repository has no workspace or tenant column. Staff session role checks are the authorization boundary. There is no separate test-mail transport.
 
@@ -87,13 +87,14 @@ Body:
   "version_id": "<uuidv7>",
   "offer_id": null,
   "idempotency_key": "optional",
-  "merge_data": {}
+  "merge_data": {},
+  "email": "optional@example.com"
 }
 ```
 
 `version_id` is required, so the server does not pick a draft or the published version on its own. Draft versions are allowed. Archived templates are `409`. Unknown template or version is `404`.
 
-The recipient is `session.email` from the staff session, checked with `emailSchema`. The body is strict, so `to`, `email`, `recipient`, and `environment` are rejected. `environment` is set in the server call as `"test"`. It is not read from `NODE_ENV`.
+The recipient is `email` from the body when present, otherwise `session.email` from the staff session. Both are checked with `emailSchema`. The body is strict, so `to`, `recipient`, and `environment` are rejected. `environment` is set in the server call as `"test"`. It is not read from `NODE_ENV`.
 
 The template's `email_type` is passed to `triggerEmail`. Optional `offer_id` selects the offer route; omitted means the default route. The active route supplies the sender. `templateVersionId` tells `triggerEmail` to queue that version instead of the route's current version. Production callers omit it and keep the previous route behavior. There is no second queue producer: the handler uses `createEnqueueSendEmail(getSendEmailQueue())`.
 

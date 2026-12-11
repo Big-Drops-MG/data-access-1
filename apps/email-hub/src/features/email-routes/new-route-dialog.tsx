@@ -247,9 +247,9 @@ function NewRouteForm({ defaultOfferId = null, onClose }: NewRouteFormProps) {
             New route
           </AlertDialogTitle>
           <AlertDialogDescription className="min-w-0 text-sm leading-relaxed text-pretty text-fg-muted">
-            Only one active route can exist for each email type and offer. Use
-            No offer for the default thank-you / feedback route used by test
-            send.
+            Only one active route can exist for each email type and offer. Test
+            send uses the offer selected in the top bar, then a No offer route
+            if that offer has none.
           </AlertDialogDescription>
         </AlertDialogHeader>
 
@@ -289,7 +289,7 @@ function NewRouteForm({ defaultOfferId = null, onClose }: NewRouteFormProps) {
           <FormField
             id="new-route-offer"
             label="Offer"
-            description="Leave as No offer for the default route (required for template test send)."
+            description="Leave as No offer only for the fallback route. Test send uses the offer selected in the top bar."
             required
             className="gap-1.5"
             testIdPrefix="new-route"

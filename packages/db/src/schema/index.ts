@@ -116,6 +116,11 @@ export type {
 } from "./suppression-sync-run.js"
 export { template, templateStatus, templateVersion } from "./template.js"
 export type { Template, TemplateVersion } from "./template.js"
+export { templateTestRecipient } from "./template-test-recipient.js"
+export type {
+  NewTemplateTestRecipient,
+  TemplateTestRecipient,
+} from "./template-test-recipient.js"
 export { trustedDevice } from "./trusted-device.js"
 export type { TrustedDevice } from "./trusted-device.js"
 export {

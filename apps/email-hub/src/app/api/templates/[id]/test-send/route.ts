@@ -14,8 +14,9 @@ type RouteContext = {
 }
 
 /**
- * POST /api/templates/{id}/test-send — queue a test message to the
- * authenticated user with environment=test.
+ * POST /api/templates/{id}/test-send — queue a test message with
+ * environment=test. The recipient is body.email when present, otherwise
+ * the authenticated user.
  */
 async function handlePost(
   request: Request,
@@ -36,7 +37,8 @@ async function handlePost(
       offerId: body.offer_id ?? null,
       idempotencyKey: body.idempotency_key,
       mergeData: body.merge_data,
-      email: session.email,
+      email: body.to_self ? session.email : (body.email ?? session.email),
+      persistRecipient: !body.to_self && body.email !== undefined,
     },
     {
       userId: session.id,
