@@ -75,15 +75,91 @@ describe("POST /api/templates/{id}/test-send", () => {
         versionId,
         email: "a@example.com",
         offerId: null,
+        persistRecipient: false,
       }),
       expect.objectContaining({ userId: session("operator").id })
     )
   })
 
-  it("rejects a body that names a recipient", async () => {
+  it("forwards the selected offer so the offer route is used", async () => {
+    const offerId = "019a0000-0000-7000-8000-0000000000dd"
+    getSession.mockResolvedValue(session("operator"))
+    sendTemplateTest.mockResolvedValue({
+      message_id: "019a0000-0000-7000-8000-0000000000cc",
+      status: "queued",
+      environment: "test",
+      httpStatus: 202,
+    })
+    const response = await POST(
+      request({
+        version_id: versionId,
+        offer_id: offerId,
+      }),
+      { params: Promise.resolve({ id: templateId }) }
+    )
+    expect(response.status).toBe(202)
+    expect(sendTemplateTest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        offerId,
+        templateId,
+        versionId,
+      }),
+      expect.objectContaining({ userId: session("operator").id })
+    )
+  })
+
+  it("queues to the email in the body when one is given", async () => {
+    getSession.mockResolvedValue(session("operator"))
+    sendTemplateTest.mockResolvedValue({
+      message_id: "019a0000-0000-7000-8000-0000000000cc",
+      status: "queued",
+      environment: "test",
+      httpStatus: 202,
+    })
+    const response = await POST(
+      request({ version_id: versionId, email: "Other@Example.com" }),
+      { params: Promise.resolve({ id: templateId }) }
+    )
+    expect(response.status).toBe(202)
+    expect(sendTemplateTest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        templateId,
+        versionId,
+        email: "other@example.com",
+        persistRecipient: true,
+      }),
+      expect.objectContaining({ userId: session("operator").id })
+    )
+  })
+
+  it("sends to the signed-in user when to_self is set and does not store that address", async () => {
+    getSession.mockResolvedValue(session("operator"))
+    sendTemplateTest.mockResolvedValue({
+      message_id: "019a0000-0000-7000-8000-0000000000cc",
+      status: "queued",
+      environment: "test",
+      httpStatus: 202,
+    })
+    const response = await POST(
+      request({ version_id: versionId, to_self: true }),
+      { params: Promise.resolve({ id: templateId }) }
+    )
+    expect(response.status).toBe(202)
+    expect(sendTemplateTest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        templateId,
+        versionId,
+        email: "a@example.com",
+        persistRecipient: false,
+      }),
+      expect.objectContaining({ userId: session("operator").id })
+    )
+  })
+
+  it("rejects a body that sets environment", async () => {
     getSession.mockResolvedValue(session("operator"))
     const response = await POST(
-      request({ version_id: versionId, email: "other@example.com" }),
+      request({ version_id: versionId, environment: "test" }),
       { params: Promise.resolve({ id: templateId }) }
     )
     expect(response.status).toBe(422)

@@ -121,6 +121,24 @@ export function publishTemplateVersion(
   )
 }
 
+export type TemplateTestRecipient = {
+  id: string
+  email: string
+}
+
+export function fetchTemplateTestRecipients(input: {
+  email_type: EmailType
+  offer_id?: string | null
+}): Promise<{ data: TemplateTestRecipient[] }> {
+  const search = new URLSearchParams({ email_type: input.email_type })
+  if (input.offer_id) {
+    search.set("offer_id", input.offer_id)
+  }
+  return apiJson<{ data: TemplateTestRecipient[] }>(
+    `/api/templates/test-recipients?${search.toString()}`
+  )
+}
+
 export type TestSendResult = {
   message_id: string
   status: string
@@ -131,7 +149,9 @@ export function testSendTemplate(
   templateId: string,
   versionId: string,
   mergeData?: Record<string, string>,
-  offerId?: string | null
+  offerId?: string | null,
+  email?: string,
+  toSelf?: boolean
 ): Promise<TestSendResult> {
   return apiJson<TestSendResult>(
     `/api/templates/${encodeURIComponent(templateId)}/test-send`,
@@ -142,6 +162,8 @@ export function testSendTemplate(
         version_id: versionId,
         ...(offerId ? { offer_id: offerId } : {}),
         ...(mergeData ? { merge_data: mergeData } : {}),
+        ...(toSelf ? { to_self: true } : {}),
+        ...(!toSelf && email ? { email } : {}),
       }),
     }
   )

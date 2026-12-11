@@ -35,6 +35,7 @@ import {
   PREVIEW_SAMPLE_MERGE,
   publishBlockMessage,
 } from "@/features/templates/merge-tags"
+import { SendTestDialog } from "@/features/templates/send-test-dialog"
 import { TemplatePreviewFrame } from "@/features/templates/template-preview-frame"
 import { templatePublishLabel } from "@/features/templates/template-status"
 import {
@@ -188,7 +189,7 @@ export function TemplateEditorPage({
   const router = useRouter()
   const queryClient = useQueryClient()
   const mutationDisabled = useMutationDisabledProps()
-  const { selectedOfferId } = useOfferSelection()
+  const { selectedOfferId, selectedOffer } = useOfferSelection()
 
   const detailQuery = useQuery({
     ...detailQueryOptions("templates", templateId ?? "", () =>
@@ -224,6 +225,7 @@ export function TemplateEditorPage({
     null
   )
   const [previewHtml, setPreviewHtml] = useState<string | null>(null)
+  const [testSendOpen, setTestSendOpen] = useState(false)
   const activeVersionId = selectedVersionId ?? defaultVersionId
   const activeVersion =
     template?.versions.find((item) => item.id === activeVersionId) ?? null
@@ -483,33 +485,71 @@ export function TemplateEditorPage({
   })
 
   const testSendMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (target: { toSelf: true } | { emails: string[] }) => {
       if (!templateId || !activeVersionId) {
         throw new Error("Save a version before sending a test")
       }
-      return testSendTemplate(
-        templateId,
-        activeVersionId,
-        PREVIEW_SAMPLE_MERGE,
-        selectedOfferId
-      )
+      if ("toSelf" in target) {
+        await testSendTemplate(
+          templateId,
+          activeVersionId,
+          PREVIEW_SAMPLE_MERGE,
+          selectedOfferId,
+          undefined,
+          true
+        )
+        return { count: 1, label: operatorEmail?.trim() || null }
+      }
+      const targets = [
+        ...new Set(target.emails.map((value) => value.trim()).filter(Boolean)),
+      ]
+      for (const email of targets) {
+        await testSendTemplate(
+          templateId,
+          activeVersionId,
+          PREVIEW_SAMPLE_MERGE,
+          selectedOfferId,
+          email
+        )
+      }
+      return {
+        count: targets.length,
+        label: targets.length === 1 ? (targets[0] ?? null) : null,
+      }
     },
     meta: { skipConflictDialog: true },
-    onSuccess: () => {
+    onSuccess: (result) => {
+      setTestSendOpen(false)
+      void queryClient.invalidateQueries({
+        queryKey: listQueryKey("template-test-recipients"),
+      })
       toast.success(
-        operatorEmail ? `Test queued for ${operatorEmail}` : "Test email queued"
+        result.count > 1
+          ? `Test queued for ${result.count} addresses`
+          : result.label
+            ? `Test queued for ${result.label}`
+            : "Test email queued"
       )
     },
     onError: (error) => {
+      if (
+        isApiError(error) &&
+        error.details.some((detail) => detail.path === "email")
+      ) {
+        return
+      }
       if (
         isApiError(error) &&
         error.details.some(
           (detail) => detail.path === "route" && detail.message === "no_route"
         )
       ) {
+        const offerLabel = selectedOffer
+          ? `${selectedOffer.external_ref} · ${selectedOffer.name}`
+          : null
         toast.error(
-          selectedOfferId
-            ? "No active email route for this type and the selected offer. Open Email routes and create one for that offer with a published template."
+          offerLabel
+            ? `No active email route for this type on ${offerLabel}. Open Email routes and add one for that offer with a published template.`
             : "No active default email route for this type. Open Email routes, create one with No offer, and use a published template."
         )
         return
@@ -619,10 +659,10 @@ export function TemplateEditorPage({
                   testSendMutation.isPending ||
                   mutationDisabled.disabled
                 }
-                onClick={() => testSendMutation.mutate()}
+                onClick={() => setTestSendOpen(true)}
                 data-testid="template-test-send"
               >
-                Send test to me
+                Test
               </button>
             ) : (
               <button
@@ -631,7 +671,7 @@ export function TemplateEditorPage({
                 disabled
                 data-testid="template-test-send"
               >
-                Send test to me
+                Test
               </button>
             )}
             <Link
@@ -899,6 +939,29 @@ export function TemplateEditorPage({
           />
         </aside>
       </div>
+      {mode === "edit" ? (
+        <SendTestDialog
+          open={testSendOpen}
+          onOpenChange={(open) => {
+            setTestSendOpen(open)
+            if (!open) testSendMutation.reset()
+          }}
+          pending={testSendMutation.isPending}
+          disabled={mutationDisabled.disabled}
+          offerId={selectedOfferId}
+          emailType={template?.email_type ?? null}
+          operatorEmail={operatorEmail}
+          emailError={
+            isApiError(testSendMutation.error)
+              ? (testSendMutation.error.details.find(
+                  (detail) => detail.path === "email"
+                )?.message ?? null)
+              : null
+          }
+          onClearError={() => testSendMutation.reset()}
+          onSend={(target) => testSendMutation.mutate(target)}
+        />
+      ) : null}
     </div>
   )
 }
