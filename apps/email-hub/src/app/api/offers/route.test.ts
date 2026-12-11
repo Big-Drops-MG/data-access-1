@@ -88,7 +88,8 @@ describe("POST /api/offers", () => {
     })
     expect(importOfferFromEverflow).toHaveBeenCalledWith(
       2049,
-      expect.objectContaining({ userId: session("admin").id })
+      expect.objectContaining({ userId: session("admin").id }),
+      expect.anything()
     )
   })
 

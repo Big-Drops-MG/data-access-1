@@ -2,7 +2,6 @@ import {
   frequencyRule,
   message,
   offer,
-  recipientPreference,
   suppressionEntry,
   template,
   templateVersion,
@@ -42,20 +41,32 @@ const TRANSACTIONAL_TYPES = new Set<TriggerEmailType>([
 ])
 
 type SuppressionSource =
-  "optizmo" | "list_unsub" | "feedback_review" | "manual" | "hard_bounce"
+  | "optizmo"
+  | "custom_unsubscribe"
+  | "list_unsub"
+  | "feedback_review"
+  | "complaint"
+  | "manual"
+  | "hard_bounce"
 
 const HARD_OR_COMPLAINT_SOURCES: readonly SuppressionSource[] = [
   "hard_bounce",
   "feedback_review",
+  "complaint",
 ]
-const ENGAGEMENT_SUPPRESSION_SOURCES: readonly SuppressionSource[] = [
+const OFFER_OPTOUT_SUPPRESSION_SOURCES: readonly SuppressionSource[] = [
   "optizmo",
+  "custom_unsubscribe",
   "list_unsub",
   "manual",
 ]
 
 export function isTransactionalEmailType(emailType: TriggerEmailType): boolean {
   return TRANSACTIONAL_TYPES.has(emailType)
+}
+
+export function isThankYouEmailType(emailType: TriggerEmailType): boolean {
+  return emailType === "thank_you"
 }
 
 export function hasUsableOfferUnsubscribeUrl(
@@ -67,9 +78,9 @@ export function hasUsableOfferUnsubscribeUrl(
 export function firstFailedSendCheck(
   facts: SendCheckFacts
 ): SendCheckSkipReason | null {
-  const transactional = isTransactionalEmailType(facts.emailType)
+  const isThankYou = isThankYouEmailType(facts.emailType)
 
-  if (!transactional && facts.missingOfferUnsubscribeUrl) {
+  if (facts.missingOfferUnsubscribeUrl) {
     return "missing_unsubscribe_url"
   }
 
@@ -81,12 +92,8 @@ export function firstFailedSendCheck(
     return "suppressed"
   }
 
-  if (!transactional && facts.engagementSuppressed) {
+  if (!isThankYou && facts.engagementSuppressed) {
     return "suppressed"
-  }
-
-  if (!transactional && facts.categoryOptedOut) {
-    return "opted_out"
   }
 
   if (
@@ -132,27 +139,26 @@ export async function gatherSendCheckFacts(
 ): Promise<SendCheckFacts> {
   const emailHash = input.recipient.emailHash
   const optizmoMd5Hash = md5HashEmail(input.recipient.email)
-  const transactional = isTransactionalEmailType(input.emailType)
+  const isThankYou = isThankYouEmailType(input.emailType)
 
-  const missingOfferUnsubscribeUrl = transactional
-    ? false
-    : await isOfferUnsubscribeUrlMissing(tx, input.offerId)
+  const missingOfferUnsubscribeUrl = await isOfferUnsubscribeUrlMissing(
+    tx,
+    input.offerId
+  )
 
   const hardOrComplaintSuppressed = await hasActiveSuppression(
     tx,
     emailHash,
     HARD_OR_COMPLAINT_SOURCES
   )
-  const engagementSuppressed = transactional
+  const engagementSuppressed = isThankYou
     ? false
-    : await hasEngagementSuppression(
+    : await hasOfferOptOutSuppression(
         tx,
         [emailHash, optizmoMd5Hash],
         input.offerId
       )
-  const categoryOptedOut = transactional
-    ? false
-    : await hasCategoryOptOut(tx, input.recipient.id, input.categoryId)
+  const categoryOptedOut = false
 
   let collisionHit = false
   if (input.emailType === "feedback_request") {
@@ -191,16 +197,23 @@ async function isOfferUnsubscribeUrlMissing(
   offerId: string | null
 ): Promise<boolean> {
   if (!offerId) {
-    return true
+    return false
   }
 
   const [row] = await tx
-    .select({ unsubscribeUrl: offer.unsubscribeUrl })
+    .select({
+      unsubscribeMode: offer.unsubscribeMode,
+      unsubscribeUrl: offer.unsubscribeUrl,
+    })
     .from(offer)
     .where(eq(offer.id, offerId))
     .limit(1)
 
-  return !hasUsableOfferUnsubscribeUrl(row?.unsubscribeUrl)
+  if (!row || row.unsubscribeMode === "custom") {
+    return false
+  }
+
+  return !hasUsableOfferUnsubscribeUrl(row.unsubscribeUrl)
 }
 
 async function hasActiveSuppression(
@@ -223,25 +236,14 @@ async function hasActiveSuppression(
   return row !== undefined
 }
 
-async function hasEngagementSuppression(
+async function hasOfferOptOutSuppression(
   tx: EmailHubTx,
   emailHashes: string[],
   offerId: string | null
 ): Promise<boolean> {
-  const scopeMatch =
-    offerId === null
-      ? or(
-          eq(suppressionEntry.scope, "global"),
-          eq(suppressionEntry.scope, "list_unsub")
-        )
-      : or(
-          eq(suppressionEntry.scope, "global"),
-          eq(suppressionEntry.scope, "list_unsub"),
-          and(
-            eq(suppressionEntry.scope, "offer"),
-            eq(suppressionEntry.offerId, offerId)
-          )
-        )
+  if (offerId === null) {
+    return false
+  }
 
   const [row] = await tx
     .select({ id: suppressionEntry.id })
@@ -250,28 +252,9 @@ async function hasEngagementSuppression(
       and(
         inArray(suppressionEntry.emailHash, emailHashes),
         isNull(suppressionEntry.removedAt),
-        inArray(suppressionEntry.source, ENGAGEMENT_SUPPRESSION_SOURCES),
-        scopeMatch
-      )
-    )
-    .limit(1)
-
-  return row !== undefined
-}
-
-async function hasCategoryOptOut(
-  tx: EmailHubTx,
-  recipientId: string,
-  categoryId: string
-): Promise<boolean> {
-  const [row] = await tx
-    .select({ id: recipientPreference.id })
-    .from(recipientPreference)
-    .where(
-      and(
-        eq(recipientPreference.recipientId, recipientId),
-        eq(recipientPreference.categoryId, categoryId),
-        eq(recipientPreference.optedOut, true)
+        inArray(suppressionEntry.source, OFFER_OPTOUT_SUPPRESSION_SOURCES),
+        eq(suppressionEntry.scope, "offer"),
+        eq(suppressionEntry.offerId, offerId)
       )
     )
     .limit(1)

@@ -1,10 +1,13 @@
 "use client"
 
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { InfoIcon, PlusIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import Link from "next/link"
-import { useState } from "react"
+import { useRef, useState } from "react"
+import { useFieldArray, type Path, type PathValue } from "react-hook-form"
 import { toast } from "sonner"
 
+import { appCardHeaderClass } from "@/components/app/card-styles"
 import { ConfirmDialog } from "@/components/app/confirm-dialog"
 import { EtDateTime } from "@/components/app/et-datetime"
 import { EtDateTimePicker } from "@/components/app/et-datetime-picker"
@@ -22,10 +25,15 @@ import {
   type TemplateRow,
 } from "@/features/sends/api"
 import {
+  AUDIENCE_SCOPE_OPTIONS,
+  UNSUBSCRIBE_MODE_OPTIONS,
+  VOLUME_MODE_OPTIONS,
   buildOfferOptions,
   buildSenderOptions,
   buildTemplateOptions,
+  formatVolumeLabel,
   isScheduleLeadValid,
+  parseCustomHeadersJson,
   sendFormDefaults,
   sendFormSchema,
   toSendPayload,
@@ -54,7 +62,16 @@ import {
 } from "@workspace/ui/components/select"
 import { cn } from "@workspace/ui/lib/utils"
 
-const headingClass = "text-base font-semibold tracking-tight text-fg"
+const headingClass = appCardHeaderClass
+
+const segmentOptionClass = (checked: boolean, disabled: boolean) =>
+  cn(
+    "inline-flex cursor-pointer items-center justify-center rounded-md px-3 text-[13px] font-medium transition-colors",
+    checked
+      ? "bg-fg text-bg shadow-sm"
+      : "text-fg-muted hover:bg-surface/80 hover:text-fg",
+    disabled && "pointer-events-none"
+  )
 
 type SendFormProps = {
   mode: "create" | "edit"
@@ -139,6 +156,118 @@ function OptionSelect({
   )
 }
 
+type VolumeFieldProps = {
+  id: string
+  label: string
+  mode: SendFormValues["volume_mode"]
+  value: number
+  error?: string
+  disabled: boolean
+  descriptionId: string
+  description: string
+  modeGroupName: string
+  testIdPrefix: string
+  onModeChange: (mode: SendFormValues["volume_mode"]) => void
+  onValueChange: (value: number) => void
+}
+
+function VolumeField({
+  id,
+  label,
+  mode,
+  value,
+  error,
+  disabled,
+  descriptionId,
+  description,
+  modeGroupName,
+  testIdPrefix,
+  onModeChange,
+  onValueChange,
+}: VolumeFieldProps) {
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className="block text-sm font-medium text-fg">
+        {label}
+      </label>
+      <div className="flex items-stretch gap-2">
+        <input
+          id={id}
+          type="number"
+          min={1}
+          max={mode === "percent" ? 100 : undefined}
+          step={1}
+          inputMode="numeric"
+          className={cn(
+            sendsFieldControlClass,
+            "min-w-0 flex-1 tabular-nums",
+            disabled && "opacity-50"
+          )}
+          value={Number.isFinite(value) ? value : ""}
+          disabled={disabled}
+          aria-invalid={Boolean(error)}
+          aria-describedby={descriptionId}
+          data-testid={`${testIdPrefix}-value`}
+          onChange={(event) => {
+            const next = event.target.value
+            if (next === "") {
+              onValueChange(Number.NaN)
+              return
+            }
+            onValueChange(Number(next))
+          }}
+        />
+        <div
+          className={cn(
+            "grid shrink-0 grid-cols-2 gap-1 self-stretch rounded-lg border border-border-strong bg-surface-2/40 p-1",
+            disabled && "opacity-50"
+          )}
+          role="radiogroup"
+          aria-label={`${label} unit`}
+          data-testid={`${testIdPrefix}-mode`}
+        >
+          {VOLUME_MODE_OPTIONS.map((option) => {
+            const checked = mode === option.value
+            return (
+              <label
+                key={option.value}
+                className={cn(
+                  segmentOptionClass(checked, disabled),
+                  "min-w-[3.25rem]"
+                )}
+              >
+                <input
+                  type="radio"
+                  name={modeGroupName}
+                  value={option.value}
+                  className="sr-only"
+                  checked={checked}
+                  disabled={disabled}
+                  onChange={() => onModeChange(option.value)}
+                  data-testid={`${testIdPrefix}-mode-${option.value}`}
+                />
+                {option.label}
+              </label>
+            )
+          })}
+        </div>
+      </div>
+      {error ? (
+        <p
+          className="text-caption text-destructive"
+          role="alert"
+          data-testid={`${testIdPrefix}-value-error`}
+        >
+          {error}
+        </p>
+      ) : null}
+      <p id={descriptionId} className="text-caption text-fg-muted">
+        {description}
+      </p>
+    </div>
+  )
+}
+
 export function SendForm({
   mode,
   initial,
@@ -166,6 +295,43 @@ export function SendForm({
     }),
   })
 
+  const customHeaders = useFieldArray({
+    control: form.control,
+    name: "custom_headers",
+  })
+  const headersFileInputRef = useRef<HTMLInputElement | null>(null)
+
+  async function handleHeadersJsonUpload(file: File | undefined) {
+    if (!file) {
+      return
+    }
+    const text = await file.text()
+    const result = parseCustomHeadersJson(text)
+    if ("error" in result) {
+      toast.error(result.error)
+      return
+    }
+    const existing = form
+      .getValues("custom_headers")
+      .filter((h) => h.name.trim() !== "" || h.value.trim() !== "")
+    const merged = [...existing]
+    for (const incoming of result.headers) {
+      const idx = merged.findIndex(
+        (h) => h.name.trim().toLowerCase() === incoming.name.toLowerCase()
+      )
+      if (idx >= 0) {
+        merged[idx] = incoming
+      } else {
+        merged.push(incoming)
+      }
+    }
+    customHeaders.replace(merged)
+    void form.trigger("custom_headers")
+    toast.success(
+      `Loaded ${result.headers.length} header${result.headers.length === 1 ? "" : "s"} from JSON.`
+    )
+  }
+
   const watched = form.watch()
   const selectedTemplate = templateOptions.find(
     (option) => option.versionId === watched.template_version_id
@@ -176,6 +342,25 @@ export function SendForm({
   const selectedOffer = offerOptions.find(
     (option) => option.value === watched.offer_id
   )
+  const selectedOfferRecord = offers.find(
+    (offerItem) => offerItem.id === watched.offer_id
+  )
+  const hubOrigin =
+    typeof window !== "undefined"
+      ? window.location.origin
+      : "https://hub.example.com"
+  const resolvedListUnsubscribe =
+    watched.unsubscribe_mode === "optizmo"
+      ? selectedOfferRecord
+        ? selectedOfferRecord.unsubscribe_url?.trim()
+          ? `<${selectedOfferRecord.unsubscribe_url.trim()}>`
+          : "Missing Optizmo unsubscribe URL (send will be blocked)"
+        : "Select an offer to preview its Optizmo unsubscribe URL"
+      : `<${hubOrigin}/api/u/{token}>`
+  const resolvedUnsubscribeDescription =
+    watched.unsubscribe_mode === "optizmo"
+      ? "Optizmo opt-out URL from Everflow for the selected offer."
+      : "Enter a custom unsubscribe URL, or leave blank to use Email Hub's generated one-click unsubscribe URL."
 
   const submit = useMutation({
     mutationFn: async ({
@@ -257,7 +442,10 @@ export function SendForm({
   const pending = submit.isPending
   const controlsDisabled = pending || mutationDisabled.disabled
 
-  function setField(key: keyof SendFormValues, value: string) {
+  function setField<K extends Path<SendFormValues>>(
+    key: K,
+    value: PathValue<SendFormValues, K>
+  ) {
     form.setValue(key, value, {
       shouldDirty: true,
       shouldValidate: true,
@@ -422,80 +610,464 @@ export function SendForm({
                 disabled={controlsDisabled}
                 invalid={Boolean(form.formState.errors.offer_id)}
                 testId="send-offer"
-                onChange={(value) => setField("offer_id", value)}
+                onChange={(value) => {
+                  setField("offer_id", value)
+                  const nextOffer = offers.find((item) => item.id === value)
+                  if (nextOffer) {
+                    setField("unsubscribe_mode", nextOffer.unsubscribe_mode)
+                  }
+                }}
               />
             </FormField>
           </div>
         </section>
 
-        <section
-          className={sendsSectionClass}
-          aria-labelledby="send-schedule-heading"
-        >
-          <h2 id="send-schedule-heading" className={headingClass}>
-            Schedule
-          </h2>
-          <div className="space-y-3">
-            <EtDateTimePicker
-              value={watched.scheduled_for}
-              disabled={controlsDisabled}
-              data-testid="send-scheduled-for"
-              dateLabel="Send date (ET)"
-              timeLabel="Send time (ET)"
-              showUtcPreview={false}
-              onChange={(utc) => setField("scheduled_for", utc.toISOString())}
-            />
-            {scheduledError ? (
+        <div className="grid items-stretch gap-8 lg:grid-cols-2 lg:gap-6">
+          <section
+            className={sendsSectionClass}
+            aria-labelledby="send-schedule-heading"
+          >
+            <div className="space-y-3">
+              <EtDateTimePicker
+                value={watched.scheduled_for}
+                disabled={controlsDisabled}
+                data-testid="send-scheduled-for"
+                title="Schedule"
+                titleId="send-schedule-heading"
+                timeLabel="Send time (ET)"
+                dateDisplay="inline"
+                disablePastDates
+                showUtcPreview={false}
+                onChange={(utc) => setField("scheduled_for", utc.toISOString())}
+              />
+              {scheduledError ? (
+                <p
+                  className="text-caption text-destructive"
+                  role="alert"
+                  data-testid="send-scheduled-for-error"
+                >
+                  {scheduledError}
+                </p>
+              ) : null}
               <p
-                className="text-caption text-destructive"
-                role="alert"
-                data-testid="send-scheduled-for-error"
+                role="note"
+                className="flex items-start gap-2 rounded-lg border border-info/30 bg-info/10 px-3 py-2 text-caption text-fg"
               >
-                {scheduledError}
+                <InfoIcon
+                  className="mt-0.5 size-3.5 shrink-0 text-info"
+                  strokeWidth={1.75}
+                  aria-hidden
+                />
+                <span>Schedule at least 5 minutes ahead (Eastern Time).</span>
               </p>
-            ) : null}
-            <p className="text-caption text-fg-muted">
-              Scheduling needs at least 5 minutes of lead time. Times are
-              Eastern and follow daylight saving changes.
-            </p>
-          </div>
-        </section>
+            </div>
+          </section>
+
+          <section
+            className={sendsSectionClass}
+            aria-labelledby="send-audience-heading"
+          >
+            <div className="space-y-1">
+              <h2 id="send-audience-heading" className={headingClass}>
+                Audience
+              </h2>
+              <p className="text-caption text-fg-muted">
+                Choose who receives this send and how many recipients to
+                include.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-6">
+              <div className="flex flex-col gap-2">
+                <span
+                  id="send-audience-scope-label"
+                  className="block text-sm font-medium text-fg"
+                >
+                  Scope
+                </span>
+                <div
+                  className={cn(
+                    "grid grid-cols-3 gap-1 rounded-lg border border-border-strong bg-surface-2/40 p-1",
+                    controlsDisabled && "opacity-50"
+                  )}
+                  role="radiogroup"
+                  aria-labelledby="send-audience-scope-label"
+                  data-testid="send-audience-scope"
+                >
+                  {AUDIENCE_SCOPE_OPTIONS.map((option) => {
+                    const checked = watched.audience_scope === option.value
+                    return (
+                      <label
+                        key={option.value}
+                        className={cn(
+                          segmentOptionClass(checked, controlsDisabled),
+                          "px-2 py-2.5"
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="send-audience-scope"
+                          value={option.value}
+                          className="sr-only"
+                          checked={checked}
+                          disabled={controlsDisabled}
+                          onChange={() =>
+                            setField("audience_scope", option.value)
+                          }
+                          data-testid={`send-audience-${option.value}`}
+                        />
+                        {option.label}
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {watched.audience_scope === "both" ? (
+                <>
+                  <VolumeField
+                    id="send-lead-volume-value"
+                    label="Lead volume"
+                    mode={watched.volume_mode}
+                    value={watched.volume_value}
+                    error={form.formState.errors.volume_value?.message}
+                    disabled={controlsDisabled}
+                    descriptionId="send-lead-volume-description"
+                    description="Percent of leads, or an absolute lead recipient count."
+                    modeGroupName="send-lead-volume-mode"
+                    testIdPrefix="send-volume"
+                    onModeChange={(mode) => {
+                      setField("volume_mode", mode)
+                      if (mode === "percent" && watched.volume_value > 100) {
+                        setField("volume_value", 100)
+                      }
+                    }}
+                    onValueChange={(value) => setField("volume_value", value)}
+                  />
+                  <VolumeField
+                    id="send-seed-volume-value"
+                    label="Seed volume"
+                    mode={watched.seed_volume_mode}
+                    value={watched.seed_volume_value}
+                    error={form.formState.errors.seed_volume_value?.message}
+                    disabled={controlsDisabled}
+                    descriptionId="send-seed-volume-description"
+                    description="Percent of seeds, or an absolute seed recipient count."
+                    modeGroupName="send-seed-volume-mode"
+                    testIdPrefix="send-seed-volume"
+                    onModeChange={(mode) => {
+                      setField("seed_volume_mode", mode)
+                      if (
+                        mode === "percent" &&
+                        watched.seed_volume_value > 100
+                      ) {
+                        setField("seed_volume_value", 100)
+                      }
+                    }}
+                    onValueChange={(value) =>
+                      setField("seed_volume_value", value)
+                    }
+                  />
+                </>
+              ) : (
+                <VolumeField
+                  id="send-volume-value"
+                  label={
+                    watched.audience_scope === "seed"
+                      ? "Seed volume"
+                      : "Lead volume"
+                  }
+                  mode={watched.volume_mode}
+                  value={watched.volume_value}
+                  error={form.formState.errors.volume_value?.message}
+                  disabled={controlsDisabled}
+                  descriptionId="send-volume-description"
+                  description={
+                    watched.audience_scope === "seed"
+                      ? "Percent of seeds, or an absolute seed recipient count."
+                      : "Percent of leads, or an absolute lead recipient count."
+                  }
+                  modeGroupName="send-volume-mode"
+                  testIdPrefix="send-volume"
+                  onModeChange={(mode) => {
+                    setField("volume_mode", mode)
+                    if (mode === "percent" && watched.volume_value > 100) {
+                      setField("volume_value", 100)
+                    }
+                  }}
+                  onValueChange={(value) => setField("volume_value", value)}
+                />
+              )}
+            </div>
+          </section>
+        </div>
 
         <section
           className={sendsSectionClass}
           aria-labelledby="send-headers-heading"
         >
-          <h2 id="send-headers-heading" className={headingClass}>
-            Headers
-          </h2>
-          <FormField
-            id="send-list-unsubscribe"
-            label="List-Unsubscribe"
-            description="Unique unsubscribe link added to every message at send time."
-            className={sendsFieldStackClass}
-          >
-            <input
-              id="send-list-unsubscribe"
-              className={cn(sendsFieldControlClass, "font-mono text-[13px]")}
-              value="<per-recipient unsubscribe URL>"
-              readOnly
-              disabled
-            />
-          </FormField>
-          <FormField
-            id="send-list-unsubscribe-post"
-            label="List-Unsubscribe-Post"
-            description="One-click unsubscribe where the recipient mail client supports it."
-            className={sendsFieldStackClass}
-          >
-            <input
-              id="send-list-unsubscribe-post"
-              className={cn(sendsFieldControlClass, "font-mono text-[13px]")}
-              value="List-Unsubscribe=One-Click"
-              readOnly
-              disabled
-            />
-          </FormField>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="send-headers-heading" className={headingClass}>
+              Headers
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={headersFileInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="sr-only"
+                data-testid="send-upload-headers-json-input"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ""
+                  void handleHeadersJsonUpload(file)
+                }}
+              />
+              <button
+                type="button"
+                disabled={controlsDisabled}
+                title={mutationDisabled.title}
+                data-testid="send-upload-headers-json"
+                className={sendsOutlineControl()}
+                onClick={() => {
+                  headersFileInputRef.current?.click()
+                }}
+              >
+                <UploadIcon className="size-3.5" aria-hidden="true" />
+                Upload JSON
+              </button>
+              <button
+                type="button"
+                disabled={controlsDisabled}
+                title={mutationDisabled.title}
+                data-testid="send-add-header"
+                className={sendsOutlineControl()}
+                onClick={() => {
+                  customHeaders.append({ name: "", value: "" })
+                }}
+              >
+                <PlusIcon className="size-3.5" aria-hidden="true" />
+                Add header
+              </button>
+            </div>
+          </div>
+          <div className="space-y-4">
+            <div className="flex flex-col gap-2">
+              <span
+                id="send-unsubscribe-mode-label"
+                className="block text-sm font-medium text-fg"
+              >
+                Unsubscribe URL source
+              </span>
+              <div
+                className={cn(
+                  "grid max-w-xs grid-cols-2 gap-1 rounded-lg border border-border-strong bg-surface-2/40 p-1",
+                  controlsDisabled && "opacity-50"
+                )}
+                role="radiogroup"
+                aria-labelledby="send-unsubscribe-mode-label"
+                data-testid="send-unsubscribe-mode"
+              >
+                {UNSUBSCRIBE_MODE_OPTIONS.map((option) => {
+                  const checked = watched.unsubscribe_mode === option.value
+                  return (
+                    <label
+                      key={option.value}
+                      className={cn(
+                        segmentOptionClass(checked, controlsDisabled),
+                        "px-3 py-2"
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="unsubscribe_mode"
+                        value={option.value}
+                        checked={checked}
+                        disabled={controlsDisabled}
+                        className="sr-only"
+                        data-testid={`send-unsubscribe-mode-${option.value}`}
+                        onChange={() =>
+                          setField("unsubscribe_mode", option.value)
+                        }
+                      />
+                      <span>{option.label}</span>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-start">
+                <FormField
+                  id="send-list-unsubscribe-name"
+                  label="Header name"
+                  className={sendsFieldStackClass}
+                >
+                  <input
+                    id="send-list-unsubscribe-name"
+                    className={cn(
+                      sendsFieldControlClass,
+                      "font-mono text-[13px]"
+                    )}
+                    value="List-Unsubscribe"
+                    readOnly
+                    disabled
+                  />
+                </FormField>
+                <FormField
+                  id="send-list-unsubscribe"
+                  label="Header value"
+                  error={form.formState.errors.custom_unsubscribe_url?.message}
+                  className={sendsFieldStackClass}
+                >
+                  {watched.unsubscribe_mode === "custom" ? (
+                    <input
+                      id="send-list-unsubscribe"
+                      type="url"
+                      data-testid="send-list-unsubscribe-value"
+                      placeholder={`https://example.com/unsubscribe (default: ${hubOrigin}/api/u/{token})`}
+                      disabled={controlsDisabled}
+                      aria-invalid={Boolean(
+                        form.formState.errors.custom_unsubscribe_url
+                      )}
+                      className={cn(
+                        sendsFieldControlClass,
+                        "font-mono text-[13px]"
+                      )}
+                      {...form.register("custom_unsubscribe_url")}
+                    />
+                  ) : (
+                    <input
+                      id="send-list-unsubscribe"
+                      data-testid="send-list-unsubscribe-value"
+                      className={cn(
+                        sendsFieldControlClass,
+                        "font-mono text-[13px]"
+                      )}
+                      value={resolvedListUnsubscribe}
+                      readOnly
+                      disabled
+                    />
+                  )}
+                </FormField>
+                <div className="hidden sm:block sm:w-12" aria-hidden="true" />
+              </div>
+              <p className="text-xs text-fg-muted">
+                {resolvedUnsubscribeDescription}
+              </p>
+            </div>
+            <div
+              className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-start"
+              data-testid="send-list-unsubscribe-post-row"
+            >
+              <FormField
+                id="send-list-unsubscribe-post-name"
+                label="Header name"
+                className={sendsFieldStackClass}
+              >
+                <input
+                  id="send-list-unsubscribe-post-name"
+                  className={cn(
+                    sendsFieldControlClass,
+                    "font-mono text-[13px]"
+                  )}
+                  value="List-Unsubscribe-Post"
+                  readOnly
+                  disabled
+                />
+              </FormField>
+              <FormField
+                id="send-list-unsubscribe-post"
+                label="Header value"
+                className={sendsFieldStackClass}
+              >
+                <input
+                  id="send-list-unsubscribe-post"
+                  className={cn(
+                    sendsFieldControlClass,
+                    "font-mono text-[13px]"
+                  )}
+                  value="List-Unsubscribe=One-Click"
+                  readOnly
+                  disabled
+                />
+              </FormField>
+              <div className="hidden sm:block sm:w-12" aria-hidden="true" />
+            </div>
+          </div>
+          {customHeaders.fields.length > 0 ? (
+            <ul className="space-y-4" data-testid="send-custom-headers">
+              {customHeaders.fields.map((field, index) => {
+                const nameError =
+                  form.formState.errors.custom_headers?.[index]?.name?.message
+                const valueError =
+                  form.formState.errors.custom_headers?.[index]?.value?.message
+                return (
+                  <li
+                    key={field.id}
+                    className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-start"
+                    data-testid="send-custom-header-row"
+                  >
+                    <FormField
+                      id={`send-custom-header-name-${index}`}
+                      label="Header name"
+                      error={nameError}
+                      className={sendsFieldStackClass}
+                    >
+                      <input
+                        id={`send-custom-header-name-${index}`}
+                        type="text"
+                        placeholder="X-Campaign-Tag"
+                        disabled={controlsDisabled}
+                        aria-invalid={Boolean(nameError)}
+                        data-testid={`send-custom-header-name-${index}`}
+                        className={cn(
+                          sendsFieldControlClass,
+                          "font-mono text-[13px]"
+                        )}
+                        {...form.register(`custom_headers.${index}.name`)}
+                      />
+                    </FormField>
+                    <FormField
+                      id={`send-custom-header-value-${index}`}
+                      label="Header value"
+                      error={valueError}
+                      className={sendsFieldStackClass}
+                    >
+                      <input
+                        id={`send-custom-header-value-${index}`}
+                        type="text"
+                        placeholder="spring-2026"
+                        disabled={controlsDisabled}
+                        aria-invalid={Boolean(valueError)}
+                        data-testid={`send-custom-header-value-${index}`}
+                        className={cn(
+                          sendsFieldControlClass,
+                          "font-mono text-[13px]"
+                        )}
+                        {...form.register(`custom_headers.${index}.value`)}
+                      />
+                    </FormField>
+                    <button
+                      type="button"
+                      disabled={controlsDisabled}
+                      title={mutationDisabled.title}
+                      aria-label={`Remove header ${index + 1}`}
+                      data-testid={`send-remove-header-${index}`}
+                      className={sendsOutlineControl(
+                        "h-12 w-12 shrink-0 rounded-lg p-0 sm:mt-9"
+                      )}
+                      onClick={() => {
+                        customHeaders.remove(index)
+                      }}
+                    >
+                      <Trash2Icon className="size-4" aria-hidden="true" />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : null}
         </section>
 
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -533,7 +1105,10 @@ export function SendForm({
       </form>
 
       <aside
-        className={cn(sendsSectionClass, "space-y-5 lg:sticky lg:top-6")}
+        className={cn(
+          sendsSectionClass,
+          "space-y-5 lg:sticky lg:top-[calc(3.5rem+2.75rem+0.75rem)]"
+        )}
         aria-labelledby="send-checklist-heading"
         data-testid="send-checklist"
       >
@@ -568,6 +1143,42 @@ export function SendForm({
               />
             </dd>
           </div>
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="text-fg-muted">Audience</dt>
+            <dd className="text-right text-fg capitalize">
+              {watched.audience_scope}
+            </dd>
+          </div>
+          {watched.audience_scope === "both" ? (
+            <>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-fg-muted">Lead volume</dt>
+                <dd className="text-right text-fg tabular-nums">
+                  {formatVolumeLabel(watched.volume_mode, watched.volume_value)}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-fg-muted">Seed volume</dt>
+                <dd className="text-right text-fg tabular-nums">
+                  {formatVolumeLabel(
+                    watched.seed_volume_mode,
+                    watched.seed_volume_value
+                  )}
+                </dd>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-baseline justify-between gap-4">
+              <dt className="text-fg-muted">
+                {watched.audience_scope === "seed"
+                  ? "Seed volume"
+                  : "Lead volume"}
+              </dt>
+              <dd className="text-right text-fg tabular-nums">
+                {formatVolumeLabel(watched.volume_mode, watched.volume_value)}
+              </dd>
+            </div>
+          )}
         </dl>
         <div className="space-y-2 border-t border-border pt-4">
           <h3 className="text-sm font-medium text-fg">Will send to</h3>

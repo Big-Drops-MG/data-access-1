@@ -5,6 +5,7 @@ import { Upload } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
+import { appCardHeaderClass } from "@/components/app/card-styles"
 import { EtDateTime } from "@/components/app/et-datetime"
 import { InlineErrorCard } from "@/components/app/inline-error-card"
 import { PageHeader } from "@/components/app/page-header"
@@ -136,7 +137,7 @@ export function RecipientsImportPage({
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className="rounded-xl border border-border bg-surface p-5">
-          <h2 className="text-sm font-semibold text-fg">Upload CSV</h2>
+          <h2 className={appCardHeaderClass}>Upload CSV</h2>
           <div
             className={cn(
               "mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed px-6 py-12 text-center transition-colors",
@@ -159,7 +160,7 @@ export function RecipientsImportPage({
             <span className="inline-flex size-12 items-center justify-center rounded-full bg-info/10 text-info">
               <Upload className="size-5" strokeWidth={1.75} aria-hidden />
             </span>
-            <p className="mt-4 text-sm font-semibold text-fg">
+            <p className="mt-4 text-body font-semibold tracking-tight text-fg">
               Drop a CSV file here
             </p>
             <p className="mt-1 max-w-sm text-[13px] text-fg-muted">

@@ -50,6 +50,8 @@ type ImportDeps = {
   encryptionKey?: string
   now?: Date
   enqueueOptizmoSync?: (offerId: string) => Promise<void>
+  unsubscribeMode?: "optizmo" | "custom"
+  optizmoOneClick?: boolean
 }
 
 function mapOfferStatus(status: string): "active" | "inactive" {
@@ -189,6 +191,11 @@ export async function importOfferFromEverflow(
     }
   }
 
+  const defaultUnsubscribeMode: "optizmo" | "custom" =
+    detail.unsubscribe_url?.trim() ? "optizmo" : "custom"
+  const unsubscribeMode = deps.unsubscribeMode ?? defaultUnsubscribeMode
+  const optizmoOneClick = deps.optizmoOneClick ?? false
+
   const values = {
     name: detail.name,
     externalRef: String(detail.network_offer_id),
@@ -199,6 +206,8 @@ export async function importOfferFromEverflow(
     trackingLinks: buildTrackingLinks(detail),
     creatives: buildCreatives(detail),
     unsubscribeUrl: detail.unsubscribe_url,
+    unsubscribeMode,
+    optizmoOneClick,
     suppressionFileUrl: detail.suppression_file_url,
     optizmoMailerAccessKeyEncrypted: mailerEncrypted,
     hasOptizmoMailerAccessKey: hasMailerKey,
@@ -314,4 +323,66 @@ export async function refreshOfferById(
       : {}),
   })
   return serializeOffer(result.row)
+}
+
+export async function updateOfferUnsubscribeSettings(
+  offerId: string,
+  input: {
+    unsubscribeMode: "optizmo" | "custom"
+    optizmoOneClick?: boolean
+  },
+  actor: OfferActor,
+  db: Database = getDb()
+): Promise<OfferJson> {
+  const updated = await db.transaction(async (tx) => {
+    const [before] = await tx
+      .select()
+      .from(offer)
+      .where(eq(offer.id, offerId))
+      .limit(1)
+
+    if (!before) {
+      throw AppError.notFound([{ path: "id", message: "Offer not found" }])
+    }
+
+    const nextOneClick =
+      input.optizmoOneClick !== undefined
+        ? input.optizmoOneClick
+        : before.optizmoOneClick
+    const now = new Date()
+
+    const [row] = await tx
+      .update(offer)
+      .set({
+        unsubscribeMode: input.unsubscribeMode,
+        optizmoOneClick: nextOneClick,
+        updatedAt: now,
+      })
+      .where(eq(offer.id, offerId))
+      .returning()
+
+    if (!row) {
+      throw AppError.internal()
+    }
+
+    await writeAudit(tx, {
+      actor: { type: "user", id: actor.userId },
+      action: "offer.update_unsubscribe_mode",
+      objectType: "offer",
+      objectId: row.id,
+      requestId: actor.requestId ?? null,
+      before: {
+        unsubscribe_mode: before.unsubscribeMode,
+        optizmo_one_click: before.optizmoOneClick,
+      },
+      after: {
+        unsubscribe_mode: row.unsubscribeMode,
+        optizmo_one_click: row.optizmoOneClick,
+      },
+    })
+
+    return row
+  })
+
+  return serializeOffer(updated)
 }

@@ -27,6 +27,14 @@ function sendRow(overrides: Partial<Send> = {}): Send {
     offerId: "01900000-0000-7000-8000-000000000412",
     categoryId: "01900000-0000-7000-8000-000000000413",
     scheduledFor: new Date("2026-11-05T11:50:00.000Z"),
+    audienceScope: "lead",
+    volumeMode: "percent",
+    volumeValue: 100,
+    seedVolumeMode: null,
+    seedVolumeValue: null,
+    unsubscribeMode: null,
+    customUnsubscribeUrl: null,
+    customHeaders: [],
     status: "scheduled",
     dispatchStartedAt: null,
     completedAt: null,
@@ -201,5 +209,109 @@ describe("processDispatchSendJob", () => {
     )
 
     expect(db.update).not.toHaveBeenCalled()
+  })
+
+  it("dispatches both lead and seed audiences with independent volume caps", async () => {
+    const scheduled = sendRow({
+      audienceScope: "both",
+      volumeMode: "percent",
+      volumeValue: 50,
+      seedVolumeMode: "absolute",
+      seedVolumeValue: 1,
+    })
+    const dispatching = sendRow({
+      ...scheduled,
+      status: "dispatching",
+      dispatchStartedAt: new Date("2026-11-05T12:00:00.000Z"),
+    })
+    const completed = sendRow({
+      ...dispatching,
+      status: "completed",
+      completedAt: new Date("2026-11-05T12:01:00.000Z"),
+    })
+
+    let selectCalls = 0
+    const db = {
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            limit: () => {
+              selectCalls += 1
+              if (selectCalls === 1) return Promise.resolve([scheduled])
+              return Promise.resolve([{ status: "dispatching" }])
+            },
+          }),
+        }),
+      }),
+      update: vi
+        .fn()
+        .mockReturnValueOnce({
+          set: () => ({
+            where: () => ({
+              returning: () => Promise.resolve([dispatching]),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          set: () => ({
+            where: () => ({
+              returning: () => Promise.resolve([completed]),
+            }),
+          }),
+        }),
+    }
+
+    const countRecipients = vi.fn().mockResolvedValue(4)
+    const loadRecipientPage = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { id: RECIPIENT_A, email: "lead1@example.com" },
+        { id: RECIPIENT_B, email: "lead2@example.com" },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "01900000-0000-7000-8000-000000000403",
+          email: "seed1@example.com",
+        },
+      ])
+    const trigger = vi.fn().mockResolvedValue({
+      status: "queued",
+      messageId: "01900000-0000-7000-8000-000000000501",
+      skippedReason: null,
+    })
+
+    await processDispatchSendJob(
+      { send_id: SEND_ID },
+      {
+        db: db as never,
+        enqueueSendEmail: vi.fn(),
+        countRecipients,
+        loadRecipientPage,
+        trigger: trigger as never,
+        openLateAlert: vi.fn(async () => undefined),
+      }
+    )
+
+    expect(countRecipients).toHaveBeenCalledTimes(1)
+    expect(countRecipients).toHaveBeenCalledWith(db, {
+      categoryId: scheduled.categoryId,
+      emailType: "engagement",
+      audience: "lead",
+    })
+    expect(loadRecipientPage).toHaveBeenNthCalledWith(1, db, {
+      afterId: null,
+      limit: 2,
+      categoryId: scheduled.categoryId,
+      emailType: "engagement",
+      audience: "lead",
+    })
+    expect(loadRecipientPage).toHaveBeenNthCalledWith(2, db, {
+      afterId: null,
+      limit: 1,
+      categoryId: scheduled.categoryId,
+      emailType: "engagement",
+      audience: "seed",
+    })
+    expect(trigger).toHaveBeenCalledTimes(3)
   })
 })

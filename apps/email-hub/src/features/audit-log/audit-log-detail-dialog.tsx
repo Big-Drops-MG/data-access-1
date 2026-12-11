@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react"
 
+import { appCardHeaderClass } from "@/components/app/card-styles"
 import { EtDateTime } from "@/components/app/et-datetime"
 import type { AuditLogListItem } from "@/features/audit-log/api"
 import {
@@ -108,7 +109,7 @@ function SnapshotPanel({
     return (
       <section className="space-y-2.5">
         <div>
-          <h3 className="text-sm font-semibold text-fg">{title}</h3>
+          <h3 className={appCardHeaderClass}>{title}</h3>
           <p className="text-[12px] text-fg-muted">{hint}</p>
         </div>
         <div className="rounded-xl border border-dashed border-border bg-surface-2/50 px-4 py-6 text-center text-sm text-fg-muted">
@@ -125,7 +126,7 @@ function SnapshotPanel({
   return (
     <section className="space-y-2.5">
       <div>
-        <h3 className="text-sm font-semibold text-fg">{title}</h3>
+        <h3 className={appCardHeaderClass}>{title}</h3>
         <p className="text-[12px] text-fg-muted">{hint}</p>
       </div>
       <FieldRows entries={primary} changedKeys={changedKeys} tone={tone} />

@@ -63,6 +63,10 @@ export function fetchTemplate(id: string): Promise<TemplateDetail> {
   return apiJson<TemplateDetail>(`/api/templates/${encodeURIComponent(id)}`)
 }
 
+export function fetchArohaaMergeTags(): Promise<{ data: string[] }> {
+  return apiJson<{ data: string[] }>("/api/templates/merge-tags")
+}
+
 export function fetchEmailCategories(): Promise<{ data: EmailCategoryJson[] }> {
   return apiJson<{ data: EmailCategoryJson[] }>("/api/email-categories")
 }
@@ -176,6 +180,8 @@ export function previewTemplate(input: {
   subject: string
   body_source: string
   merge_data?: Record<string, string>
+  email_type?: EmailType
+  offer_id?: string | null
 }): Promise<PreviewResult> {
   return apiJson<PreviewResult>("/api/templates/preview", {
     method: "POST",

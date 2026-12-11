@@ -58,12 +58,13 @@ export {
   messageStatus,
 } from "./message.js"
 export type { Message } from "./message.js"
-export { offer, offerStatus } from "./offer.js"
+export { offer, offerStatus, offerUnsubscribeMode } from "./offer.js"
 export type {
   NewOffer,
   Offer,
   OfferCreativeJson,
   OfferTrackingLinksJson,
+  OfferUnsubscribeMode,
 } from "./offer.js"
 export {
   providerReport,
@@ -92,11 +93,12 @@ export type {
   NewSeedPlacementResult,
   SeedPlacementResult,
 } from "./seed-placement-result.js"
-export { send, sendStatus } from "./send.js"
-export type { Send } from "./send.js"
+export { send, sendAudienceScope, sendStatus, sendVolumeMode } from "./send.js"
+export type { Send, SendCustomHeader } from "./send.js"
 export { sender, senderStatus } from "./sender.js"
 export type { NewSender, Sender } from "./sender.js"
 export {
+  optizmoPushStatus,
   suppressionEntry,
   suppressionScope,
   suppressionSource,

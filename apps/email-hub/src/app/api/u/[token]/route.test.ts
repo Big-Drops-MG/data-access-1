@@ -20,7 +20,7 @@ vi.mock("@workspace/shared", async (importOriginal) => {
   }
 })
 
-import { POST } from "./route"
+import { GET, POST } from "./route"
 
 const MESSAGE_ID = "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d44"
 const SECRET = "test-unsubscribe-secret"
@@ -121,6 +121,15 @@ describe("POST /api/u/[token]", () => {
       params: Promise.resolve({ token: TOKEN }),
     })
     expect(response.status).toBe(503)
+    expect(applyUnsubscribe).not.toHaveBeenCalled()
+  })
+
+  it("treats GET as a no-op returning 200 without modifying state", async () => {
+    const response = await GET(
+      new Request(`http://localhost/api/u/${TOKEN}`, { method: "GET" })
+    )
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toEqual({ ok: true })
     expect(applyUnsubscribe).not.toHaveBeenCalled()
   })
 })

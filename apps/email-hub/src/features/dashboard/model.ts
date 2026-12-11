@@ -232,6 +232,52 @@ export function sentPerDay(
   }))
 }
 
+export type DashboardKpiId =
+  "sent" | "delivered" | "bounced" | "complaints" | "queued"
+
+export type KpiSeriesDay = {
+  day: string
+  label: string
+  value: number
+}
+
+export function kpiSeriesPerDay(
+  from: string,
+  to: string,
+  sending: SendingRow[],
+  kpi: Exclude<DashboardKpiId, "queued">
+): KpiSeriesDay[] {
+  const totals = new Map<string, number>()
+  for (const row of sending) {
+    const amount =
+      kpi === "sent"
+        ? row.sent
+        : kpi === "delivered"
+          ? row.delivered
+          : kpi === "bounced"
+            ? row.bounce_hard + row.bounce_soft
+            : row.complaint
+    totals.set(row.day, (totals.get(row.day) ?? 0) + amount)
+  }
+  return eachDay(from, to).map((day) => ({
+    day,
+    label: shortDayLabel(day),
+    value: totals.get(day) ?? 0,
+  }))
+}
+
+export function queuedSeriesPerDay(
+  from: string,
+  to: string,
+  queued: number
+): KpiSeriesDay[] {
+  return eachDay(from, to).map((day) => ({
+    day,
+    label: shortDayLabel(day),
+    value: queued,
+  }))
+}
+
 export function chartAxis(maxValue: number): { max: number; mid: number } {
   if (maxValue <= 0) {
     return { max: 1, mid: 0 }
@@ -246,7 +292,7 @@ export function chartAxis(maxValue: number): { max: number; mid: number } {
 
 export function formatRate(rateValue: number | null): string {
   if (rateValue == null || !Number.isFinite(rateValue)) {
-    return "—"
+    return "0%"
   }
   const percent = rateValue * 100
   const digits = percent >= 10 ? 1 : percent >= 0.1 ? 2 : 3
@@ -462,7 +508,6 @@ export function buildIntegrationItems(input: {
   const sesPattern = /^ses_/
   const webhookPattern = /webhook/
   const optizmoPattern = /optizmo/
-  const mailboxPattern = /fbl|imap|mailbox/
   const postmasterPattern = /postmaster|snds|provider_credentials/
 
   const ses = statusFromAlerts(input.alerts, sesPattern)
@@ -472,7 +517,6 @@ export function buildIntegrationItems(input: {
     optizmoSync.status,
     statusFromAlerts(input.alerts, optizmoPattern)
   )
-  const mailbox = statusFromAlerts(input.alerts, mailboxPattern)
   const postmasterSync = statusFromKeys(input.integrations, [
     "google_postmaster",
     "snds",
@@ -527,15 +571,6 @@ export function buildIntegrationItems(input: {
       analyticsStatus,
       null,
       undefined,
-      input.formatWhen
-    ),
-    viewFor(
-      "imap",
-      "Report mailbox (IMAP)",
-      "Complaint mailbox",
-      mailbox,
-      null,
-      firstAlert(input.alerts, mailboxPattern),
       input.formatWhen
     ),
     viewFor(

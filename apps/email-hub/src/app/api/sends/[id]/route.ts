@@ -51,6 +51,14 @@ async function handlePatch(
       scheduledFor: body.scheduled_for
         ? new Date(body.scheduled_for)
         : undefined,
+      audienceScope: body.audience_scope,
+      volumeMode: body.volume_mode,
+      volumeValue: body.volume_value,
+      seedVolumeMode: body.seed_volume_mode,
+      seedVolumeValue: body.seed_volume_value,
+      unsubscribeMode: body.unsubscribe_mode,
+      customUnsubscribeUrl: body.custom_unsubscribe_url,
+      customHeaders: body.custom_headers,
     },
     {
       userId: session.id,

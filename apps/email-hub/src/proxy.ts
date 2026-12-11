@@ -51,6 +51,7 @@ export function proxy(request: NextRequest) {
         buildSecurityHeaders(nonce, {
           sentryDsn: process.env.SENTRY_DSN,
           includeHsts: request.nextUrl.protocol === "https:",
+          allowUnsafeEval: process.env.NODE_ENV === "development",
         })
       )
       return rejected
@@ -80,6 +81,7 @@ export function proxy(request: NextRequest) {
     buildSecurityHeaders(nonce, {
       sentryDsn: process.env.SENTRY_DSN,
       includeHsts: request.nextUrl.protocol === "https:",
+      allowUnsafeEval: process.env.NODE_ENV === "development",
     })
   )
   return response

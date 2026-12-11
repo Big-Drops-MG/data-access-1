@@ -17,6 +17,7 @@ import {
   AROHAA_FEEDBACK_SYNC_JOB_NAME,
   AROHAA_TIER_SYNC_JOB_NAME,
   CSV_INGEST_JOB_NAME,
+  DIGITAL_BULLDOGS_SEED_SYNC_JOB_NAME,
   DISPATCH_QUEUE_NAME,
   DISPATCH_SEND_JOB_NAME,
   BLOCKLIST_CHECK_JOB_NAME,
@@ -26,9 +27,13 @@ import {
   INTAKE_QUEUE_NAME,
   MONITORING_QUEUE_NAME,
   EVERFLOW_REFRESH_JOB_NAME,
+  OPTIZMO_PUSH_OPTOUT_JOB_NAME,
   OPTIZMO_SYNC_JOB_NAME,
+  processOptizmoPushOptoutJob,
+  openAlert,
   SCHEDULE_PROMOTER_JOB_NAME,
   SYNC_QUEUE_NAME,
+  type OptizmoPushOptoutJobData,
   claimQueuedMessage,
   createEnqueueSendEmail,
   loadQueuedSend,
@@ -57,6 +62,7 @@ import {
   type DnsCheckJobData,
   type EventsJobData,
   type ArohaaFeedbackSyncJobData,
+  type DigitalBulldogsSeedSyncJobData,
   type EverflowRefreshJobData,
   type OptizmoSyncJobData,
   type SendEmailJobData,
@@ -66,6 +72,7 @@ import { Redis } from "ioredis"
 
 import { handleArohaaFeedbackSyncJob } from "./arohaa-feedback-sync.js"
 import { handleArohaaTierSyncJob } from "./arohaa-tier-sync.js"
+import { handleDigitalBulldogsSeedSyncJob } from "./digital-bulldogs-seed-sync.js"
 import {
   CLEANUP_EXPIRED_JOB_NAME,
   processCleanupExpiredJob,
@@ -432,6 +439,14 @@ async function main(): Promise<void> {
             })
             return
           }
+          if (job.name === OPTIZMO_PUSH_OPTOUT_JOB_NAME) {
+            await processOptizmoPushOptoutJob(
+              db,
+              job.data as OptizmoPushOptoutJobData,
+              env
+            )
+            return
+          }
           if (job.name === EVERFLOW_REFRESH_JOB_NAME) {
             await handleEverflowRefreshJob(job.data as EverflowRefreshJobData, {
               db,
@@ -450,6 +465,16 @@ async function main(): Promise<void> {
           if (job.name === AROHAA_FEEDBACK_SYNC_JOB_NAME) {
             await handleArohaaFeedbackSyncJob(
               job.data as ArohaaFeedbackSyncJobData,
+              {
+                db,
+                env,
+              }
+            )
+            return
+          }
+          if (job.name === DIGITAL_BULLDOGS_SEED_SYNC_JOB_NAME) {
+            await handleDigitalBulldogsSeedSyncJob(
+              job.data as DigitalBulldogsSeedSyncJobData,
               {
                 db,
                 env,
@@ -574,6 +599,17 @@ async function main(): Promise<void> {
               },
               pauseQueue: () => sendEmailQueue.pause(),
               openAccountPausedAlert: () => openSesAccountPausedAlert(tx),
+              openMissingOptizmoUrlAlert: async (offerId: string) => {
+                await openAlert(tx, {
+                  type: "optizmo_unsubscribe_url_missing",
+                  severity: "warning",
+                  dedupeKey: `optizmo_unsub_missing:${offerId}`,
+                  payload: {
+                    offer_id: offerId,
+                    message: `Send blocked: offer ${offerId} is in Optizmo mode but has no Optizmo unsubscribe URL.`,
+                  },
+                })
+              },
               ...(env.MAIL_TRANSPORT === "ses"
                 ? { sendingBlocked: () => isSesSendingBlocked(sesRedis) }
                 : {}),

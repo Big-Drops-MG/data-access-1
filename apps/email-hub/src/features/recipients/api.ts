@@ -39,6 +39,8 @@ export type RecipientListParams = {
   unsubscribed?: boolean
   opted_out_category_id?: string
   offer_id?: string
+  has_activity?: boolean
+  type?: "lead" | "seed"
 }
 
 export type EmailCategoriesResponse = {
@@ -69,6 +71,12 @@ function toSearchParams(params: RecipientListParams = {}): string {
   if (params.offer_id) {
     search.set("offer_id", params.offer_id)
   }
+  if (params.has_activity) {
+    search.set("has_activity", "true")
+  }
+  if (params.type) {
+    search.set("type", params.type)
+  }
   const text = search.toString()
   return text ? `?${text}` : ""
 }
@@ -87,6 +95,41 @@ export function fetchRecipientDetail(id: string): Promise<RecipientDetail> {
 
 export function fetchEmailCategories(): Promise<EmailCategoriesResponse> {
   return apiJson<EmailCategoriesResponse>("/api/email-categories")
+}
+
+export type CreateEmailCategoryPayload = {
+  key: string
+  name: string
+  description?: string | null
+  kind: EmailCategoryJson["kind"]
+  default_opted_in?: boolean
+}
+
+export type UpdateEmailCategoryPayload = {
+  name?: string
+  description?: string | null
+  kind?: EmailCategoryJson["kind"]
+  default_opted_in?: boolean
+  is_active?: boolean
+}
+
+export function createEmailCategoryApi(
+  payload: CreateEmailCategoryPayload
+): Promise<EmailCategoryJson> {
+  return apiJson<EmailCategoryJson>("/api/email-categories", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateEmailCategoryApi(
+  id: string,
+  payload: UpdateEmailCategoryPayload
+): Promise<EmailCategoryJson> {
+  return apiJson<EmailCategoryJson>(`/api/email-categories/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  })
 }
 
 export type RecipientImportInvalidRow = {
@@ -123,4 +166,105 @@ export async function importRecipientsCsv(
 
 export function fetchLatestRecipientImport(): Promise<RecipientImportLatestResponse> {
   return apiJson<RecipientImportLatestResponse>("/api/recipients/import/latest")
+}
+
+export type SeedAccountListItem = {
+  id: string
+  provider: string
+  address: string
+  status: "active" | "inactive" | "failed" | "paused"
+  last_checked_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type SeedAccountsResponse = {
+  data: SeedAccountListItem[]
+}
+
+export type SeedAccountsImportResult = {
+  upserted: number
+  addresses: string[]
+}
+
+export function fetchSeedAccounts(): Promise<SeedAccountsResponse> {
+  return apiJson<SeedAccountsResponse>("/api/seeds")
+}
+
+export async function importSeedAccountsJson(
+  file: File
+): Promise<SeedAccountsImportResult> {
+  const body = new FormData()
+  body.set("file", file)
+  return apiJson<SeedAccountsImportResult>("/api/seeds/import", {
+    method: "POST",
+    body,
+  })
+}
+
+export type DigitalBulldogsSyncStatus = {
+  configured: boolean
+  sync: {
+    last_success_at: string | null
+    last_attempt_at: string | null
+    status: string | null
+    last_error: string | null
+    consecutive_failures: number
+  } | null
+}
+
+export type DigitalBulldogsSyncEnqueueResult = {
+  queued: boolean
+  configured: boolean
+}
+
+export function fetchDigitalBulldogsSyncStatus(): Promise<DigitalBulldogsSyncStatus> {
+  return apiJson<DigitalBulldogsSyncStatus>("/api/seeds/digital-bulldogs/sync")
+}
+
+export function refreshDigitalBulldogsSeeds(): Promise<DigitalBulldogsSyncEnqueueResult> {
+  return apiJson<DigitalBulldogsSyncEnqueueResult>(
+    "/api/seeds/digital-bulldogs/sync",
+    { method: "POST" }
+  )
+}
+
+export type DigitalBulldogsSeedListItem = {
+  id: string
+  email: string
+  first_name: string | null
+  last_name: string | null
+  status: "active" | "bounced"
+  updated_at: string
+}
+
+export type DigitalBulldogsSeedListResponse = {
+  data: DigitalBulldogsSeedListItem[]
+  next_cursor: string | null
+  total: number
+  active: number
+  bounced: number
+}
+
+export function fetchDigitalBulldogsSeedList(input?: {
+  limit?: number
+  cursor?: string | null
+  status?: "active" | "bounced"
+}): Promise<DigitalBulldogsSeedListResponse> {
+  const params = new URLSearchParams()
+  if (input?.limit != null) {
+    params.set("limit", String(input.limit))
+  }
+  if (input?.cursor) {
+    params.set("cursor", input.cursor)
+  }
+  if (input?.status) {
+    params.set("status", input.status)
+  }
+  const query = params.toString()
+  return apiJson<DigitalBulldogsSeedListResponse>(
+    query
+      ? `/api/seeds/digital-bulldogs?${query}`
+      : "/api/seeds/digital-bulldogs"
+  )
 }

@@ -1,8 +1,13 @@
-import type { Recipient } from "@workspace/db"
+import type {
+  OfferUnsubscribeMode,
+  Recipient,
+  SendCustomHeader,
+} from "@workspace/db"
 import {
   message,
   offer,
   recipient,
+  send,
   sender,
   template,
   templateVersion,
@@ -25,9 +30,13 @@ type SendDb = Database | DatabaseTransaction
 
 export type QueuedSendContext = {
   messageId: string
+  sendId?: string | null
   recipient: Recipient
   emailType: TriggerEmailType
   offerId: string | null
+  offerUnsubscribeMode?: OfferUnsubscribeMode
+  offerOptizmoOneClick?: boolean
+  customUnsubscribeUrl?: string | null
   categoryId: string
   subject: string
   bodySource: string
@@ -37,6 +46,7 @@ export type QueuedSendContext = {
   mergeData?: MergeData
   unsubscribeUrl?: string
   postalAddress?: string
+  customHeaders?: SendCustomHeader[]
   /** Persisted message classification. Absent only for in-memory fixtures. */
   environment?: MessageEnvironment
 }
@@ -112,20 +122,54 @@ export async function loadQueuedSend(
   }
 
   let unsubscribeUrl: string | undefined
+  let offerUnsubscribeMode: OfferUnsubscribeMode | undefined
+  let offerOptizmoOneClick: boolean | undefined
   if (row.offerId) {
     const offerRows = await db
-      .select({ unsubscribeUrl: offer.unsubscribeUrl })
+      .select({
+        unsubscribeUrl: offer.unsubscribeUrl,
+        unsubscribeMode: offer.unsubscribeMode,
+        optizmoOneClick: offer.optizmoOneClick,
+      })
       .from(offer)
       .where(eq(offer.id, row.offerId))
       .limit(1)
     unsubscribeUrl = readOptionalUrl(offerRows[0]?.unsubscribeUrl)
+    offerUnsubscribeMode = offerRows[0]?.unsubscribeMode
+    offerOptizmoOneClick = offerRows[0]?.optizmoOneClick
+  }
+
+  let customHeaders: SendCustomHeader[] | undefined
+  let customUnsubscribeUrl: string | null = null
+  if (row.sendId) {
+    const sendRows = await db
+      .select({
+        customHeaders: send.customHeaders,
+        unsubscribeMode: send.unsubscribeMode,
+        customUnsubscribeUrl: send.customUnsubscribeUrl,
+      })
+      .from(send)
+      .where(eq(send.id, row.sendId))
+      .limit(1)
+    const raw = sendRows[0]?.customHeaders
+    if (Array.isArray(raw) && raw.length > 0) {
+      customHeaders = raw
+    }
+    if (sendRows[0]?.unsubscribeMode) {
+      offerUnsubscribeMode = sendRows[0].unsubscribeMode
+    }
+    customUnsubscribeUrl = sendRows[0]?.customUnsubscribeUrl ?? null
   }
 
   const context: QueuedSendContext = {
     messageId: row.id,
+    sendId: row.sendId,
     recipient: recipientRow,
     emailType: row.emailType,
     offerId: row.offerId,
+    ...(offerUnsubscribeMode ? { offerUnsubscribeMode } : {}),
+    ...(offerOptizmoOneClick !== undefined ? { offerOptizmoOneClick } : {}),
+    ...(customUnsubscribeUrl ? { customUnsubscribeUrl } : {}),
     categoryId: version.categoryId,
     subject: version.subject,
     bodySource: version.bodySource,
@@ -136,6 +180,7 @@ export async function loadQueuedSend(
     postalAddress: readPostalAddress(from.postalAddress),
     environment: row.environment,
     ...(unsubscribeUrl ? { unsubscribeUrl } : {}),
+    ...(customHeaders ? { customHeaders } : {}),
   }
 
   return { state: "queued", context }

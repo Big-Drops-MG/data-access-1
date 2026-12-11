@@ -74,22 +74,38 @@ export {
   type MessageEnvironment,
 } from "./compliance-tags.js"
 export {
+  buildOfferUnsubscribeUrl,
   buildUnsubscribeUrl,
+  signOfferUnsubscribeToken,
   signUnsubscribeToken,
   UnsubscribeTokenError,
   UNSUBSCRIBE_TOKEN_MAX_AGE_MS,
   verifyUnsubscribeToken,
+  type OfferUnsubscribeTokenPayload,
   type UnsubscribeTokenVerification,
 } from "./unsubscribe-token.js"
 export { resolveUnsubscribeOrigin } from "./unsubscribe-origin.js"
 export {
+  applyOfferUnsubscribe,
   applyUnsubscribe,
   LIST_UNSUBSCRIBE_ONE_CLICK_BODY,
   parseUnsubscribeRequestBody,
+  type ApplyOfferUnsubscribeInput,
+  type ApplyOfferUnsubscribeResult,
   type ApplyUnsubscribeInput,
   type ApplyUnsubscribeResult,
   type ApplyUnsubscribeScope,
 } from "./apply-unsubscribe.js"
+export {
+  enqueueOptizmoPushOptoutJob,
+  isOptizmoPushEnabled,
+  OPTIZMO_PUSH_JOB_OPTIONS,
+  OPTIZMO_PUSH_OPTOUT_JOB_NAME,
+  optizmoPushJobId,
+  processOptizmoPushOptoutJob,
+  type OptizmoPushOptoutJobData,
+  type OptizmoPushQueueLike,
+} from "./optizmo-push-queue.js"
 export {
   BULLMQ_PREFIX,
   SEND_EMAIL_JOB_NAME,
@@ -173,8 +189,12 @@ export {
   type ProcessBlocklistCheckJobResult,
 } from "./blocklist-check.js"
 export {
+  countDispatchRecipients,
   DISPATCH_RECIPIENT_PAGE_SIZE,
   loadDispatchRecipientPage,
+  resolveAudienceTargetCount,
+  type CountDispatchRecipientsInput,
+  type DispatchAudience,
   type DispatchRecipientPage,
   type LoadDispatchRecipientPageInput,
 } from "./dispatch-recipients.js"
@@ -323,6 +343,45 @@ export {
   type ArohaaFeedbackSyncResult,
   type ProcessArohaaFeedbackSyncDeps,
 } from "./arohaa-feedback-sync.js"
+export {
+  DIGITAL_BULLDOGS_DEFAULT_BASE_URL,
+  DIGITAL_BULLDOGS_EXTERNAL_ID_PREFIX,
+  DIGITAL_BULLDOGS_HTTP_TIMEOUT_MS,
+  DIGITAL_BULLDOGS_LIST_PATH,
+  DIGITAL_BULLDOGS_MAX_BODY_BYTES,
+  DigitalBulldogsClientError,
+  buildDigitalBulldogsListUrl,
+  createDigitalBulldogsClient,
+  parseDigitalBulldogsSeedCsv,
+  resolveDigitalBulldogsApiKey,
+  splitFullName,
+  type DigitalBulldogsClient,
+  type DigitalBulldogsClientDeps,
+  type DigitalBulldogsFetch,
+  type DigitalBulldogsSeedRow,
+} from "./digital-bulldogs-client.js"
+export {
+  DIGITAL_BULLDOGS_SEED_SYNC_INTERVAL_MS,
+  DIGITAL_BULLDOGS_SEED_SYNC_JOB_NAME,
+  DIGITAL_BULLDOGS_SEED_SYNC_JOB_OPTIONS,
+  createEnqueueDigitalBulldogsSeedSync,
+  digitalBulldogsSeedSyncJobId,
+  enqueueDigitalBulldogsSeedSync,
+  type DigitalBulldogsSeedSyncJobData,
+  type DigitalBulldogsSeedSyncTrigger,
+} from "./digital-bulldogs-queue.js"
+export {
+  DIGITAL_BULLDOGS_INTEGRATION_NAME,
+  DIGITAL_BULLDOGS_UPSERT_CHUNK_SIZE,
+  deactivateMissingDigitalBulldogsRecipients,
+  digitalBulldogsExternalUserId,
+  getDigitalBulldogsSyncState,
+  processDigitalBulldogsSeedSyncJob,
+  upsertDigitalBulldogsRecipients,
+  type DigitalBulldogsSeedSyncEnv,
+  type DigitalBulldogsSeedSyncResult,
+  type ProcessDigitalBulldogsSeedSyncDeps,
+} from "./digital-bulldogs-seed-sync.js"
 export {
   OPTIZMO_DEFAULT_BASE_URL,
   OPTIZMO_GETFILE_TIMEOUT_MS,

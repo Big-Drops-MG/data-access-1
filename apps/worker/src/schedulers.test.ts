@@ -1,6 +1,8 @@
 import {
   BLOCKLIST_CHECK_INTERVAL_MS,
   BLOCKLIST_CHECK_JOB_NAME,
+  DIGITAL_BULLDOGS_SEED_SYNC_INTERVAL_MS,
+  DIGITAL_BULLDOGS_SEED_SYNC_JOB_NAME,
   ET_TIME_ZONE,
   SES_HEALTH_INTERVAL_MS,
   SES_HEALTH_JOB_NAME,
@@ -44,6 +46,19 @@ describe("schedulers catalog", () => {
     expect(ids).toContain("queue-watchdog")
     expect(ids).toContain(SES_HEALTH_JOB_NAME)
     expect(ids).toContain("arohaa-feedback-sync")
+    expect(ids).toContain(DIGITAL_BULLDOGS_SEED_SYNC_JOB_NAME)
+  })
+
+  it("schedules digital bulldogs seed sync every 24 hours", () => {
+    const entry = SCHEDULER_DEFINITIONS.find(
+      (item) => item.id === DIGITAL_BULLDOGS_SEED_SYNC_JOB_NAME
+    )
+    expect(entry).toMatchObject({
+      queue: "sync",
+      jobName: DIGITAL_BULLDOGS_SEED_SYNC_JOB_NAME,
+      enabledInDev: true,
+      repeat: { every: DIGITAL_BULLDOGS_SEED_SYNC_INTERVAL_MS },
+    })
   })
 
   it("schedules blocklist-check every 6 hours in prod only", () => {

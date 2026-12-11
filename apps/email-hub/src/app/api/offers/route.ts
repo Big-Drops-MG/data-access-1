@@ -30,10 +30,17 @@ async function handlePost(request: Request): Promise<Response> {
   const session = await requireOffersStaffAccess(request, "POST")
   const body = parseOrThrow(importOfferBodySchema, await parseJsonBody(request))
 
-  const created = await importOfferFromEverflow(body.everflow_offer_id, {
-    userId: session.id,
-    requestId: request.headers.get("x-request-id"),
-  })
+  const created = await importOfferFromEverflow(
+    body.everflow_offer_id,
+    {
+      userId: session.id,
+      requestId: request.headers.get("x-request-id"),
+    },
+    {
+      unsubscribeMode: body.unsubscribe_mode,
+      optizmoOneClick: body.optizmo_one_click,
+    }
+  )
 
   getContextLogger().info(
     {

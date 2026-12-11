@@ -191,9 +191,14 @@ function NewRouteForm({ defaultOfferId = null, onClose }: NewRouteFormProps) {
   const createMutation = useMutation({
     mutationFn: createEmailRoute,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: listQueryKey("email-routes"),
-      })
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: listQueryKey("email-routes"),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: listQueryKey("dashboard"),
+        }),
+      ])
       toast.success("Route created")
       onClose()
     },

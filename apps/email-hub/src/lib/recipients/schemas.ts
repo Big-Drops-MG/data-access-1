@@ -12,6 +12,8 @@ export const recipientListQuerySchema = paginationSchema
     unsubscribed: z.enum(["true", "false"]).optional(),
     opted_out_category_id: uuidSchema.optional(),
     offer_id: uuidSchema.optional(),
+    has_activity: z.enum(["true", "false"]).optional(),
+    type: z.enum(["lead", "seed"]).optional(),
   })
   .strict()
 

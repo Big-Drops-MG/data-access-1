@@ -228,6 +228,68 @@ describe("loadQueuedSend", () => {
     )
   })
 
+  it("loads send unsubscribe mode, custom unsubscribe url, and custom headers", async () => {
+    const withSend = {
+      ...queuedMessage,
+      offerId: "0192f6c0-7a3e-7c1e-8d2b-3f6a5b8c1d49",
+      sendId: "0192f6c0-7a3e-7c1e-8d2b-3f6a5b8c1d50",
+    }
+    const db = fakeDb([
+      { value: [withSend] },
+      { value: [recipient] },
+      {
+        value: [
+          {
+            subject: "Hello",
+            bodySource: "<p>Hi</p>",
+            categoryId: context.categoryId,
+          },
+        ],
+      },
+      {
+        value: [
+          {
+            fromName: "Hub",
+            fromEmail: "news@example.com",
+            replyTo: null,
+            postalAddress: "100 Factory Street",
+          },
+        ],
+      },
+      {
+        value: [
+          {
+            unsubscribeUrl: "https://everflow.example/unsub/offer",
+            unsubscribeMode: "optizmo",
+            optizmoOneClick: true,
+          },
+        ],
+      },
+      {
+        value: [
+          {
+            customHeaders: [{ name: "X-Campaign", value: "fall" }],
+            unsubscribeMode: "custom",
+            customUnsubscribeUrl: "https://custom.example/unsub",
+          },
+        ],
+      },
+    ])
+    await expect(loadQueuedSend(db as never, messageId)).resolves.toMatchObject(
+      {
+        state: "queued",
+        context: {
+          messageId,
+          sendId: withSend.sendId,
+          offerUnsubscribeMode: "custom",
+          offerOptizmoOneClick: true,
+          customUnsubscribeUrl: "https://custom.example/unsub",
+          customHeaders: [{ name: "X-Campaign", value: "fall" }],
+        },
+      }
+    )
+  })
+
   it("reads the current offer unsubscribe URL after an Everflow URL change", async () => {
     const withOffer = {
       ...queuedMessage,

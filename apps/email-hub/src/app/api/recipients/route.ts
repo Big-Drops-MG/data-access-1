@@ -21,6 +21,8 @@ async function handleGet(request: Request): Promise<Response> {
     unsubscribed: query.unsubscribed === "true",
     optedOutCategoryId: query.opted_out_category_id,
     offerId: query.offer_id,
+    hasActivity: query.has_activity === "true",
+    type: query.type,
   })
 
   return jsonForRole(session.role, result)

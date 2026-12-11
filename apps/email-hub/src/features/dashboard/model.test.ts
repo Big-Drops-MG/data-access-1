@@ -21,7 +21,9 @@ import {
   chartAxis,
   dashboardSends,
   formatRate,
+  kpiSeriesPerDay,
   meterFill,
+  queuedSeriesPerDay,
   sentPerDay,
   summarizeRange,
 } from "./model"
@@ -89,6 +91,14 @@ function send(
     offer_name: null,
     offer_external_ref: null,
     scheduled_for: "2026-11-20T15:00:00.000Z",
+    audience_scope: "lead",
+    volume_mode: "percent",
+    volume_value: 100,
+    seed_volume_mode: null,
+    seed_volume_value: null,
+    unsubscribe_mode: null,
+    custom_unsubscribe_url: null,
+    custom_headers: [],
     dispatch_started_at: null,
     completed_at: null,
     version: 1,
@@ -155,6 +165,8 @@ describe("dashboard range math", () => {
     expect(summary.complaints).toBe(1)
     expect(formatRate(summary.bounceRate)).toBe("2.45%")
     expect(formatRate(summary.openRate)).toBe("24.5%")
+    expect(formatRate(null)).toBe("0%")
+    expect(formatRate(Number.NaN)).toBe("0%")
     expect(summary.clickRate).not.toBeNull()
   })
 
@@ -177,6 +189,52 @@ describe("dashboard range math", () => {
       { day: "2026-11-01", label: "Nov 1", sent: 200 },
       { day: "2026-11-02", label: "Nov 2", sent: 0 },
       { day: "2026-11-03", label: "Nov 3", sent: 0 },
+    ])
+  })
+
+  it("maps kpi series for the selected dashboard card", () => {
+    const rows = [
+      sending({
+        day: "2026-11-01",
+        sent: 210,
+        delivered: 180,
+        bounce_hard: 4,
+        bounce_soft: 2,
+        complaint: 1,
+      }),
+      sending({
+        day: "2026-11-01",
+        sent: 40,
+        delivered: 20,
+        bounce_soft: 1,
+        complaint: 2,
+      }),
+    ]
+    expect(kpiSeriesPerDay("2026-11-01", "2026-11-02", rows, "sent")).toEqual([
+      { day: "2026-11-01", label: "Nov 1", value: 250 },
+      { day: "2026-11-02", label: "Nov 2", value: 0 },
+    ])
+    expect(
+      kpiSeriesPerDay("2026-11-01", "2026-11-02", rows, "delivered")
+    ).toEqual([
+      { day: "2026-11-01", label: "Nov 1", value: 200 },
+      { day: "2026-11-02", label: "Nov 2", value: 0 },
+    ])
+    expect(
+      kpiSeriesPerDay("2026-11-01", "2026-11-02", rows, "bounced")
+    ).toEqual([
+      { day: "2026-11-01", label: "Nov 1", value: 7 },
+      { day: "2026-11-02", label: "Nov 2", value: 0 },
+    ])
+    expect(
+      kpiSeriesPerDay("2026-11-01", "2026-11-02", rows, "complaints")
+    ).toEqual([
+      { day: "2026-11-01", label: "Nov 1", value: 3 },
+      { day: "2026-11-02", label: "Nov 2", value: 0 },
+    ])
+    expect(queuedSeriesPerDay("2026-11-01", "2026-11-02", 42)).toEqual([
+      { day: "2026-11-01", label: "Nov 1", value: 42 },
+      { day: "2026-11-02", label: "Nov 2", value: 42 },
     ])
   })
 
@@ -306,13 +364,13 @@ describe("dashboard lists", () => {
       detail: "Last success Oct 6, 8:00 AM ET",
     })
     expect(items.find((item) => item.id === "everflow")?.name).toBe("Everflow")
-    expect(items.map((item) => item.id).slice(0, 6)).toEqual([
+    expect(items.map((item) => item.id).slice(0, 5)).toEqual([
       "ses",
       "ses-webhook",
       "optizmo",
       "analytics",
-      "imap",
       "postmaster",
     ])
+    expect(items.find((item) => item.id === "imap")).toBeUndefined()
   })
 })

@@ -367,7 +367,17 @@ describe("templates service", () => {
 
   it("publishes a version atomically", async () => {
     const before = templateRow({ status: "draft" })
-    const version = versionRow()
+    const version = {
+      ...versionRow(),
+      bodySource:
+        '<p>Hello {{first_name}}</p><a href="{{unsubscribe_url}}">Unsubscribe</a>',
+    }
+    renderEmailTemplate.mockResolvedValueOnce({
+      html: '<p>Hello</p><a href="https://example.com/publish-check/unsubscribe">Unsubscribe</a>',
+      text: "Hello https://example.com/publish-check/unsubscribe",
+      subject: "Hi",
+      unsubscribeUrl: "https://example.com/publish-check/footer",
+    })
     const after = templateRow({
       status: "active",
       currentVersionId: versionId,

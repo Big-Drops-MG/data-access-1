@@ -12,11 +12,13 @@ export function buildSecurityHeaders(
   options: {
     sentryDsn?: string | null
     includeHsts?: boolean
+    allowUnsafeEval?: boolean
   } = {}
 ): SecurityHeaderMap {
   const headers: SecurityHeaderMap = {
     "Content-Security-Policy": buildContentSecurityPolicy(nonce, {
       sentryIngestHost: sentryIngestHostFromDsn(options.sentryDsn),
+      allowUnsafeEval: options.allowUnsafeEval,
     }),
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",

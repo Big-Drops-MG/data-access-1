@@ -62,6 +62,14 @@ export type SendConfigInput = {
   categoryId: string
   offerId?: string | null
   scheduledFor: Date
+  audienceScope?: Send["audienceScope"]
+  volumeMode?: Send["volumeMode"]
+  volumeValue?: number
+  seedVolumeMode?: Send["seedVolumeMode"]
+  seedVolumeValue?: number | null
+  unsubscribeMode?: Send["unsubscribeMode"]
+  customUnsubscribeUrl?: string | null
+  customHeaders?: Send["customHeaders"]
 }
 
 export type UpdateSendInput = {
@@ -72,6 +80,14 @@ export type UpdateSendInput = {
   categoryId?: string
   offerId?: string | null
   scheduledFor?: Date
+  audienceScope?: Send["audienceScope"]
+  volumeMode?: Send["volumeMode"]
+  volumeValue?: number
+  seedVolumeMode?: Send["seedVolumeMode"]
+  seedVolumeValue?: number | null
+  unsubscribeMode?: Send["unsubscribeMode"]
+  customUnsubscribeUrl?: string | null
+  customHeaders?: Send["customHeaders"]
 }
 
 type SendConfig = {
@@ -659,6 +675,20 @@ export async function createSend(
         categoryId: config.categoryId,
         offerId: config.offerId,
         scheduledFor: config.scheduledFor,
+        audienceScope: input.audienceScope ?? "lead",
+        volumeMode: input.volumeMode ?? "percent",
+        volumeValue: input.volumeValue ?? 100,
+        seedVolumeMode:
+          input.audienceScope === "both"
+            ? (input.seedVolumeMode ?? "percent")
+            : null,
+        seedVolumeValue:
+          input.audienceScope === "both"
+            ? (input.seedVolumeValue ?? 100)
+            : null,
+        unsubscribeMode: input.unsubscribeMode ?? null,
+        customUnsubscribeUrl: input.customUnsubscribeUrl ?? null,
+        customHeaders: input.customHeaders ?? [],
         status: "draft",
         version: 1,
         createdBy: actor.userId,
@@ -724,6 +754,38 @@ export async function updateSend(
         categoryId: next.categoryId,
         offerId: next.offerId,
         scheduledFor: next.scheduledFor,
+        audienceScope: input.audienceScope ?? before.audienceScope,
+        volumeMode: input.volumeMode ?? before.volumeMode,
+        volumeValue: input.volumeValue ?? before.volumeValue,
+        seedVolumeMode: (() => {
+          const scope = input.audienceScope ?? before.audienceScope
+          if (scope !== "both") {
+            return null
+          }
+          if (input.seedVolumeMode !== undefined) {
+            return input.seedVolumeMode
+          }
+          return before.seedVolumeMode ?? "percent"
+        })(),
+        seedVolumeValue: (() => {
+          const scope = input.audienceScope ?? before.audienceScope
+          if (scope !== "both") {
+            return null
+          }
+          if (input.seedVolumeValue !== undefined) {
+            return input.seedVolumeValue
+          }
+          return before.seedVolumeValue ?? 100
+        })(),
+        unsubscribeMode:
+          input.unsubscribeMode !== undefined
+            ? input.unsubscribeMode
+            : before.unsubscribeMode,
+        customUnsubscribeUrl:
+          input.customUnsubscribeUrl !== undefined
+            ? input.customUnsubscribeUrl
+            : before.customUnsubscribeUrl,
+        customHeaders: input.customHeaders ?? before.customHeaders,
         version: before.version + 1,
         updatedAt: now,
       })

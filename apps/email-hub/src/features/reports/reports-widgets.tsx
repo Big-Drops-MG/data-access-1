@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
+import { appCardHeaderClass } from "@/components/app/card-styles"
 import { StatusBadge } from "@/components/app/status-badge"
 
 const countFmt = new Intl.NumberFormat("en-US")
@@ -43,7 +44,7 @@ export function ReportSection({
     >
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-fg">{title}</h2>
+          <h2 className={appCardHeaderClass}>{title}</h2>
           {description ? (
             <p className="text-[12px] text-fg-muted">{description}</p>
           ) : null}
@@ -61,16 +62,17 @@ export function KpiGrid({
   items: Array<{ label: string; value: string }>
 }) {
   return (
-    <div className="grid grid-cols-5 gap-3" data-testid="reports-kpis">
+    <div
+      className="grid grid-cols-2 gap-3 xl:grid-cols-5"
+      data-testid="reports-kpis"
+    >
       {items.map((item) => (
         <div
           key={item.label}
-          className="rounded-lg border border-border bg-surface px-3 py-3"
+          className="flex min-h-[7.25rem] flex-col justify-between rounded-lg border border-border bg-surface px-5 py-5 text-left text-fg"
         >
-          <p className="text-caption font-medium tracking-wide text-fg-muted uppercase">
-            {item.label}
-          </p>
-          <p className="mt-1 text-2xl font-semibold tracking-tight text-fg tabular-nums">
+          <p className="text-sm font-medium text-fg-muted">{item.label}</p>
+          <p className="mt-3 text-[32px] leading-9 font-semibold tracking-tight tabular-nums">
             {item.value}
           </p>
         </div>

@@ -14,6 +14,14 @@ import { uuidv7PrimaryKey } from "./columns.js"
 
 export const offerStatus = pgEnum("offer_status", ["active", "inactive"])
 
+export const offerUnsubscribeMode = pgEnum("offer_unsubscribe_mode", [
+  "optizmo",
+  "custom",
+])
+
+export type OfferUnsubscribeMode =
+  (typeof offerUnsubscribeMode.enumValues)[number]
+
 export type OfferCreativeJson = {
   network_offer_creative_id: number
   name: string
@@ -57,6 +65,10 @@ export const offer = pgTable(
       .notNull()
       .default([]),
     unsubscribeUrl: text("unsubscribe_url"),
+    unsubscribeMode: offerUnsubscribeMode("unsubscribe_mode")
+      .notNull()
+      .default("custom"),
+    optizmoOneClick: boolean("optizmo_one_click").notNull().default(false),
     suppressionFileUrl: text("suppression_file_url"),
     optizmoMailerAccessKeyEncrypted: text(
       "optizmo_mailer_access_key_encrypted"

@@ -52,7 +52,7 @@ export default async function RootLayout({
       <head>
         {requestId ? <meta name="x-request-id" content={requestId} /> : null}
       </head>
-      <body>
+      <body suppressHydrationWarning>
         <ThemeProvider nonce={nonce}>
           <AppProviders>{children}</AppProviders>
         </ThemeProvider>

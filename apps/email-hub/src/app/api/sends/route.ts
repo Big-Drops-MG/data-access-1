@@ -42,6 +42,18 @@ async function handlePost(request: Request): Promise<Response> {
       categoryId: body.category_id,
       offerId: body.offer_id ?? null,
       scheduledFor: new Date(body.scheduled_for),
+      audienceScope: body.audience_scope,
+      volumeMode: body.volume_mode,
+      volumeValue: body.volume_value,
+      seedVolumeMode:
+        body.audience_scope === "both"
+          ? (body.seed_volume_mode ?? "percent")
+          : null,
+      seedVolumeValue:
+        body.audience_scope === "both" ? (body.seed_volume_value ?? 100) : null,
+      unsubscribeMode: body.unsubscribe_mode ?? null,
+      customUnsubscribeUrl: body.custom_unsubscribe_url ?? null,
+      customHeaders: body.custom_headers,
     },
     {
       userId: session.id,

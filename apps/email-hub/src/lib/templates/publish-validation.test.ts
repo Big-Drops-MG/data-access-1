@@ -52,7 +52,7 @@ describe("validateTemplateForPublishing", () => {
     renderEmailTemplate.mockReset()
   })
 
-  it("publishes a transactional template after a successful render", async () => {
+  it("blocks publishing a transactional template that lacks {{unsubscribe_url}}", async () => {
     renderEmailTemplate.mockResolvedValue(rendered(false))
     await expect(
       validateTemplateForPublishing({
@@ -60,14 +60,28 @@ describe("validateTemplateForPublishing", () => {
         bodySource: source,
         categoryKind: "transactional",
       })
-    ).resolves.toBeUndefined()
-    expect(renderEmailTemplate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        source,
-        unsubscribeUrl: "https://example.com/publish-check/footer",
-        postalAddress: "Publish Check Footer Address",
-      })
+    ).rejects.toMatchObject({
+      code: "validation_failed",
+      status: 422,
+      details: [
+        { path: "body_source", message: "TEMPLATE_UNSUBSCRIBE_TAG_MISSING" },
+      ],
+    })
+  })
+
+  it("publishes a transactional template when {{unsubscribe_url}} is present", async () => {
+    renderEmailTemplate.mockResolvedValue(rendered(true))
+    const tagged = source.replace(
+      "Hello {{firstName}}",
+      "Hello {{unsubscribe_url}}"
     )
+    await expect(
+      validateTemplateForPublishing({
+        subject: "Hi {{firstName}}",
+        bodySource: tagged,
+        categoryKind: "transactional",
+      })
+    ).resolves.toBeUndefined()
   })
 
   it("requires both live compliance tags for other category kinds", async () => {

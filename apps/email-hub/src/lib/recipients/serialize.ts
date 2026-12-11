@@ -4,6 +4,7 @@ import type {
   Recipient,
   RecipientPreference,
 } from "@workspace/db"
+import { DIGITAL_BULLDOGS_EXTERNAL_ID_PREFIX } from "@workspace/shared"
 
 function isoUtc(value: Date): string {
   return value.toISOString()
@@ -24,11 +25,14 @@ export type RecipientOfferJson = {
   name: string
 }
 
+export type RecipientType = "lead" | "seed"
+
 export type RecipientListItemJson = {
   id: string
   email: string
   first_name: string | null
   last_name: string | null
+  recipient_type: RecipientType
   status: Recipient["status"]
   tier: Recipient["tier"]
   tier_updated_at: string
@@ -108,6 +112,11 @@ export function serializeRecipientListItem(
     email: row.email,
     first_name: row.firstName,
     last_name: row.lastName,
+    recipient_type: row.externalUserId?.startsWith(
+      DIGITAL_BULLDOGS_EXTERNAL_ID_PREFIX
+    )
+      ? "seed"
+      : "lead",
     status: row.status,
     tier: row.tier,
     tier_updated_at: isoUtc(row.tierUpdatedAt),

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { toast } from "sonner"
 
+import { appCardHeaderClass } from "@/components/app/card-styles"
 import { ConfirmDialog } from "@/components/app/confirm-dialog"
 import { EtDateTime } from "@/components/app/et-datetime"
 import { InlineErrorCard } from "@/components/app/inline-error-card"
@@ -46,7 +47,7 @@ import {
 } from "@workspace/ui/components/table"
 
 const POLL_INTERVAL_MS = 5000
-const headingClass = "text-base font-semibold tracking-tight text-fg"
+const headingClass = appCardHeaderClass
 
 type SendDetailPageProps = {
   sendId: string

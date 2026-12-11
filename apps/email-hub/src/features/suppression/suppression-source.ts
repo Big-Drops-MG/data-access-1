@@ -9,8 +9,10 @@ export const SUPPRESSION_SOURCE_TABS: ReadonlyArray<{
 }> = [
   { value: "all", label: "All" },
   { value: "hard_bounce", label: "Hard bounce" },
-  { value: "feedback_review", label: "Complaint" },
-  { value: "optizmo", label: "Optizmo" },
+  { value: "complaint", label: "Complaint" },
+  { value: "feedback_review", label: "Complaint (legacy)" },
+  { value: "optizmo", label: "Optizmo sync" },
+  { value: "custom_unsubscribe", label: "Custom unsubscribe" },
   { value: "list_unsub", label: "List unsubscribe" },
   { value: "manual", label: "Manual" },
 ]
@@ -20,8 +22,10 @@ export function parseSuppressionSourceTab(
 ): SuppressionSourceTabValue {
   if (
     value === "hard_bounce" ||
+    value === "complaint" ||
     value === "feedback_review" ||
     value === "optizmo" ||
+    value === "custom_unsubscribe" ||
     value === "list_unsub" ||
     value === "manual"
   ) {
@@ -34,10 +38,13 @@ export function suppressionSourceLabel(source: SuppressionSource): string {
   switch (source) {
     case "hard_bounce":
       return "Hard bounce"
+    case "complaint":
     case "feedback_review":
       return "Complaint"
     case "optizmo":
-      return "Optizmo"
+      return "Optizmo sync"
+    case "custom_unsubscribe":
+      return "Custom unsubscribe"
     case "list_unsub":
       return "List unsubscribe"
     case "manual":
@@ -53,10 +60,12 @@ export function suppressionSourceVariant(
   switch (source) {
     case "hard_bounce":
       return "err"
+    case "complaint":
     case "feedback_review":
       return "warn"
     case "optizmo":
       return "info"
+    case "custom_unsubscribe":
     case "list_unsub":
       return "neutral"
     case "manual":
