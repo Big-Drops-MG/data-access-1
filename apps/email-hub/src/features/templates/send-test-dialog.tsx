@@ -8,6 +8,11 @@ import {
   fetchTemplateTestRecipients,
   type EmailType,
 } from "@/features/templates/api"
+import { TestEmailChipField } from "@/features/templates/test-email-chip-field"
+import {
+  flushEmailDraft,
+  mergeRecipientEmails,
+} from "@/features/templates/test-email-chips"
 import {
   templatesFieldControlClass,
   templatesOutlineControl,
@@ -38,10 +43,6 @@ type SendTestDialogProps = {
   onSend: (target: { toSelf: true } | { emails: string[] }) => void
 }
 
-function isRecipientEmail(value: string): boolean {
-  return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
-}
-
 function SelectionBox({ selected }: { selected: boolean }) {
   return (
     <span
@@ -70,7 +71,8 @@ function SendTestForm({
   onClose: () => void
 }) {
   const [mode, setMode] = useState<SendMode>("email")
-  const [email, setEmail] = useState("")
+  const [emails, setEmails] = useState<string[]>([])
+  const [draft, setDraft] = useState("")
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [localError, setLocalError] = useState<string | null>(null)
   const recipientFilters = {
@@ -94,7 +96,6 @@ function SendTestForm({
     [recipientsQuery.data]
   )
   const shownError = localError ?? emailError ?? undefined
-  const trimmed = email.trim()
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds])
   const allSelected =
     recipients.length > 0 &&
@@ -125,20 +126,23 @@ function SendTestForm({
       onSend({ toSelf: true })
       return
     }
-    if (trimmed && !isRecipientEmail(trimmed)) {
+    const typed = flushEmailDraft(emails, draft)
+    if (typed.invalid) {
+      setEmails(typed.chips)
+      setDraft(typed.draft)
       setLocalError("Enter a valid email")
       return
     }
     const selectedEmails = recipients
       .filter((row) => selectedIdSet.has(row.id))
       .map((row) => row.email)
-    const targets = [
-      ...new Set([...(trimmed ? [trimmed] : []), ...selectedEmails]),
-    ]
+    const targets = mergeRecipientEmails(typed.chips, selectedEmails)
     if (targets.length === 0) {
       setLocalError("Enter an address to send the test")
       return
     }
+    setEmails(typed.chips)
+    setDraft("")
     setLocalError(null)
     onSend({ emails: targets })
   }
@@ -193,7 +197,7 @@ function SendTestForm({
 
         <p className="text-sm leading-relaxed text-pretty text-fg-muted">
           {mode === "email"
-            ? "Enter an address to send test"
+            ? "Enter one or more addresses to send the test."
             : "An empty address sends it to your account. Click below to send a test version directly to yourself."}
         </p>
 
@@ -231,28 +235,26 @@ function SendTestForm({
           </div>
         ) : (
           <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2">
-              <input
-                id="template-test-email"
-                type="email"
-                value={email}
-                onChange={(event) => {
-                  setEmail(event.target.value)
-                  if (localError) setLocalError(null)
-                  if (emailError) onClearError()
-                }}
-                aria-invalid={Boolean(shownError)}
-                aria-describedby={
+            <div className="flex items-start gap-2">
+              <TestEmailChipField
+                emails={emails}
+                draft={draft}
+                disabled={pending}
+                invalid={Boolean(shownError)}
+                describedBy={
                   shownError ? "template-test-email-error" : undefined
                 }
-                placeholder="name@example.com"
-                autoComplete="off"
-                disabled={pending}
-                className={cn(
-                  templatesFieldControlClass,
-                  "w-auto min-w-0 flex-1"
-                )}
-                data-testid="template-test-email"
+                onChange={({
+                  emails: nextEmails,
+                  draft: nextDraft,
+                  invalid,
+                }) => {
+                  setEmails(nextEmails)
+                  setDraft(nextDraft)
+                  if (invalid) setLocalError("Enter a valid email")
+                  else if (localError) setLocalError(null)
+                  if (emailError) onClearError()
+                }}
               />
               <button
                 type="submit"
