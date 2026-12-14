@@ -110,6 +110,21 @@ describe("GET/POST /api/suppressions", () => {
     expect(listSuppressions).not.toHaveBeenCalled()
   })
 
+  it("lists complaint and custom unsubscribe filters", async () => {
+    getSession.mockResolvedValue(session("viewer"))
+    listSuppressions.mockResolvedValue({ data: [], next_cursor: null })
+
+    for (const source of ["complaint", "custom_unsubscribe"] as const) {
+      const response = await GET(
+        new Request(`http://localhost/api/suppressions?source=${source}`)
+      )
+      expect(response.status).toBe(200)
+      expect(listSuppressions).toHaveBeenCalledWith(
+        expect.objectContaining({ source, includeRemoved: false })
+      )
+    }
+  })
+
   it("rejects an unknown list filter and an oversized page", async () => {
     getSession.mockResolvedValue(session("viewer"))
     const unknown = await GET(
