@@ -19,10 +19,10 @@ import {
 const actorId = "019a0000-0000-7000-8000-000000000009"
 const templateId = "019a0000-0000-7000-8000-0000000000aa"
 
-const pngBytes = Buffer.from([
+const pngBytes = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00,
 ])
-const jpegBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])
+const jpegBytes = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])
 
 const assetRow = {
   id: "019a0000-0000-7000-8000-000000000001",
@@ -35,15 +35,26 @@ const assetRow = {
   publicUrl: "http://localhost:3000/api/templates/assets/file/key",
   createdBy: actorId,
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
-  updatedAt: new Date("2026-01-01T00:00:00.000Z"),
 }
 
 function imageFile(
   name: string,
-  bytes: Buffer,
+  bytes: Uint8Array,
   type = "application/octet-stream"
 ): File {
-  return new File([bytes], name, { type })
+  const copy = new Uint8Array(bytes.byteLength)
+  copy.set(bytes)
+  return new File([copy.buffer], name, { type })
+}
+
+function insertedRow(
+  values: ReturnType<typeof vi.fn>
+): Record<string, unknown> {
+  const row = values.mock.calls[0]?.[0]
+  if (!row || typeof row !== "object") {
+    throw new Error("expected insert values")
+  }
+  return row as Record<string, unknown>
 }
 
 function listDb(rows: unknown[]) {
@@ -57,7 +68,9 @@ function listDb(rows: unknown[]) {
 }
 
 function insertDb(returning: () => Promise<unknown[]>) {
-  const values = vi.fn(() => ({ returning: vi.fn(returning) }))
+  const values = vi.fn((_row: Record<string, unknown>) => ({
+    returning: vi.fn(returning),
+  }))
   return { db: { insert: vi.fn(() => ({ values })) }, values }
 }
 
@@ -114,7 +127,7 @@ describe("createTemplateAsset", () => {
     expect(storage.put).toHaveBeenCalledWith(
       expect.objectContaining({
         contentType: "image/png",
-        body: pngBytes,
+        body: Buffer.from(pngBytes),
       })
     )
     expect(values).toHaveBeenCalledWith(
@@ -125,7 +138,7 @@ describe("createTemplateAsset", () => {
         createdBy: actorId,
       })
     )
-    expect(String(values.mock.calls[0]?.[0]?.s3Key)).toMatch(
+    expect(String(insertedRow(values).s3Key)).toMatch(
       /^templates\/library\/.+\.png$/
     )
     expect(result.alias).toBe("logo")
@@ -153,7 +166,7 @@ describe("createTemplateAsset", () => {
         templateId,
       })
     )
-    expect(String(values.mock.calls[0]?.[0]?.s3Key)).toMatch(
+    expect(String(insertedRow(values).s3Key)).toMatch(
       new RegExp(`^templates/${templateId}/.+\\.jpg$`)
     )
   })
@@ -171,7 +184,8 @@ describe("createTemplateAsset", () => {
       )
     ).rejects.toMatchObject({ code: "validation_failed" })
 
-    const oversized = Buffer.alloc(TEMPLATE_ASSET_MAX_BYTES + 1, 0xff)
+    const oversized = new Uint8Array(TEMPLATE_ASSET_MAX_BYTES + 1)
+    oversized.fill(0xff)
     oversized[0] = 0xff
     oversized[1] = 0xd8
     oversized[2] = 0xff
@@ -188,7 +202,11 @@ describe("createTemplateAsset", () => {
     await expect(
       createTemplateAsset(
         {
-          file: imageFile("notes.txt", Buffer.from("hello"), "text/plain"),
+          file: imageFile(
+            "notes.txt",
+            new TextEncoder().encode("hello"),
+            "text/plain"
+          ),
           actorUserId: actorId,
         },
         db as never as Database

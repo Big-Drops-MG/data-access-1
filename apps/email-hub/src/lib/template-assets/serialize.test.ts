@@ -17,7 +17,6 @@ describe("serializeTemplateAsset", () => {
         publicUrl: "https://cdn.example/a.png",
         createdBy: "019a0000-0000-7000-8000-000000000009",
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
-        updatedAt: new Date("2026-01-01T00:00:00.000Z"),
       })
     ).toEqual({
       id: "019a0000-0000-7000-8000-000000000001",
