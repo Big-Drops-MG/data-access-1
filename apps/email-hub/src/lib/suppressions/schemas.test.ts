@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 
+import { suppressionSource } from "@workspace/db"
+
 import {
   createSuppressionBodySchema,
   suppressionListQuerySchema,
@@ -103,6 +105,21 @@ describe("suppressionListQuerySchema", () => {
       email: "ada@example.com",
       include_removed: "true",
     })
+  })
+
+  it("accepts complaint and custom unsubscribe filters", () => {
+    expect(
+      suppressionListQuerySchema.parse({ source: "complaint" }).source
+    ).toBe("complaint")
+    expect(
+      suppressionListQuerySchema.parse({ source: "custom_unsubscribe" }).source
+    ).toBe("custom_unsubscribe")
+  })
+
+  it("accepts every suppression source stored in the database", () => {
+    for (const source of suppressionSource.enumValues) {
+      expect(suppressionListQuerySchema.parse({ source }).source).toBe(source)
+    }
   })
 
   it("rejects an oversized page, a bad cursor, and unknown filters", () => {

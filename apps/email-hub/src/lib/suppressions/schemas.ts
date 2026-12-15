@@ -1,15 +1,10 @@
 import { z } from "zod"
 
+import { suppressionSource } from "@workspace/db"
 import { emailSchema, paginationSchema, uuidSchema } from "@workspace/shared"
 
-/** `suppression_source` values. Manual add accepts only `manual`. */
-export const suppressionSourceSchema = z.enum([
-  "optizmo",
-  "list_unsub",
-  "feedback_review",
-  "manual",
-  "hard_bounce",
-])
+/** Every stored `suppression_source`. Manual create still accepts only `manual`. */
+export const suppressionSourceSchema = z.enum(suppressionSource.enumValues)
 
 /** `suppression_scope` values. */
 export const suppressionScopeSchema = z.enum(["global", "offer", "list_unsub"])

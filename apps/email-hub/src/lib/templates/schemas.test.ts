@@ -5,6 +5,7 @@ import {
   createTemplateVersionBodySchema,
   publishTemplateBodySchema,
   templateListQuerySchema,
+  templateTestRecipientQuerySchema,
   testSendTemplateBodySchema,
   updateTemplateBodySchema,
 } from "./schemas"
@@ -76,7 +77,7 @@ describe("template schemas", () => {
     ).toBe(true)
   })
 
-  it("accepts a test-send body and rejects recipient or environment", () => {
+  it("accepts a test-send body with an optional email and rejects environment", () => {
     const versionId = "019a0000-0000-7000-8000-0000000000bb"
     expect(
       testSendTemplateBodySchema.safeParse({ version_id: versionId }).success
@@ -92,6 +93,15 @@ describe("template schemas", () => {
     expect(
       testSendTemplateBodySchema.safeParse({
         version_id: versionId,
+        email: "  Other@Example.com ",
+      })
+    ).toMatchObject({
+      success: true,
+      data: { email: "other@example.com" },
+    })
+    expect(
+      testSendTemplateBodySchema.safeParse({
+        version_id: versionId,
         to: "other@example.com",
       }).success
     ).toBe(false)
@@ -101,5 +111,33 @@ describe("template schemas", () => {
         environment: "test",
       }).success
     ).toBe(false)
+    expect(
+      testSendTemplateBodySchema.safeParse({
+        version_id: versionId,
+        to_self: true,
+      }).success
+    ).toBe(true)
+    expect(
+      testSendTemplateBodySchema.safeParse({
+        version_id: versionId,
+        to_self: true,
+        email: "other@example.com",
+      }).success
+    ).toBe(false)
+  })
+
+  it("requires an email type when listing saved test recipients", () => {
+    const offerId = "019a0000-0000-7000-8000-0000000000dd"
+    expect(
+      templateTestRecipientQuerySchema.parse({
+        email_type: "thank_you",
+        offer_id: offerId,
+      })
+    ).toEqual({ email_type: "thank_you", offer_id: offerId })
+    expect(
+      templateTestRecipientQuerySchema.safeParse({ email_type: "thank_you" })
+        .success
+    ).toBe(true)
+    expect(templateTestRecipientQuerySchema.safeParse({}).success).toBe(false)
   })
 })

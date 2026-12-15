@@ -15,6 +15,7 @@ import {
 
 import { getSendEmailQueue } from "@/lib/ext-emails/queue"
 
+import { rememberTemplateTestRecipient } from "./template-test-recipients"
 import type { TemplateActor } from "./service"
 
 export type TestSendTemplateInput = {
@@ -24,6 +25,7 @@ export type TestSendTemplateInput = {
   idempotencyKey?: string
   mergeData?: MergeData
   email: string
+  persistRecipient?: boolean
 }
 
 export type TestSendTemplateResult = {
@@ -125,6 +127,15 @@ export async function sendTemplateTest(
   logTestSend(actor, "template.test_send_queued", input, email.data, {
     message_id: result.message.id,
   })
+
+  if (input.persistRecipient) {
+    await rememberTemplateTestRecipient({
+      email: email.data,
+      emailType: row.emailType,
+      offerId: input.offerId,
+      userId: actor.userId,
+    })
+  }
 
   return {
     message_id: result.message.id,
