@@ -118,6 +118,8 @@ export type {
 } from "./suppression-sync-run.js"
 export { template, templateStatus, templateVersion } from "./template.js"
 export type { Template, TemplateVersion } from "./template.js"
+export { templateAsset } from "./template-asset.js"
+export type { NewTemplateAsset, TemplateAsset } from "./template-asset.js"
 export { templateTestRecipient } from "./template-test-recipient.js"
 export type {
   NewTemplateTestRecipient,

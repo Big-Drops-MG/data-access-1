@@ -36,6 +36,7 @@ import {
   publishBlockMessage,
 } from "@/features/templates/merge-tags"
 import { SendTestDialog } from "@/features/templates/send-test-dialog"
+import { TemplateAssetsDialog } from "@/features/templates/template-assets-dialog"
 import { TemplatePreviewFrame } from "@/features/templates/template-preview-frame"
 import { templatePublishLabel } from "@/features/templates/template-status"
 import {
@@ -226,6 +227,7 @@ export function TemplateEditorPage({
   )
   const [previewHtml, setPreviewHtml] = useState<string | null>(null)
   const [testSendOpen, setTestSendOpen] = useState(false)
+  const [assetsOpen, setAssetsOpen] = useState(false)
   const activeVersionId = selectedVersionId ?? defaultVersionId
   const activeVersion =
     template?.versions.find((item) => item.id === activeVersionId) ?? null
@@ -648,6 +650,15 @@ export function TemplateEditorPage({
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={templatesOutlineControl()}
+              disabled={!canWrite || mutationDisabled.disabled}
+              onClick={() => setAssetsOpen(true)}
+              data-testid="template-assets-open"
+            >
+              Assets
+            </button>
             {mode === "edit" ? (
               <button
                 type="button"
@@ -939,6 +950,7 @@ export function TemplateEditorPage({
           />
         </aside>
       </div>
+      <TemplateAssetsDialog open={assetsOpen} onOpenChange={setAssetsOpen} />
       {mode === "edit" ? (
         <SendTestDialog
           open={testSendOpen}
