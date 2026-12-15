@@ -26,6 +26,7 @@ export const STAFF_API_MIN_ROLE: Readonly<Record<string, AppRole>> = {
   "GET /api/templates/merge-tags": "viewer",
   "GET /api/templates/assets": "viewer",
   "POST /api/templates/assets": "operator",
+  "PATCH /api/templates/assets/*": "operator",
   "DELETE /api/templates/assets/*": "operator",
   "GET /api/templates/assets/file/*": "viewer",
   "POST /api/templates": "operator",
