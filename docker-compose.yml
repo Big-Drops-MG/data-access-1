@@ -91,8 +91,13 @@ services:
       BLOCKLISTS: ${BLOCKLISTS:-}
       BLOCKLIST_CHECK_IPS: ${BLOCKLIST_CHECK_IPS:-}
       RECIPIENT_IMPORTS_DIR: ${RECIPIENT_IMPORTS_DIR:-/data/imports}
+      TEMPLATE_ASSETS_S3_BUCKET: ${TEMPLATE_ASSETS_S3_BUCKET:-}
+      TEMPLATE_ASSETS_S3_REGION: ${TEMPLATE_ASSETS_S3_REGION:-}
+      TEMPLATE_ASSETS_PUBLIC_BASE_URL: ${TEMPLATE_ASSETS_PUBLIC_BASE_URL:-}
+      TEMPLATE_ASSETS_DIR: ${TEMPLATE_ASSETS_DIR:-/data/template-assets}
     volumes:
       - /data/imports:/data/imports
+      - /data/template-assets:/data/template-assets
     expose:
       - "3000"
     networks:

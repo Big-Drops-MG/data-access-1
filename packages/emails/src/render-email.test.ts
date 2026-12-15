@@ -56,6 +56,18 @@ describe("renderEmailTemplate", { timeout: 20_000 }, () => {
     expect(rendered.html).not.toContain("{{firstName}}")
   })
 
+  it("uses image alt text when the plain-text part would otherwise be empty", async () => {
+    const rendered = await renderEmailTemplate({
+      source: `<img src="https://example.com/logo.png" alt="Company logo" />`,
+      subject: "Hello",
+      unsubscribeUrl: UNSUBSCRIBE,
+      postalAddress: ADDRESS,
+      appendFooter: false,
+    })
+    expect(rendered.html).toContain("https://example.com/logo.png")
+    expect(rendered.text).toContain("Company logo")
+  })
+
   it("renders stored HTML without executing it", async () => {
     const rendered = await renderEmailTemplate({
       source: "<p>Hi Ada</p>",

@@ -62,6 +62,7 @@ function listDb(rows: unknown[]) {
   const self = () => chain
   chain.select = vi.fn(self)
   chain.from = vi.fn(self)
+  chain.where = vi.fn(self)
   chain.orderBy = vi.fn(self)
   chain.limit = vi.fn(async () => rows)
   return chain
@@ -82,9 +83,26 @@ function updateDb(rows: unknown[]) {
 }
 
 describe("listTemplateAssets", () => {
+  it("filters to one template or the unassigned library", async () => {
+    const templateDb = listDb([assetRow])
+    await listTemplateAssets(
+      { kind: "template", templateId },
+      templateDb as never as Database
+    )
+    expect(templateDb.where).toHaveBeenCalledOnce()
+
+    const libraryDb = listDb([])
+    await listTemplateAssets(
+      { kind: "library" },
+      libraryDb as never as Database
+    )
+    expect(libraryDb.where).toHaveBeenCalledOnce()
+  })
+
   it("returns serialized assets newest first", async () => {
     const db = listDb([assetRow])
-    const result = await listTemplateAssets(db as never as Database)
+    const result = await listTemplateAssets(undefined, db as never as Database)
+    expect(db.where).not.toHaveBeenCalled()
     expect(result.data).toEqual([
       expect.objectContaining({
         id: assetRow.id,
@@ -137,6 +155,9 @@ describe("createTemplateAsset", () => {
         templateId: null,
         createdBy: actorId,
       })
+    )
+    expect(String(insertedRow(values).id)).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
     )
     expect(String(insertedRow(values).s3Key)).toMatch(
       /^templates\/library\/.+\.png$/

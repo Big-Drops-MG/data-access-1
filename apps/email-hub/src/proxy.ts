@@ -52,6 +52,7 @@ export function proxy(request: NextRequest) {
           sentryDsn: process.env.SENTRY_DSN,
           includeHsts: request.nextUrl.protocol === "https:",
           allowUnsafeEval: process.env.NODE_ENV === "development",
+          appOrigin: resolveAppOrigin(),
         })
       )
       return rejected
@@ -82,6 +83,7 @@ export function proxy(request: NextRequest) {
       sentryDsn: process.env.SENTRY_DSN,
       includeHsts: request.nextUrl.protocol === "https:",
       allowUnsafeEval: process.env.NODE_ENV === "development",
+      appOrigin: resolveAppOrigin(),
     })
   )
   return response

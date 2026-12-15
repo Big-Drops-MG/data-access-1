@@ -3,14 +3,31 @@ import { handler } from "@/lib/handler"
 import {
   createTemplateAsset,
   listTemplateAssets,
+  type TemplateAssetListScope,
 } from "@/lib/template-assets/service"
 import { requireTemplatesStaffAccess } from "@/lib/templates/staff-access"
+import { parseOrThrow } from "@/lib/zod-parse"
 import { AppError, uuidSchema } from "@workspace/shared"
+
+function listScope(request: Request): TemplateAssetListScope | undefined {
+  const url = new URL(request.url)
+  const templateIdRaw = url.searchParams.get("template_id")?.trim()
+  if (templateIdRaw) {
+    return {
+      kind: "template",
+      templateId: parseOrThrow(uuidSchema, templateIdRaw),
+    }
+  }
+  if (url.searchParams.get("library") === "1") {
+    return { kind: "library" }
+  }
+  return undefined
+}
 
 /** GET /api/templates/assets — list uploaded template assets. */
 async function handleGet(request: Request): Promise<Response> {
   await requireTemplatesStaffAccess(request, "GET")
-  const result = await listTemplateAssets()
+  const result = await listTemplateAssets(listScope(request))
   return Response.json(result)
 }
 

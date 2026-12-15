@@ -1,7 +1,8 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 
+import { inlineTemplateAssetImages } from "@/features/templates/template-preview-images"
 import { cn } from "@workspace/ui/lib/utils"
 
 type PreviewViewport = "desktop" | "mobile"
@@ -10,6 +11,29 @@ type TemplatePreviewFrameProps = {
   html: string | null
   isLoading?: boolean
   className?: string
+}
+
+function wrapPreviewDocument(html: string): string {
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base target="_blank" rel="noopener noreferrer"><style>body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:#fff;color:#111;}.eh-preview-shell{max-width:640px;margin:0 auto;}img{max-width:100%;height:auto;}</style></head><body><div class="eh-preview-shell">${html}</div></body></html>`
+}
+
+async function readAssetDataUrl(url: string): Promise<string | null> {
+  const response = await fetch(url)
+  if (!response.ok) {
+    return null
+  }
+  const blob = await response.blob()
+  if (!blob.type.startsWith("image/")) {
+    return null
+  }
+  return await new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      resolve(typeof reader.result === "string" ? reader.result : null)
+    }
+    reader.onerror = () => resolve(null)
+    reader.readAsDataURL(blob)
+  })
 }
 
 /**
@@ -22,13 +46,35 @@ export function TemplatePreviewFrame({
   className,
 }: TemplatePreviewFrameProps) {
   const [viewport, setViewport] = useState<PreviewViewport>("desktop")
+  const [inlined, setInlined] = useState<{
+    source: string
+    html: string
+  } | null>(null)
 
-  const srcDoc = useMemo(() => {
+  useEffect(() => {
     if (!html) {
-      return null
+      return
     }
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base target="_blank" rel="noopener noreferrer"><style>body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:#fff;color:#111;}.eh-preview-shell{max-width:640px;margin:0 auto;}</style></head><body><div class="eh-preview-shell">${html}</div></body></html>`
+    let cancelled = false
+    void inlineTemplateAssetImages(
+      html,
+      window.location.origin,
+      readAssetDataUrl
+    )
+      .then((next) => {
+        if (!cancelled) {
+          setInlined({ source: html, html: next })
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
   }, [html])
+
+  const previewHtml =
+    html == null ? null : inlined?.source === html ? inlined.html : html
+  const srcDoc = previewHtml == null ? null : wrapPreviewDocument(previewHtml)
 
   return (
     <section
@@ -74,7 +120,7 @@ export function TemplatePreviewFrame({
           />
         ) : srcDoc ? (
           <iframe
-            key={srcDoc.slice(0, 64)}
+            key={srcDoc.length}
             title="Email preview"
             sandbox=""
             referrerPolicy="no-referrer"

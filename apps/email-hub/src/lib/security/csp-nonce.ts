@@ -26,9 +26,21 @@ export function sentryIngestHostFromDsn(
   }
 }
 
+function imageSourceDirective(appOrigin?: string | null): string {
+  const sources = ["'self'", "data:", "blob:", "https:"]
+  if (appOrigin?.startsWith("http://")) {
+    sources.push(appOrigin)
+  }
+  return `img-src ${sources.join(" ")}`
+}
+
 export function buildContentSecurityPolicy(
   nonce: string,
-  options: { sentryIngestHost?: string | null; allowUnsafeEval?: boolean } = {}
+  options: {
+    sentryIngestHost?: string | null
+    allowUnsafeEval?: boolean
+    appOrigin?: string | null
+  } = {}
 ): string {
   const scriptSrc = ["'self'", `'nonce-${nonce}'`]
   if (options.allowUnsafeEval) {
@@ -45,7 +57,7 @@ export function buildContentSecurityPolicy(
     "default-src 'self'",
     `script-src ${scriptSrc.join(" ")}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
+    imageSourceDirective(options.appOrigin),
     `connect-src ${connectSrc.join(" ")}`,
     "frame-ancestors 'none'",
     "base-uri 'self'",

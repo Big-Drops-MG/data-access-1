@@ -1,8 +1,9 @@
-import { uuidSchema } from "@workspace/shared"
-
 import { jsonForRole } from "@/lib/api-response"
 import { handler } from "@/lib/handler"
-import { updateTemplateAssetSchema } from "@/lib/template-assets/schemas"
+import {
+  templateAssetIdSchema,
+  updateTemplateAssetSchema,
+} from "@/lib/template-assets/schemas"
 import {
   deleteTemplateAsset,
   updateTemplateAssetAlias,
@@ -21,7 +22,7 @@ async function handlePatch(
 ): Promise<Response> {
   const session = await requireTemplatesStaffAccess(request, "PATCH")
   const { id } = await context.params
-  const assetId = parseOrThrow(uuidSchema, id)
+  const assetId = parseOrThrow(templateAssetIdSchema, id)
   const body = parseOrThrow(updateTemplateAssetSchema, await request.json())
   const updated = await updateTemplateAssetAlias(assetId, body.alias)
   return jsonForRole(session.role, updated)
@@ -34,7 +35,7 @@ async function handleDelete(
 ): Promise<Response> {
   await requireTemplatesStaffAccess(request, "DELETE")
   const { id } = await context.params
-  const assetId = parseOrThrow(uuidSchema, id)
+  const assetId = parseOrThrow(templateAssetIdSchema, id)
   await deleteTemplateAsset(assetId)
   return new Response(null, { status: 204 })
 }

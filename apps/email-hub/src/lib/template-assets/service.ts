@@ -1,6 +1,5 @@
-import { randomUUID } from "node:crypto"
-
-import { and, desc, eq } from "drizzle-orm"
+import { and, desc, eq, isNull } from "drizzle-orm"
+import { v7 as uuidv7 } from "uuid"
 
 import { templateAsset } from "@workspace/db"
 import { getDb, type Database } from "@workspace/db/client"
@@ -58,14 +57,23 @@ function detectImageContentType(
   return null
 }
 
+export type TemplateAssetListScope =
+  { kind: "template"; templateId: string } | { kind: "library" }
+
 export async function listTemplateAssets(
+  scope?: TemplateAssetListScope,
   db: Database = getDb()
 ): Promise<{ data: TemplateAssetJson[] }> {
-  const rows = await db
-    .select()
-    .from(templateAsset)
-    .orderBy(desc(templateAsset.createdAt))
-    .limit(200)
+  const filter =
+    scope?.kind === "template"
+      ? eq(templateAsset.templateId, scope.templateId)
+      : scope?.kind === "library"
+        ? isNull(templateAsset.templateId)
+        : undefined
+
+  const query = db.select().from(templateAsset)
+  const filtered = filter ? query.where(filter) : query
+  const rows = await filtered.orderBy(desc(templateAsset.createdAt)).limit(200)
 
   return { data: rows.map(serializeTemplateAsset) }
 }
@@ -106,7 +114,7 @@ export async function createTemplateAsset(
     uuidSchema.parse(input.templateId)
   }
 
-  const id = randomUUID()
+  const id = uuidv7()
   const extension = extensionForContentType(contentType)
   const key = input.templateId
     ? `templates/${input.templateId}/${id}.${extension}`

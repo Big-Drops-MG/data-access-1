@@ -39,7 +39,7 @@ describe("buildContentSecurityPolicy", () => {
     expect(policy).toContain("default-src 'self'")
     expect(policy).toContain("script-src 'self' 'nonce-abc123'")
     expect(policy).toContain("style-src 'self' 'unsafe-inline'")
-    expect(policy).toContain("img-src 'self' data:")
+    expect(policy).toContain("img-src 'self' data: blob: https:")
     expect(policy).toContain("connect-src 'self'")
     expect(policy).not.toContain("ingest.sentry.io")
     expect(policy).toContain("frame-ancestors 'none'")
@@ -52,6 +52,20 @@ describe("buildContentSecurityPolicy", () => {
       sentryIngestHost: "o1.ingest.sentry.io",
     })
     expect(policy).toContain("connect-src 'self' https://o1.ingest.sentry.io")
+  })
+
+  it("allows the local http origin in img-src so sandboxed previews can load stored images", () => {
+    const policy = buildContentSecurityPolicy("n1", {
+      appOrigin: "http://localhost:3000",
+    })
+    expect(policy).toContain(
+      "img-src 'self' data: blob: https: http://localhost:3000"
+    )
+    expect(
+      buildContentSecurityPolicy("n1", {
+        appOrigin: "https://hub.example.com",
+      })
+    ).not.toContain("https://hub.example.com")
   })
 
   it("includes unsafe-eval in script-src only when allowUnsafeEval is true", () => {
