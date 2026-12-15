@@ -15,6 +15,7 @@
     "test:e2e": "node scripts/run-t100-e2e.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
     "@bull-board/api": "^9.11.0",
     "@bull-board/hono": "^9.11.0",
     "@bull-board/ui": "^9.11.0",

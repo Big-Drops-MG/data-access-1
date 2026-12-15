@@ -232,6 +232,13 @@
       "when": 1794900000000,
       "tag": "0032_template_test_recipient",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795000000000,
+      "tag": "0033_template_asset",
+      "breakpoints": true
     }
   ]
 }
