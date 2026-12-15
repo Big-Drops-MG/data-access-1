@@ -28,7 +28,6 @@ export const STAFF_API_MIN_ROLE: Readonly<Record<string, AppRole>> = {
   "POST /api/templates/assets": "operator",
   "PATCH /api/templates/assets/*": "operator",
   "DELETE /api/templates/assets/*": "operator",
-  "GET /api/templates/assets/file/*": "viewer",
   "POST /api/templates": "operator",
   "POST /api/templates/preview": "operator",
   "GET /api/templates/test-recipients": "operator",

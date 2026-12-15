@@ -1,21 +1,33 @@
 "use client"
 
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Trash2, Upload, X } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { CopyButton } from "@/components/app/copy-button"
 import {
-  createTemplateAssetItem,
+  deleteTemplateAsset,
+  fetchTemplateAssets,
+  updateTemplateAssetAlias,
+} from "@/features/templates/api"
+import {
+  assetCardFromRecord,
+  createUploadingAssetCard,
   formatAssetBytes,
-  markTemplateAssetReady,
   revokeTemplateAssetPreview,
   TEMPLATE_ASSET_ACCEPT,
   TEMPLATE_ASSET_MAX_BYTES,
-  type TemplateAssetItem,
+  templateAssetImgTag,
+  uploadTemplateAsset,
   validateTemplateAssetFile,
+  type TemplateAssetCard,
+  type UploadedTemplateAsset,
 } from "@/features/templates/template-assets"
 import { templatesOutlineControl } from "@/features/templates/templates-ui"
+import { isApiError } from "@/lib/api-client"
+import { listQueryKey } from "@/lib/query-keys"
+import { listQueryOptions } from "@/lib/query-options"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -30,36 +42,66 @@ import { cn } from "@workspace/ui/lib/utils"
 type TemplateAssetsDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  templateId: string | null
+  canWrite: boolean
+  onInsert: (markup: string) => void
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  return isApiError(error) ? error.message : fallback
 }
 
 export function TemplateAssetsDialog({
   open,
   onOpenChange,
+  templateId,
+  canWrite,
+  onInsert,
 }: TemplateAssetsDialogProps) {
+  const queryClient = useQueryClient()
   const inputRef = useRef<HTMLInputElement>(null)
-  const assetsRef = useRef<TemplateAssetItem[]>([])
-  const uploadTimersRef = useRef<Map<string, number>>(new Map())
-  const [assets, setAssets] = useState<TemplateAssetItem[]>([])
+  const pendingRef = useRef<TemplateAssetCard[]>([])
+  const uploadsRef = useRef<Map<string, AbortController>>(new Map())
+  const [pending, setPending] = useState<TemplateAssetCard[]>([])
+  const [aliasDrafts, setAliasDrafts] = useState<Record<string, string>>({})
   const [dragOver, setDragOver] = useState(false)
   const [previewAssetId, setPreviewAssetId] = useState<string | null>(null)
+
+  const assetsQuery = useQuery({
+    ...listQueryOptions(
+      "template-assets",
+      () => fetchTemplateAssets(templateId!),
+      templateId
+    ),
+    enabled: open && Boolean(templateId),
+  })
+
+  const saved = useMemo(
+    () => (assetsQuery.data?.data ?? []).map(assetCardFromRecord),
+    [assetsQuery.data]
+  )
+  const cards = useMemo(() => {
+    const pendingIds = new Set(pending.map((card) => card.id))
+    return [...pending, ...saved.filter((card) => !pendingIds.has(card.id))]
+  }, [pending, saved])
 
   const previewAsset =
     previewAssetId == null
       ? null
-      : (assets.find((asset) => asset.id === previewAssetId) ?? null)
+      : (cards.find((asset) => asset.id === previewAssetId) ?? null)
 
   useEffect(() => {
-    assetsRef.current = assets
-  }, [assets])
+    pendingRef.current = pending
+  }, [pending])
 
   useEffect(() => {
-    const timers = uploadTimersRef.current
+    const uploads = uploadsRef.current
     return () => {
-      for (const timer of timers.values()) {
-        window.clearInterval(timer)
+      for (const controller of uploads.values()) {
+        controller.abort()
       }
-      timers.clear()
-      for (const asset of assetsRef.current) {
+      uploads.clear()
+      for (const asset of pendingRef.current) {
         revokeTemplateAssetPreview(asset)
       }
     }
@@ -78,90 +120,198 @@ export function TemplateAssetsDialog({
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [previewAssetId])
 
-  function startSimulatedUpload(assetId: string) {
-    const existing = uploadTimersRef.current.get(assetId)
-    if (existing != null) {
-      window.clearInterval(existing)
+  function aliasValue(card: TemplateAssetCard): string {
+    return aliasDrafts[card.id] ?? card.alias
+  }
+
+  async function refreshAssets() {
+    await queryClient.invalidateQueries({
+      queryKey: listQueryKey("template-assets"),
+    })
+  }
+
+  function beginUpload(card: TemplateAssetCard) {
+    if (!templateId || !card.file || uploadsRef.current.has(card.id)) {
+      return
     }
-
-    const timer = window.setInterval(() => {
-      setAssets((prev) => {
-        const current = prev.find((asset) => asset.id === assetId)
-        if (!current || current.status !== "uploading") {
-          window.clearInterval(timer)
-          uploadTimersRef.current.delete(assetId)
-          return prev
-        }
-
-        const nextProgress = Math.min(current.progress + 18, 100)
-        if (nextProgress >= 100) {
-          window.clearInterval(timer)
-          uploadTimersRef.current.delete(assetId)
-          return prev.map((asset) =>
-            asset.id === assetId ? markTemplateAssetReady(asset) : asset
+    const controller = new AbortController()
+    uploadsRef.current.set(card.id, controller)
+    void uploadTemplateAsset({
+      file: card.file,
+      alias: card.alias,
+      templateId,
+      signal: controller.signal,
+      onProgress: (progress) => {
+        setPending((prev) =>
+          prev.map((item) =>
+            item.id === card.id && item.status === "uploading"
+              ? { ...item, progress }
+              : item
           )
-        }
-
-        return prev.map((asset) =>
-          asset.id === assetId ? { ...asset, progress: nextProgress } : asset
         )
+      },
+    })
+      .then(async (uploaded) => {
+        uploadsRef.current.delete(card.id)
+        const latest = pendingRef.current.find((item) => item.id === card.id)
+        const alias = latest?.alias.trim()
+        if (alias && alias !== uploaded.alias) {
+          try {
+            await updateTemplateAssetAlias(uploaded.id, alias)
+          } catch (error) {
+            toast.error(errorMessage(error, "Could not save alias"))
+          }
+        }
+        revokeTemplateAssetPreview(card)
+        setPending((prev) => prev.filter((item) => item.id !== card.id))
+        setAliasDrafts((prev) => {
+          if (!(card.id in prev)) {
+            return prev
+          }
+          const next = { ...prev }
+          delete next[card.id]
+          return next
+        })
+        await refreshAssets()
       })
-    }, 120)
-
-    uploadTimersRef.current.set(assetId, timer)
+      .catch((error: unknown) => {
+        uploadsRef.current.delete(card.id)
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return
+        }
+        const message = errorMessage(error, "Could not upload image")
+        setPending((prev) =>
+          prev.map((item) =>
+            item.id === card.id
+              ? { ...item, status: "error", progress: 0, error: message }
+              : item
+          )
+        )
+        toast.error(`${card.fileName}: ${message}`)
+      })
   }
 
   function addFiles(fileList: FileList | File[] | null | undefined) {
-    if (!fileList || fileList.length === 0) {
+    if (!templateId || !canWrite || !fileList || fileList.length === 0) {
       return
     }
 
-    const next: TemplateAssetItem[] = []
+    const next: TemplateAssetCard[] = []
     for (const file of Array.from(fileList)) {
       const error = validateTemplateAssetFile(file)
       if (error) {
         toast.error(`${file.name}: ${error}`)
         continue
       }
-      next.push(createTemplateAssetItem(file))
+      next.push(createUploadingAssetCard(file))
     }
 
     if (next.length === 0) {
       return
     }
 
-    setAssets((prev) => [...next, ...prev])
+    setPending((prev) => [...next, ...prev])
     for (const asset of next) {
-      startSimulatedUpload(asset.id)
+      beginUpload(asset)
     }
   }
 
   function updateAlias(id: string, alias: string) {
-    setAssets((prev) =>
+    setAliasDrafts((prev) => ({ ...prev, [id]: alias }))
+    setPending((prev) =>
       prev.map((asset) => (asset.id === id ? { ...asset, alias } : asset))
     )
   }
 
-  function removeAsset(id: string) {
-    const timer = uploadTimersRef.current.get(id)
-    if (timer != null) {
-      window.clearInterval(timer)
-      uploadTimersRef.current.delete(id)
+  async function commitAlias(card: TemplateAssetCard) {
+    const nextAlias = aliasValue(card).trim()
+    if (!nextAlias) {
+      toast.error("Alias is required")
+      setAliasDrafts((prev) => {
+        const next = { ...prev }
+        delete next[card.id]
+        return next
+      })
+      return
     }
-    if (previewAssetId === id) {
+    if (!card.persisted || nextAlias === card.alias) {
+      return
+    }
+    try {
+      await updateTemplateAssetAlias(card.id, nextAlias)
+      queryClient.setQueryData<{ data: UploadedTemplateAsset[] }>(
+        listQueryKey("template-assets", templateId),
+        (current) => {
+          if (!current) {
+            return current
+          }
+          return {
+            data: current.data.map((item) =>
+              item.id === card.id ? { ...item, alias: nextAlias } : item
+            ),
+          }
+        }
+      )
+      setAliasDrafts((prev) => {
+        const next = { ...prev }
+        delete next[card.id]
+        return next
+      })
+    } catch (error) {
+      toast.error(errorMessage(error, "Could not save alias"))
+    }
+  }
+
+  async function removeAsset(card: TemplateAssetCard) {
+    const controller = uploadsRef.current.get(card.id)
+    if (controller) {
+      controller.abort()
+      uploadsRef.current.delete(card.id)
+    }
+    if (previewAssetId === card.id) {
       setPreviewAssetId(null)
     }
-    setAssets((prev) => {
-      const target = prev.find((asset) => asset.id === id)
-      if (target) {
-        revokeTemplateAssetPreview(target)
+    if (card.persisted) {
+      try {
+        await deleteTemplateAsset(card.id)
+        await refreshAssets()
+        toast.success("Asset deleted")
+      } catch (error) {
+        toast.error(errorMessage(error, "Could not delete asset"))
       }
-      return prev.filter((asset) => asset.id !== id)
-    })
+      return
+    }
+    revokeTemplateAssetPreview(card)
+    setPending((prev) => prev.filter((item) => item.id !== card.id))
     toast.success("Asset deleted")
   }
 
-  const hasAssets = assets.length > 0
+  function retryUpload(card: TemplateAssetCard) {
+    if (!card.file) {
+      return
+    }
+    const alias = aliasValue(card).trim() || card.alias
+    const next = {
+      ...card,
+      alias,
+      status: "uploading" as const,
+      progress: 0,
+      error: undefined,
+    }
+    setPending((prev) =>
+      prev.map((item) => (item.id === card.id ? next : item))
+    )
+    beginUpload(next)
+  }
+
+  function insertAsset(card: TemplateAssetCard) {
+    onInsert(templateAssetImgTag(card.url, aliasValue(card)))
+    toast.success("Inserted image into the HTML source")
+  }
+
+  const hasAssets = cards.length > 0
+  const showLoading = Boolean(templateId) && assetsQuery.isLoading && !hasAssets
+  const canAdd = Boolean(templateId) && canWrite
 
   return (
     <>
@@ -178,12 +328,12 @@ export function TemplateAssetsDialog({
                   Assets
                 </AlertDialogTitle>
                 <AlertDialogDescription className="max-w-2xl text-sm leading-relaxed text-fg-muted">
-                  Upload PNG or JPG images up to{" "}
-                  {formatAssetBytes(TEMPLATE_ASSET_MAX_BYTES)} each. Use them in
-                  your email content when you are ready.
+                  {templateId
+                    ? `Upload PNG or JPG images up to ${formatAssetBytes(TEMPLATE_ASSET_MAX_BYTES)} each. Insert a ready image into the HTML source.`
+                    : "Save this template before uploading images. Assets are stored on the template so the same URL is available when you edit it again and when the email is sent."}
                 </AlertDialogDescription>
               </AlertDialogHeader>
-              {hasAssets ? (
+              {hasAssets && canAdd ? (
                 <button
                   type="button"
                   className={cn(templatesOutlineControl(), "shrink-0")}
@@ -201,6 +351,7 @@ export function TemplateAssetsDialog({
               multiple
               className="sr-only"
               data-testid="template-assets-input"
+              disabled={!canAdd}
               onChange={(event) => {
                 addFiles(event.target.files)
                 event.target.value = ""
@@ -208,13 +359,53 @@ export function TemplateAssetsDialog({
             />
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-8">
-            {hasAssets ? (
+          <div
+            className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-8"
+            onDragOver={(event) => {
+              if (!canAdd) {
+                return
+              }
+              event.preventDefault()
+              setDragOver(true)
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(event) => {
+              if (!canAdd) {
+                return
+              }
+              event.preventDefault()
+              setDragOver(false)
+              addFiles(event.dataTransfer.files)
+            }}
+          >
+            {showLoading ? (
+              <p
+                className="text-sm text-fg-muted"
+                data-testid="template-assets-loading"
+              >
+                Loading assets…
+              </p>
+            ) : assetsQuery.isError && !hasAssets ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+                <p className="text-sm text-fg-muted">
+                  {errorMessage(assetsQuery.error, "Could not load assets")}
+                </p>
+                <button
+                  type="button"
+                  className={templatesOutlineControl()}
+                  onClick={() => {
+                    void assetsQuery.refetch()
+                  }}
+                >
+                  Try again
+                </button>
+              </div>
+            ) : hasAssets ? (
               <ul
                 className="flex min-h-0 flex-1 flex-col gap-3"
                 data-testid="template-assets-list"
               >
-                {assets.map((asset) => (
+                {cards.map((asset) => (
                   <li
                     key={asset.id}
                     className="rounded-xl border border-border bg-surface shadow-sm"
@@ -226,10 +417,10 @@ export function TemplateAssetsDialog({
                           type="button"
                           className="size-12 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-2 ring-offset-2 transition-[opacity,box-shadow] outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                           onClick={() => setPreviewAssetId(asset.id)}
-                          aria-label={`Preview ${asset.file.name}`}
+                          aria-label={`Preview ${asset.fileName}`}
                           data-testid="template-assets-thumbnail"
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
+                          {/* eslint-disable-next-line @next/next/no-img-element -- stored or local preview URL */}
                           <img
                             src={asset.previewUrl}
                             alt=""
@@ -241,7 +432,7 @@ export function TemplateAssetsDialog({
                           className="size-12 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-2"
                           data-testid="template-assets-thumbnail"
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
+                          {/* eslint-disable-next-line @next/next/no-img-element -- stored or local preview URL */}
                           <img
                             src={asset.previewUrl}
                             alt=""
@@ -255,26 +446,47 @@ export function TemplateAssetsDialog({
                           <div className="min-w-0">
                             <p
                               className="truncate text-[13px] font-semibold tracking-tight text-fg"
-                              title={asset.file.name}
+                              title={asset.fileName}
                             >
-                              {asset.file.name}
+                              {asset.fileName}
                             </p>
                             <p className="mt-0.5 text-[11px] leading-none text-fg-muted">
-                              {formatAssetBytes(asset.file.size)}
+                              {formatAssetBytes(asset.sizeBytes)}
                               {asset.status === "uploading"
                                 ? ` · Uploading ${asset.progress}%`
                                 : null}
                             </p>
                           </div>
-                          <button
-                            type="button"
-                            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-destructive/10 hover:text-destructive"
-                            aria-label={`Delete ${asset.file.name}`}
-                            onClick={() => removeAsset(asset.id)}
-                            data-testid="template-assets-remove"
-                          >
-                            <Trash2 className="size-3.5" strokeWidth={1.75} />
-                          </button>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {asset.status === "error" && asset.file ? (
+                              <button
+                                type="button"
+                                className={templatesOutlineControl(
+                                  "h-7 px-2.5"
+                                )}
+                                onClick={() => retryUpload(asset)}
+                                data-testid="template-assets-retry"
+                              >
+                                Retry
+                              </button>
+                            ) : null}
+                            {canWrite ? (
+                              <button
+                                type="button"
+                                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-destructive/10 hover:text-destructive"
+                                aria-label={`Delete ${asset.fileName}`}
+                                onClick={() => {
+                                  void removeAsset(asset)
+                                }}
+                                data-testid="template-assets-remove"
+                              >
+                                <Trash2
+                                  className="size-3.5"
+                                  strokeWidth={1.75}
+                                />
+                              </button>
+                            ) : null}
+                          </div>
                         </div>
 
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(8rem,12rem)_minmax(0,1fr)]">
@@ -283,11 +495,15 @@ export function TemplateAssetsDialog({
                               Alias
                             </span>
                             <input
-                              value={asset.alias}
+                              value={aliasValue(asset)}
+                              disabled={!canWrite || asset.status === "error"}
                               onChange={(event) =>
                                 updateAlias(asset.id, event.target.value)
                               }
-                              className="h-9 w-full rounded-md border border-border bg-surface-2/60 px-2.5 text-[13px] text-fg transition-colors outline-none placeholder:text-fg-muted focus-visible:border-border-strong focus-visible:bg-surface focus-visible:shadow-[0_0_0_3px_var(--ring)]"
+                              onBlur={() => {
+                                void commitAlias(asset)
+                              }}
+                              className="h-9 w-full rounded-md border border-border bg-surface-2/60 px-2.5 text-[13px] text-fg transition-colors outline-none placeholder:text-fg-muted focus-visible:border-border-strong focus-visible:bg-surface focus-visible:shadow-[0_0_0_3px_var(--ring)] disabled:opacity-60"
                               data-testid="template-assets-alias"
                             />
                           </label>
@@ -302,13 +518,17 @@ export function TemplateAssetsDialog({
                                 title={
                                   asset.status === "ready"
                                     ? asset.url
-                                    : "Upload in progress"
+                                    : asset.status === "error"
+                                      ? asset.error
+                                      : "Upload in progress"
                                 }
                                 data-testid="template-assets-url"
                               >
                                 {asset.status === "ready"
                                   ? asset.url
-                                  : "Uploading…"}
+                                  : asset.status === "error"
+                                    ? "Upload failed"
+                                    : "Uploading…"}
                               </p>
                               {asset.status === "ready" ? (
                                 <CopyButton
@@ -316,6 +536,18 @@ export function TemplateAssetsDialog({
                                   label="asset URL"
                                   testId="template-assets-copy"
                                 />
+                              ) : null}
+                              {asset.status === "ready" && canWrite ? (
+                                <button
+                                  type="button"
+                                  className={templatesOutlineControl(
+                                    "h-7 px-2.5"
+                                  )}
+                                  onClick={() => insertAsset(asset)}
+                                  data-testid="template-assets-insert"
+                                >
+                                  Insert
+                                </button>
                               ) : null}
                             </div>
                           </div>
@@ -336,6 +568,14 @@ export function TemplateAssetsDialog({
                             />
                           </div>
                         ) : null}
+                        {asset.status === "error" && asset.error ? (
+                          <p
+                            className="text-[12px] leading-snug text-err"
+                            data-testid="template-assets-error"
+                          >
+                            {asset.error}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
                   </li>
@@ -345,40 +585,33 @@ export function TemplateAssetsDialog({
               <div
                 className={cn(
                   "flex min-h-0 flex-1 flex-col items-center justify-center rounded-xl border border-dashed px-8 py-16 text-center transition-colors",
-                  dragOver
+                  dragOver && canAdd
                     ? "border-info bg-info/5"
                     : "border-border bg-surface-2/40"
                 )}
-                onDragOver={(event) => {
-                  event.preventDefault()
-                  setDragOver(true)
-                }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={(event) => {
-                  event.preventDefault()
-                  setDragOver(false)
-                  addFiles(event.dataTransfer.files)
-                }}
                 data-testid="template-assets-dropzone"
               >
                 <span className="inline-flex size-12 items-center justify-center rounded-full bg-info/10 text-info">
                   <Upload className="size-5" strokeWidth={1.75} aria-hidden />
                 </span>
                 <p className="mt-4 text-base font-semibold tracking-tight text-fg">
-                  Drop images here
+                  {templateId ? "Drop images here" : "Save the template first"}
                 </p>
                 <p className="mt-1.5 max-w-md text-sm leading-relaxed text-fg-muted">
-                  PNG or JPG only. Maximum{" "}
-                  {formatAssetBytes(TEMPLATE_ASSET_MAX_BYTES)} per file.
+                  {templateId
+                    ? `PNG or JPG only. Maximum ${formatAssetBytes(TEMPLATE_ASSET_MAX_BYTES)} per file.`
+                    : "Images upload to this template after the first save, so the URL stays with the draft."}
                 </p>
-                <button
-                  type="button"
-                  className={cn(templatesOutlineControl(), "mt-5")}
-                  onClick={() => inputRef.current?.click()}
-                  data-testid="template-assets-choose"
-                >
-                  Choose files
-                </button>
+                {canAdd ? (
+                  <button
+                    type="button"
+                    className={cn(templatesOutlineControl(), "mt-5")}
+                    onClick={() => inputRef.current?.click()}
+                    data-testid="template-assets-choose"
+                  >
+                    Choose files
+                  </button>
+                ) : null}
               </div>
             )}
           </div>
@@ -399,7 +632,7 @@ export function TemplateAssetsDialog({
           className="fixed inset-0 z-[80] flex items-center justify-center bg-fg/80 p-6"
           role="dialog"
           aria-modal="true"
-          aria-label={`Preview ${previewAsset.file.name}`}
+          aria-label={`Preview ${previewAsset.fileName}`}
           data-testid="template-assets-fullscreen"
           onClick={() => setPreviewAssetId(null)}
         >
@@ -412,10 +645,10 @@ export function TemplateAssetsDialog({
           >
             <X className="size-5" strokeWidth={1.75} />
           </button>
-          {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- stored preview URL */}
           <img
             src={previewAsset.previewUrl}
-            alt={previewAsset.file.name}
+            alt={previewAsset.fileName}
             className="max-h-full max-w-full rounded-lg object-contain shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           />

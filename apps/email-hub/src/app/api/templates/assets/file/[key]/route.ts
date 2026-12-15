@@ -4,18 +4,16 @@ import { AppError } from "@workspace/shared"
 
 import { handler } from "@/lib/handler"
 import { getTemplateAssetStorage } from "@/lib/template-assets/storage"
-import { requireTemplatesStaffAccess } from "@/lib/templates/staff-access"
 
 type RouteContext = {
   params: Promise<{ key: string }>
 }
 
-/** GET /api/templates/assets/file/:key — serve local-dev asset bytes. */
+/** GET /api/templates/assets/file/:key — public bytes for local storage. The key is the capability. */
 async function handleGet(
-  request: Request,
+  _request: Request,
   context: RouteContext
 ): Promise<Response> {
-  await requireTemplatesStaffAccess(request, "GET")
   const { key: rawKey } = await context.params
   const key = decodeURIComponent(rawKey)
   if (!key || key.includes("..") || key.startsWith("/") || key.includes("\\")) {
@@ -42,7 +40,8 @@ async function handleGet(
   return new Response(webStream, {
     headers: {
       "content-type": contentType,
-      "cache-control": "private, max-age=3600",
+      "cache-control": "public, max-age=31536000, immutable",
+      "cross-origin-resource-policy": "cross-origin",
     },
   })
 }

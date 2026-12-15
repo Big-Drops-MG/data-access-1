@@ -1,3 +1,7 @@
+import { existsSync } from "node:fs"
+import { createRequire } from "node:module"
+import { dirname, join } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import { Worker, type ResourceLimits } from "node:worker_threads"
 
 import type { IrNode } from "./template-plan.js"
@@ -321,8 +325,25 @@ function waitUntilReady(
   })
 }
 
+const workerFileName = "render-worker.js"
+
+function renderWorkerFile(): URL {
+  const moduleUrl = import.meta.url
+  if (moduleUrl.startsWith("file:")) {
+    const beside = join(dirname(fileURLToPath(moduleUrl)), workerFileName)
+    if (existsSync(beside)) {
+      return pathToFileURL(beside)
+    }
+  }
+  const requireFromApp = createRequire(
+    pathToFileURL(join(process.cwd(), "package.json")).href
+  )
+  const host = requireFromApp.resolve("@workspace/emails/render")
+  return pathToFileURL(join(dirname(host), workerFileName))
+}
+
 function createWorker(launch: WorkerLaunch): Worker {
-  const worker = new Worker(new URL("./render-worker.js", import.meta.url), {
+  const worker = new Worker(renderWorkerFile(), {
     resourceLimits: WORKER_RESOURCE_LIMITS,
     env: workerEnvironment(),
     execArgv: [],

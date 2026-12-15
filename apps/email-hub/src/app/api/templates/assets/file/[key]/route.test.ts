@@ -2,36 +2,20 @@ import { Readable } from "node:stream"
 
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const getSession = vi.hoisted(() => vi.fn())
 const getTemplateAssetStorage = vi.hoisted(() => vi.fn())
 
-vi.mock("@/lib/auth", () => ({ getSession }))
 vi.mock("@/lib/template-assets/storage", () => ({
   getTemplateAssetStorage,
 }))
 
 import { GET } from "./route"
 
-function session(role: "viewer" | "operator" | "admin") {
-  return {
-    id: "019a0000-0000-7000-8000-000000000001",
-    email: "a@example.com",
-    name: "A",
-    image: null,
-    role,
-    jobTitle: "Web Developer",
-    twoFactorEnabled: true,
-  }
-}
-
 describe("GET /api/templates/assets/file/{key}", () => {
   beforeEach(() => {
-    getSession.mockReset()
     getTemplateAssetStorage.mockReset()
   })
 
-  it("serves a local png stream", async () => {
-    getSession.mockResolvedValue(session("viewer"))
+  it("serves a local png stream without a session", async () => {
     getTemplateAssetStorage.mockReturnValue({
       put: vi.fn(),
       delete: vi.fn(),
@@ -46,12 +30,13 @@ describe("GET /api/templates/assets/file/{key}", () => {
 
     expect(response.status).toBe(200)
     expect(response.headers.get("content-type")).toBe("image/png")
+    expect(response.headers.get("cache-control")).toBe(
+      "public, max-age=31536000, immutable"
+    )
     expect(await response.text()).toBe("png-bytes")
   })
 
   it("rejects path traversal keys", async () => {
-    getSession.mockResolvedValue(session("viewer"))
-
     const response = await GET(
       new Request("http://localhost/api/templates/assets/file/..%2Fsecret"),
       { params: Promise.resolve({ key: encodeURIComponent("../secret") }) }
@@ -62,7 +47,6 @@ describe("GET /api/templates/assets/file/{key}", () => {
   })
 
   it("returns not found when local serving is unavailable", async () => {
-    getSession.mockResolvedValue(session("viewer"))
     getTemplateAssetStorage.mockReturnValue({
       put: vi.fn(),
       delete: vi.fn(),

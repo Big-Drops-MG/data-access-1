@@ -88,13 +88,17 @@ export async function renderEmailTemplate(
     { kind: "render", tree: renderTree },
     deadline
   )
+  const text =
+    rendered.text.trim() === ""
+      ? imageAltText(renderTree) || rendered.text
+      : rendered.text
   if (
     rendered.html.trim() === "" ||
-    rendered.text.trim() === "" ||
+    text.trim() === "" ||
     (shouldAppendFooter &&
       (!rendered.html.includes(unsubscribeUrl) ||
-        !rendered.text.includes(unsubscribeUrl) ||
-        !rendered.text.includes(postalAddress)))
+        !text.includes(unsubscribeUrl) ||
+        !text.includes(postalAddress)))
   ) {
     throw new TemplateRenderError("render_failed", "Render failed")
   }
@@ -103,9 +107,30 @@ export async function renderEmailTemplate(
   }
   return {
     html: rendered.html,
-    text: rendered.text,
+    text,
     subject,
     unsubscribeUrl,
+  }
+}
+
+function imageAltText(node: IrNode): string {
+  const alts: string[] = []
+  collectImageAlts(node, alts)
+  return alts.join("\n")
+}
+
+function collectImageAlts(node: IrNode, alts: string[]): void {
+  if (node.k !== "el") {
+    return
+  }
+  if (node.c === "Img") {
+    const alt = node.p.alt
+    if (typeof alt === "string" && alt.trim() !== "") {
+      alts.push(alt.trim())
+    }
+  }
+  for (const child of node.ch) {
+    collectImageAlts(child, alts)
   }
 }
 

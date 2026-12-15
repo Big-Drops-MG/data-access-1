@@ -4,6 +4,7 @@ import type {
   TemplateJson,
   TemplateVersionJson,
 } from "@/lib/templates/serialize"
+import type { UploadedTemplateAsset } from "@/features/templates/template-assets"
 
 export type TemplateListItem = TemplateJson
 
@@ -174,6 +175,35 @@ export type PreviewResult = {
   text: string
   subject: string
   missing_tags: string[]
+}
+
+export function fetchTemplateAssets(
+  templateId: string
+): Promise<{ data: UploadedTemplateAsset[] }> {
+  const search = new URLSearchParams({ template_id: templateId })
+  return apiJson<{ data: UploadedTemplateAsset[] }>(
+    `/api/templates/assets?${search.toString()}`
+  )
+}
+
+export function updateTemplateAssetAlias(
+  id: string,
+  alias: string
+): Promise<UploadedTemplateAsset> {
+  return apiJson<UploadedTemplateAsset>(
+    `/api/templates/assets/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ alias }),
+    }
+  )
+}
+
+export function deleteTemplateAsset(id: string): Promise<void> {
+  return apiJson<void>(`/api/templates/assets/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  })
 }
 
 export function previewTemplate(input: {

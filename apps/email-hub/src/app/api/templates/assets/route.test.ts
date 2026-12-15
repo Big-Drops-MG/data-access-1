@@ -41,6 +41,48 @@ describe("GET/POST /api/templates/assets", () => {
 
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ data: [] })
+    expect(listTemplateAssets).toHaveBeenCalledWith(undefined)
+  })
+
+  it("filters the list to one template", async () => {
+    getSession.mockResolvedValue(session("viewer"))
+    listTemplateAssets.mockResolvedValue({ data: [] })
+    const templateId = "019a0000-0000-7000-8000-0000000000aa"
+
+    const response = await GET(
+      new Request(
+        `http://localhost/api/templates/assets?template_id=${templateId}`
+      )
+    )
+
+    expect(response.status).toBe(200)
+    expect(listTemplateAssets).toHaveBeenCalledWith({
+      kind: "template",
+      templateId,
+    })
+  })
+
+  it("lists the shared library when asked", async () => {
+    getSession.mockResolvedValue(session("viewer"))
+    listTemplateAssets.mockResolvedValue({ data: [] })
+
+    const response = await GET(
+      new Request("http://localhost/api/templates/assets?library=1")
+    )
+
+    expect(response.status).toBe(200)
+    expect(listTemplateAssets).toHaveBeenCalledWith({ kind: "library" })
+  })
+
+  it("rejects a template id that is not a uuid", async () => {
+    getSession.mockResolvedValue(session("viewer"))
+
+    const response = await GET(
+      new Request("http://localhost/api/templates/assets?template_id=nope")
+    )
+
+    expect(response.status).toBe(422)
+    expect(listTemplateAssets).not.toHaveBeenCalled()
   })
 
   it("rejects a viewer on upload", async () => {

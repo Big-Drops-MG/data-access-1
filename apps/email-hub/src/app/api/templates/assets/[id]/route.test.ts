@@ -100,6 +100,22 @@ describe("PATCH/DELETE /api/templates/assets/{id}", () => {
     expect(deleteTemplateAsset).toHaveBeenCalledWith(assetId)
   })
 
+  it("deletes an asset saved with a version-4 id", async () => {
+    getSession.mockResolvedValue(session("operator"))
+    deleteTemplateAsset.mockResolvedValue(undefined)
+    const legacyId = "4d53ad90-2bd1-434d-a6ff-3dc26fa56724"
+
+    const response = await DELETE(
+      new Request(`http://localhost/api/templates/assets/${legacyId}`, {
+        method: "DELETE",
+      }),
+      { params: Promise.resolve({ id: legacyId }) }
+    )
+
+    expect(response.status).toBe(204)
+    expect(deleteTemplateAsset).toHaveBeenCalledWith(legacyId)
+  })
+
   it("rejects a malformed id on delete", async () => {
     getSession.mockResolvedValue(session("operator"))
 

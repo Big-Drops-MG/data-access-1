@@ -66,6 +66,14 @@ TRUSTED_PROXY_HOPS=1
 UNSUBSCRIBE_TOKEN_SECRET=replace-me
 # UNSUBSCRIBE_TOKEN_SECRET_PREVIOUS=
 
+# Template images. Empty bucket stores files on the web volume
+# (/data/template-assets) and serves them from the hub. Set the bucket so
+# recipients load images from S3 instead of the app.
+TEMPLATE_ASSETS_S3_BUCKET=
+TEMPLATE_ASSETS_S3_REGION=us-east-1
+TEMPLATE_ASSETS_PUBLIC_BASE_URL=
+TEMPLATE_ASSETS_DIR=/data/template-assets
+
 SENTRY_DSN=
 NEXT_PUBLIC_SENTRY_DSN=
 SENTRY_RELEASE=

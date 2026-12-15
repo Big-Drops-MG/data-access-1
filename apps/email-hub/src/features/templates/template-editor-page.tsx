@@ -390,6 +390,31 @@ export function TemplateEditorPage({
 
   const displayPreviewHtml = canPreview ? previewHtml : null
 
+  function insertAssetMarkup(markup: string) {
+    const current = form.getValues("body_source") ?? ""
+    const field = document.getElementById("template-body-source")
+    if (field instanceof HTMLTextAreaElement) {
+      const start = field.selectionStart ?? current.length
+      const end = field.selectionEnd ?? start
+      const next = `${current.slice(0, start)}${markup}${current.slice(end)}`
+      form.setValue("body_source", next, {
+        shouldDirty: true,
+        shouldValidate: true,
+      })
+      const cursor = start + markup.length
+      window.requestAnimationFrame(() => {
+        field.focus()
+        field.setSelectionRange(cursor, cursor)
+      })
+      return
+    }
+    const separator = current.length > 0 && !current.endsWith("\n") ? "\n" : ""
+    form.setValue("body_source", `${current}${separator}${markup}`, {
+      shouldDirty: true,
+      shouldValidate: true,
+    })
+  }
+
   function mapFormError(error: unknown, fallback: string) {
     const { fieldMapped, unmapped } = applyServerErrors(
       error,
@@ -775,7 +800,7 @@ export function TemplateEditorPage({
                 className={templatesFieldStackClass}
               >
                 <Select
-                  value={watchedType || undefined}
+                  value={watchedType}
                   disabled={!canWrite || mode === "edit"}
                   onValueChange={(next) => {
                     if (next == null) {
@@ -950,7 +975,13 @@ export function TemplateEditorPage({
           />
         </aside>
       </div>
-      <TemplateAssetsDialog open={assetsOpen} onOpenChange={setAssetsOpen} />
+      <TemplateAssetsDialog
+        open={assetsOpen}
+        onOpenChange={setAssetsOpen}
+        templateId={mode === "edit" ? (templateId ?? null) : null}
+        canWrite={canWrite}
+        onInsert={insertAssetMarkup}
+      />
       {mode === "edit" ? (
         <SendTestDialog
           open={testSendOpen}
