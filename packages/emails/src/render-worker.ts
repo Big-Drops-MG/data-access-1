@@ -228,7 +228,8 @@ function isSafeUrl(value: string, kind: "href" | "src"): boolean {
     return (
       url.protocol === "https:" ||
       url.protocol === "http:" ||
-      (kind === "href" && url.protocol === "mailto:")
+      (kind === "href" &&
+        (url.protocol === "mailto:" || url.protocol === "tel:"))
     )
   } catch {
     return false
