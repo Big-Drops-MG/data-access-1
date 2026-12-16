@@ -237,18 +237,33 @@ function executeJob(
         return
       }
       if (!message.ok) {
-        finish(new TemplateRenderError("render_failed", "Render failed"))
+        finish(
+          new TemplateRenderError(
+            "render_failed",
+            workerFailureMessage(message.message, "Render failed")
+          )
+        )
         return
       }
       finish(undefined, { html: message.html, text: message.text })
     }
-    const onError = () => {
-      finish(new TemplateRenderError("worker_crashed", "Render worker failed"))
+    const onError = (error: Error) => {
+      finish(
+        new TemplateRenderError(
+          "worker_crashed",
+          workerFailureMessage(error.message, "Render worker failed")
+        )
+      )
     }
-    const onExit = () => {
+    const onExit = (code: number) => {
       if (!settled) {
         finish(
-          new TemplateRenderError("worker_crashed", "Render worker failed")
+          new TemplateRenderError(
+            "worker_crashed",
+            code === 0
+              ? "Render worker exited before completing"
+              : `Render worker exited with code ${String(code)}`
+          )
         )
       }
     }
@@ -298,14 +313,34 @@ function waitUntilReady(
         finish()
         return
       }
-      finish(new TemplateRenderError("worker_crashed", "Render worker failed"))
+      finish(
+        new TemplateRenderError(
+          "worker_crashed",
+          "Render worker sent an unexpected startup message"
+        )
+      )
     }
-    const onFailure = () => {
-      finish(new TemplateRenderError("worker_crashed", "Render worker failed"))
+    const onError = (error: Error) => {
+      finish(
+        new TemplateRenderError(
+          "worker_crashed",
+          workerFailureMessage(error.message, "Render worker failed")
+        )
+      )
+    }
+    const onExit = (code: number) => {
+      finish(
+        new TemplateRenderError(
+          "worker_crashed",
+          code === 0
+            ? "Render worker exited before ready"
+            : `Render worker exited with code ${String(code)}`
+        )
+      )
     }
     worker.on("message", onMessage)
-    worker.on("error", onFailure)
-    worker.on("exit", onFailure)
+    worker.on("error", onError)
+    worker.on("exit", onExit)
 
     function finish(error?: TemplateRenderError) {
       if (settled) {
@@ -314,8 +349,8 @@ function waitUntilReady(
       settled = true
       clearTimeout(timer)
       worker.off("message", onMessage)
-      worker.off("error", onFailure)
-      worker.off("exit", onFailure)
+      worker.off("error", onError)
+      worker.off("exit", onExit)
       if (error) {
         reject(error)
         return
@@ -327,7 +362,7 @@ function waitUntilReady(
 
 const workerFileName = "render-worker.js"
 
-function renderWorkerFile(): URL {
+export function resolveRenderWorkerFile(): URL {
   const moduleUrl = import.meta.url
   if (moduleUrl.startsWith("file:")) {
     const beside = join(dirname(fileURLToPath(moduleUrl)), workerFileName)
@@ -335,11 +370,52 @@ function renderWorkerFile(): URL {
       return pathToFileURL(beside)
     }
   }
-  const requireFromApp = createRequire(
-    pathToFileURL(join(process.cwd(), "package.json")).href
+  const fromSelf = resolveWorkerBesidePackage(import.meta.url)
+  if (fromSelf) {
+    return fromSelf
+  }
+  try {
+    const requireFromApp = createRequire(
+      pathToFileURL(join(process.cwd(), "package.json")).href
+    )
+    const host = requireFromApp.resolve("@workspace/emails/render")
+    const candidate = join(dirname(host), workerFileName)
+    if (existsSync(candidate)) {
+      return pathToFileURL(candidate)
+    }
+  } catch {
+    // fall through to a clear error below
+  }
+  throw new TemplateRenderError(
+    "worker_crashed",
+    "Render worker file could not be resolved"
   )
-  const host = requireFromApp.resolve("@workspace/emails/render")
-  return pathToFileURL(join(dirname(host), workerFileName))
+}
+
+function resolveWorkerBesidePackage(from: string | URL): URL | null {
+  try {
+    const requireFrom = createRequire(from)
+    const host = requireFrom.resolve("@workspace/emails/render")
+    const candidate = join(dirname(host), workerFileName)
+    if (existsSync(candidate)) {
+      return pathToFileURL(candidate)
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+function renderWorkerFile(): URL {
+  return resolveRenderWorkerFile()
+}
+
+function workerFailureMessage(
+  detail: string | undefined,
+  fallback: string
+): string {
+  const trimmed = detail?.trim()
+  return trimmed && trimmed.length > 0 ? trimmed : fallback
 }
 
 function createWorker(launch: WorkerLaunch): Worker {

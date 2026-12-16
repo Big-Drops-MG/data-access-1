@@ -62,9 +62,15 @@ COPY --from=builder --chown=appuser:nodejs /out/worker ./apps/worker
 COPY --from=builder --chown=appuser:nodejs /out/bull-board-ui ./node_modules/@bull-board/ui
 
 USER root
+# Next NFT often copies @workspace/emails as a real directory without Worker-resolvable
+# react/@react-email. `ln -sfn` cannot replace a directory, so remove first (T-179).
 RUN mkdir -p /app/node_modules/@workspace /app/apps/email-hub/node_modules/@workspace \
   && EMAILS="$(readlink -f /app/apps/worker/node_modules/@workspace/emails)" \
   && test -f "$EMAILS/dist/render-worker.js" \
+  && test -d "$EMAILS/node_modules/react" \
+  && test -d "$EMAILS/node_modules/@react-email" \
+  && rm -rf /app/node_modules/@workspace/emails \
+            /app/apps/email-hub/node_modules/@workspace/emails \
   && ln -sfn "$EMAILS" /app/node_modules/@workspace/emails \
   && ln -sfn "$EMAILS" /app/apps/email-hub/node_modules/@workspace/emails \
   && chown -h appuser:nodejs /app/node_modules/@workspace/emails /app/apps/email-hub/node_modules/@workspace/emails \
