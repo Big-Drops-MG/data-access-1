@@ -406,10 +406,6 @@ function resolveWorkerBesidePackage(from: string | URL): URL | null {
   return null
 }
 
-function renderWorkerFile(): URL {
-  return resolveRenderWorkerFile()
-}
-
 function workerFailureMessage(
   detail: string | undefined,
   fallback: string
@@ -419,12 +415,16 @@ function workerFailureMessage(
 }
 
 function createWorker(launch: WorkerLaunch): Worker {
-  const worker = new Worker(renderWorkerFile(), {
+  // Pass an absolute filesystem path (string). Next/Turbopack mis-analyzes
+  // `new Worker(url, …)` against the app graph and can treat fonts as entries.
+  const filename = fileURLToPath(resolveRenderWorkerFile())
+  const options = {
     resourceLimits: WORKER_RESOURCE_LIMITS,
     env: workerEnvironment(),
-    execArgv: [],
+    execArgv: [] as string[],
     workerData: launchData(launch),
-  })
+  }
+  const worker = Reflect.construct(Worker, [filename, options]) as Worker
   const detach = () => {
     const index = idleWorkers.indexOf(worker)
     if (index >= 0) {
