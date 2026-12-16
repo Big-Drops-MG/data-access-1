@@ -149,8 +149,12 @@ async function run(
       pretty: false,
     })
     return { ok: true, html, text }
-  } catch {
-    return { ok: false, code: "render_failed", message: "Render failed" }
+  } catch (error) {
+    const message =
+      error instanceof Error && error.message.trim() !== ""
+        ? error.message.trim()
+        : "Render failed"
+    return { ok: false, code: "render_failed", message }
   }
 }
 

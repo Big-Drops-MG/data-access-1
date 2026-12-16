@@ -67,7 +67,11 @@ export async function previewTemplate(
     const value = mergeData[name]
     if (value == null || value.trim() === "") {
       missing.push(name)
-      mergeData[name] = `[missing:${name}]`
+      mergeData[name] = missingTagPlaceholder(
+        name,
+        input.subject,
+        input.bodySource
+      )
     }
   }
 
@@ -113,7 +117,30 @@ export function previewTemplateRenderErrorMessage(
   if (error.code === "merge_data") {
     return "A merge tag could not be filled with a valid value"
   }
+  if (error.code === "worker_crashed") {
+    return "Template render worker failed to start"
+  }
   return "Could not render the template"
+}
+
+/**
+ * Missing tags used in href/src must stay valid URLs for the sandbox;
+ * other missing tags stay visible as `[missing:name]` in text.
+ */
+export function missingTagPlaceholder(
+  name: string,
+  subject: string,
+  bodySource: string
+): string {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const inUrlAttr = new RegExp(
+    `(?:src|href)\\s*=\\s*["'][^"']*\\{\\{\\s*${escaped}\\s*\\}\\}`,
+    "i"
+  )
+  if (inUrlAttr.test(bodySource) || inUrlAttr.test(subject)) {
+    return `https://example.com/preview/missing/${encodeURIComponent(name)}`
+  }
+  return `[missing:${name}]`
 }
 
 async function resolvePreviewPostalAddress(
