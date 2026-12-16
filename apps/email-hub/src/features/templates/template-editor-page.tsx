@@ -116,6 +116,16 @@ function readTemplateDraft(key: string): EditorFormValues | null {
   }
 }
 
+function apiErrorDetailMessage(error: unknown, fallback: string): string {
+  if (!isApiError(error)) {
+    return fallback
+  }
+  const detail = error.details
+    .find((item) => item.message.trim())
+    ?.message.trim()
+  return detail || error.message || fallback
+}
+
 function writeTemplateDraft(key: string, values: EditorFormValues): void {
   if (typeof window === "undefined" || !key) {
     return
@@ -372,9 +382,7 @@ export function TemplateEditorPage({
       setPreviewHtml(result.html)
     },
     onError: (error) => {
-      toast.error(
-        isApiError(error) ? error.message : "Could not render preview"
-      )
+      toast.error(apiErrorDetailMessage(error, "Could not render preview"))
     },
   })
 
@@ -516,7 +524,7 @@ export function TemplateEditorPage({
       toast.success("Template published")
     },
     onError: (error) => {
-      toast.error(isApiError(error) ? error.message : "Could not publish")
+      toast.error(apiErrorDetailMessage(error, "Could not publish"))
     },
   })
 

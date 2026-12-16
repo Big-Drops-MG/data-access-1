@@ -149,7 +149,9 @@ describe("validateTemplateForPublishing", () => {
         categoryKind: "transactional",
       })
     ).rejects.toMatchObject({
-      details: [{ message: "TEMPLATE_RENDER_TIMEOUT" }],
+      details: [
+        { message: "Publishing timed out while rendering the template" },
+      ],
     })
 
     renderEmailTemplate.mockRejectedValueOnce(
@@ -162,7 +164,7 @@ describe("validateTemplateForPublishing", () => {
         categoryKind: "transactional",
       })
     ).rejects.toMatchObject({
-      details: [{ message: "TEMPLATE_RENDER_FAILED" }],
+      details: [{ message: "bad" }],
     })
 
     const appError = AppError.validationFailed([
