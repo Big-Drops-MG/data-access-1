@@ -1,8 +1,9 @@
 ARG NODE_VERSION=24.10.0
 ARG ALPINE_VERSION=3.22
 ARG PNPM_VERSION=11.25.0
+ARG NODE_BASE_IMAGE=node:24.10.0-alpine3.22
 
-FROM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS base
+FROM ${NODE_BASE_IMAGE} AS base
 RUN apk add --no-cache libc6-compat \
   && apk upgrade --no-cache libssl3 libcrypto3
 ENV PNPM_HOME="/pnpm" \
