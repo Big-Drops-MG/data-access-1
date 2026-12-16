@@ -6,10 +6,14 @@ import { Readable } from "node:stream"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const send = vi.hoisted(() => vi.fn(async () => ({})))
+const lastS3ClientConfig = vi.hoisted(() => ({ value: null as unknown }))
 
 vi.mock("@aws-sdk/client-s3", () => ({
   S3Client: class {
     send = send
+    constructor(config: unknown) {
+      lastS3ClientConfig.value = config
+    }
   },
   PutObjectCommand: class {
     input: unknown
@@ -42,8 +46,16 @@ describe("template asset storage", () => {
     delete process.env.TEMPLATE_ASSETS_S3_BUCKET
     delete process.env.TEMPLATE_ASSETS_PUBLIC_BASE_URL
     delete process.env.TEMPLATE_ASSETS_S3_REGION
+    delete process.env.TEMPLATE_ASSETS_S3_ENDPOINT
+    delete process.env.TEMPLATE_ASSETS_S3_ACCESS_KEY_ID
+    delete process.env.TEMPLATE_ASSETS_S3_SECRET_ACCESS_KEY
+    delete process.env.S3_ENDPOINT
+    delete process.env.S3_REGION
+    delete process.env.S3_ACCESS_KEY_ID
+    delete process.env.S3_SECRET_ACCESS_KEY
     delete process.env.AWS_ACCESS_KEY_ID
     delete process.env.AWS_SECRET_ACCESS_KEY
+    lastS3ClientConfig.value = null
   })
 
   afterEach(async () => {
@@ -137,6 +149,49 @@ describe("template asset storage", () => {
     delete process.env.AWS_SECRET_ACCESS_KEY
     expect(() => getTemplateAssetStorage()).toThrow(
       expect.objectContaining({ code: "unavailable" })
+    )
+  })
+
+  it("uses a custom endpoint with path-style URLs and object-storage keys", async () => {
+    process.env.TEMPLATE_ASSETS_S3_BUCKET = "emailhub-backups"
+    process.env.TEMPLATE_ASSETS_S3_REGION = "nbg1"
+    process.env.TEMPLATE_ASSETS_S3_ENDPOINT =
+      "https://nbg1.your-objectstorage.com"
+    process.env.S3_ACCESS_KEY_ID = "hetzner-key"
+    process.env.S3_SECRET_ACCESS_KEY = "hetzner-secret"
+    delete process.env.TEMPLATE_ASSETS_PUBLIC_BASE_URL
+    delete process.env.AWS_ACCESS_KEY_ID
+    delete process.env.AWS_SECRET_ACCESS_KEY
+
+    const storage = getTemplateAssetStorage()
+    const stored = await storage.put({
+      key: "templates/library/a.png",
+      body: Buffer.from("png"),
+      contentType: "image/png",
+    })
+
+    expect(lastS3ClientConfig.value).toEqual(
+      expect.objectContaining({
+        region: "nbg1",
+        endpoint: "https://nbg1.your-objectstorage.com",
+        forcePathStyle: true,
+        credentials: {
+          accessKeyId: "hetzner-key",
+          secretAccessKey: "hetzner-secret",
+        },
+      })
+    )
+    expect(send.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        input: expect.objectContaining({
+          ACL: "public-read",
+          Bucket: "emailhub-backups",
+          Key: "templates/library/a.png",
+        }),
+      })
+    )
+    expect(stored.publicUrl).toBe(
+      "https://nbg1.your-objectstorage.com/emailhub-backups/templates/library/a.png"
     )
   })
 })
