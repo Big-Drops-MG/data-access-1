@@ -713,7 +713,7 @@ function assertStaticLink(value: string, kind: "href" | "src"): void {
   const allowed =
     url.protocol === "https:" ||
     url.protocol === "http:" ||
-    (kind === "href" && url.protocol === "mailto:")
+    (kind === "href" && (url.protocol === "mailto:" || url.protocol === "tel:"))
   if (!allowed) {
     throw new TemplateRenderError(
       "unsupported_source",

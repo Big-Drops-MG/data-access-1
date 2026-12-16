@@ -287,7 +287,7 @@ function assertLink(value: string, kind: "href" | "src"): void {
   const allowed =
     protocol === "https:" ||
     protocol === "http:" ||
-    (kind === "href" && protocol === "mailto:")
+    (kind === "href" && (protocol === "mailto:" || protocol === "tel:"))
   if (!allowed) {
     throw new TemplateRenderError(
       "merge_data",

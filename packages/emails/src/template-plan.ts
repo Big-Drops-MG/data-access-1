@@ -66,6 +66,7 @@ export const ALLOWED_STYLE_PROPERTIES = new Set([
   "borderStyle",
   "borderRadius",
   "display",
+  "overflow",
   "verticalAlign",
   "boxSizing",
   "whiteSpace",
