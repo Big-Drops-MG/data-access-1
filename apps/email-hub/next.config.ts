@@ -41,6 +41,10 @@ const nextConfig: NextConfig = {
     "/admin/queues": ["./node_modules/@bull-board/ui/**/*"],
     "/admin/queues/[...path]": ["./node_modules/@bull-board/ui/**/*"],
     "/admin/queues/[[...path]]": ["./node_modules/@bull-board/ui/**/*"],
+    "/api/templates/preview": ["./node_modules/@workspace/emails/**/*"],
+    "/api/templates/[id]/publish": ["./node_modules/@workspace/emails/**/*"],
+    "/api/templates/[id]/versions": ["./node_modules/@workspace/emails/**/*"],
+    "/api/templates/[id]/test-send": ["./node_modules/@workspace/emails/**/*"],
   },
   output: "standalone",
   images: {
