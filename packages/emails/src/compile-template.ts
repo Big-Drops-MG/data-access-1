@@ -49,24 +49,55 @@ const HTML_TAGS = new Set([
   "ul",
   "ol",
   "li",
+  "table",
+  "tr",
+  "td",
+  "th",
+  "tbody",
+  "thead",
+])
+
+const HTML_STYLE_TAGS = new Set([
+  "a",
+  "p",
+  "div",
+  "span",
+  "strong",
+  "em",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "table",
+  "tr",
+  "td",
+  "th",
+  "tbody",
+  "thead",
 ])
 
 const HTML_ATTRS: Record<string, readonly string[]> = {
-  a: ["href"],
-  img: ["src", "alt", "width", "height"],
-  p: [],
-  div: [],
-  span: [],
+  a: ["href", "style"],
+  img: ["src", "alt", "width", "height", "style"],
+  p: ["style"],
+  div: ["style"],
+  span: ["style"],
   br: [],
-  strong: [],
-  em: [],
-  h1: [],
-  h2: [],
-  h3: [],
-  h4: [],
-  ul: [],
-  ol: [],
-  li: [],
+  strong: ["style"],
+  em: ["style"],
+  h1: ["style"],
+  h2: ["style"],
+  h3: ["style"],
+  h4: ["style"],
+  ul: ["style"],
+  ol: ["style"],
+  li: ["style"],
+  table: ["style", "width", "role", "cellpadding", "cellspacing", "border"],
+  tr: ["style"],
+  td: ["style", "width", "align", "valign"],
+  th: ["style", "width", "align", "valign"],
+  tbody: ["style"],
+  thead: ["style"],
 }
 
 type Ast = {
@@ -494,8 +525,7 @@ function forbiddenHtml(source: string): boolean {
       source
     ) ||
     /\son[a-z]+\s*=/i.test(source) ||
-    /javascript\s*:/i.test(source) ||
-    /\sstyle\s*=/i.test(source)
+    /javascript\s*:/i.test(source)
   )
 }
 
@@ -615,9 +645,73 @@ function parseStartTag(body: string): { tag: string; props: IrProps } {
         `HTML attribute is not allowed: ${key}`
       )
     }
+    if (key === "style") {
+      if (!HTML_STYLE_TAGS.has(tag)) {
+        throw new TemplateRenderError(
+          "unsupported_source",
+          `HTML attribute is not allowed: style`
+        )
+      }
+      props.style = parseInlineCss(value)
+      continue
+    }
     props[key] = value
   }
   return { tag, props }
+}
+
+function parseInlineCss(raw: string): IrStyle {
+  const style: IrStyle = {}
+  for (const part of raw.split(";")) {
+    const declaration = part.trim()
+    if (!declaration) {
+      continue
+    }
+    const colon = declaration.indexOf(":")
+    if (colon <= 0) {
+      throw new TemplateRenderError(
+        "unsupported_source",
+        "Template HTML style is invalid"
+      )
+    }
+    const propName = cssPropertyToCamel(declaration.slice(0, colon).trim())
+    const valueRaw = declaration.slice(colon + 1).trim()
+    if (!propName || !ALLOWED_STYLE_PROPERTIES.has(propName)) {
+      throw new TemplateRenderError(
+        "unsupported_source",
+        `Style property is not allowed: ${propName || "unknown"}`
+      )
+    }
+    const value = /^-?\d+(\.\d+)?$/.test(valueRaw) ? Number(valueRaw) : valueRaw
+    if (!isSafeStyleValue(value)) {
+      throw new TemplateRenderError(
+        "unsupported_source",
+        `Style value is not allowed for ${propName}`
+      )
+    }
+    style[propName] = value
+  }
+  return style
+}
+
+function cssPropertyToCamel(name: string): string {
+  return name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())
+}
+
+function htmlStyleFromProps(tag: string, props: IrProps): IrStyle | undefined {
+  const styleValue = props.style
+  const style: IrStyle =
+    styleValue && typeof styleValue === "object" && !Array.isArray(styleValue)
+      ? { ...styleValue }
+      : {}
+  const width = stringProp(props, "width")
+  if (width && (tag === "td" || tag === "th" || tag === "table")) {
+    if (style.width == null) {
+      style.width =
+        width.includes("%") || width.endsWith("px") ? width : `${width}px`
+    }
+  }
+  return Object.keys(style).length > 0 ? style : undefined
 }
 
 function htmlLeaf(tag: string, props: IrProps): IrNode {
@@ -644,27 +738,69 @@ function htmlLeaf(tag: string, props: IrProps): IrNode {
 
 function htmlElement(frame: HtmlFrame): IrNode {
   const children = inlineChildren(frame)
+  const style = htmlStyleFromProps(frame.tag, frame.props)
   if (frame.tag === "a") {
     const href = stringProp(frame.props, "href")
     if (href) {
       assertStaticLink(href, "href")
     }
+    const props: IrProps = {}
+    if (href) {
+      props.href = href
+    }
+    if (style) {
+      props.style = style
+    }
     return {
       k: "el",
       c: "Link",
-      p: href ? { href } : {},
+      p: props,
       ch: children,
     }
   }
   if (/^h[1-4]$/.test(frame.tag)) {
+    const props: IrProps = { as: frame.tag }
+    if (style) {
+      props.style = style
+    }
     return {
       k: "el",
       c: "Heading",
-      p: { as: frame.tag },
+      p: props,
       ch: children,
     }
   }
-  return { k: "el", c: "Text", p: {}, ch: children }
+  if (
+    frame.tag === "div" ||
+    frame.tag === "table" ||
+    frame.tag === "tbody" ||
+    frame.tag === "thead"
+  ) {
+    const props: IrProps = {}
+    if (style) {
+      props.style = style
+    }
+    return { k: "el", c: "Section", p: props, ch: children }
+  }
+  if (frame.tag === "tr") {
+    const props: IrProps = {}
+    if (style) {
+      props.style = style
+    }
+    return { k: "el", c: "Row", p: props, ch: children }
+  }
+  if (frame.tag === "td" || frame.tag === "th") {
+    const props: IrProps = {}
+    if (style) {
+      props.style = style
+    }
+    return { k: "el", c: "Column", p: props, ch: children }
+  }
+  const props: IrProps = {}
+  if (style) {
+    props.style = style
+  }
+  return { k: "el", c: "Text", p: props, ch: children }
 }
 
 function inlineChildren(frame: HtmlFrame): IrNode[] {
