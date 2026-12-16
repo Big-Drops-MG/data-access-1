@@ -218,7 +218,7 @@ Do not publish Postgres/Redis/ClickHouse ports on the droplet. Laptop local deps
 | Push to `main`      | **Prod only** (Environment `production`, required reviewers) |
 | `workflow_dispatch` | Same as the branch you run it from                           |
 
-1. Build and push `ghcr.io/<owner>/<repo>:<git-sha>` (and `:<branch>`) for `linux/arm64` on a native ARM runner; fail if the arm64 image exceeds 400 MiB. Newer `dev` deploys cancel an in-flight Dev deploy; `main` does not cancel.
+1. Build and push `ghcr.io/<owner>/<repo>:<git-sha>` (and `:<branch>`) for `linux/arm64` on a native ARM runner; fail if the arm64 image exceeds 500 MiB. Newer `dev` deploys cancel an in-flight Dev deploy; `main` does not cancel.
 2. Migrate (`pnpm --filter @workspace/db db:migrate`), then SSH to the droplet (`deploy/ci-pin-coolify-app-image.sh`) to write plaintext `APP_IMAGE` in `.env.compose`, PATCH Coolify `/envs` (Laravel-encrypted), and `POST` deploy with `force=true`. Do not raw-SQL plaintext into Coolify `environment_variables` — that breaks `/envs` with `DecryptException`.
 3. Unfinished work stays on `dev` → Dev. Promote `dev` → `main` only for a Prod release.
 

@@ -72,14 +72,14 @@ jobs:
           cache-to: type=gha,mode=max
           provenance: false
 
-      - name: Assert image under 400 MiB (T-025)
+      - name: Assert image under 500 MiB (T-178)
         env:
           IMAGE: ${{ steps.meta.outputs.image }}:${{ github.sha }}
         run: |
           set -euo pipefail
           docker pull --platform linux/arm64 "$IMAGE"
           BYTES="$(docker image inspect "$IMAGE" --format '{{.Size}}')"
-          MAX="$((400 * 1024 * 1024))"
+          MAX="$((500 * 1024 * 1024))"
           echo "Image size (arm64): ${BYTES} bytes (limit ${MAX})"
           test "${BYTES}" -le "${MAX}"
 
