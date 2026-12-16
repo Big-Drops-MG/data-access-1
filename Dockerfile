@@ -1,8 +1,9 @@
 ARG NODE_VERSION=24.10.0
 ARG ALPINE_VERSION=3.22
 ARG PNPM_VERSION=11.25.0
+ARG NODE_BASE_IMAGE=node:24.10.0-alpine3.22
 
-FROM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS base
+FROM ${NODE_BASE_IMAGE} AS base
 RUN apk add --no-cache libc6-compat \
   && apk upgrade --no-cache libssl3 libcrypto3
 ENV PNPM_HOME="/pnpm" \
@@ -62,14 +63,20 @@ COPY --from=builder --chown=appuser:nodejs /out/worker ./apps/worker
 COPY --from=builder --chown=appuser:nodejs /out/bull-board-ui ./node_modules/@bull-board/ui
 
 USER root
-# Next NFT often copies @workspace/emails as a real directory without Worker-resolvable
-# react/@react-email. `ln -sfn` cannot replace a directory, so remove first (T-179).
+# Next NFT often copies @workspace/emails and a partial @react-email/components tree
+# without packages like @react-email/body. The Worker then resolves the broken copy
+# under /app/node_modules/.pnpm. Remove those, then link emails to the worker deploy
+# tree which has the full pnpm dependency graph (T-174/T-179/T-180).
 RUN mkdir -p /app/node_modules/@workspace /app/apps/email-hub/node_modules/@workspace \
   && EMAILS="$(readlink -f /app/apps/worker/node_modules/@workspace/emails)" \
   && test -f "$EMAILS/dist/render-worker.js" \
-  && node -e "const r=require('module').createRequire(process.argv[1]);for(const m of ['react','react-dom','@react-email/components','@react-email/render'])r.resolve(m)" "$EMAILS/dist/render-worker.js" \
+  && node -e "const r=require('module').createRequire(process.argv[1]);for(const m of ['react','react-dom','@react-email/components','@react-email/render','@react-email/body'])r.resolve(m)" "$EMAILS/dist/render-worker.js" \
   && rm -rf /app/node_modules/@workspace/emails \
             /app/apps/email-hub/node_modules/@workspace/emails \
+            /app/node_modules/@react-email \
+            /app/apps/email-hub/node_modules/@react-email \
+  && rm -rf /app/node_modules/.pnpm/@react-email+* \
+            /app/apps/email-hub/node_modules/.pnpm/@react-email+* \
   && ln -sfn "$EMAILS" /app/node_modules/@workspace/emails \
   && ln -sfn "$EMAILS" /app/apps/email-hub/node_modules/@workspace/emails \
   && chown -h appuser:nodejs /app/node_modules/@workspace/emails /app/apps/email-hub/node_modules/@workspace/emails \

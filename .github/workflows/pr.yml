@@ -30,7 +30,7 @@ jobs:
     services:
       postgres:
         # PG 18 required for native uuidv7() used by packages/db migrations.
-        image: postgres:18
+        image: public.ecr.aws/docker/library/postgres:18
         env:
           POSTGRES_USER: emailhub
           POSTGRES_PASSWORD: emailhub
@@ -43,24 +43,8 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
-      clickhouse:
-        image: clickhouse:26.8
-        env:
-          CLICKHOUSE_USER: default
-          CLICKHOUSE_PASSWORD: emailhub
-          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
-        ports:
-          - 8123:8123
-          - 9000:9000
-        options: >-
-          --ulimit nofile=262144:262144
-          --health-cmd "wget -qO- http://localhost:8123/ping | grep -q Ok"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
       redis:
-        image: redis:7
+        image: public.ecr.aws/docker/library/redis:7
         ports:
           - 6379:6379
         options: >-
@@ -69,18 +53,58 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
-      mailpit:
-        image: axllent/mailpit:v1.27.10
-        ports:
-          - 1025:1025
-          - 8025:8025
-
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           # Need the PR base commit for turbo/vitest change filters.
           fetch-depth: 0
+
+      - name: Start ClickHouse and Mailpit
+        run: |
+          set -euo pipefail
+          docker logout docker.io 2>/dev/null || true
+          docker logout 2>/dev/null || true
+          pull_retry() {
+            local img="$1"
+            local attempt=1
+            local max_attempts=8
+            while [ "$attempt" -le "$max_attempts" ]; do
+              if docker pull "$img"; then
+                return 0
+              fi
+              if [ "$attempt" -eq "$max_attempts" ]; then
+                echo "docker pull failed for ${img} after ${max_attempts} attempts"
+                return 1
+              fi
+              sleep_seconds=$((attempt * 25))
+              echo "docker pull ${img} failed (attempt ${attempt}/${max_attempts}); retrying in ${sleep_seconds}s"
+              sleep "$sleep_seconds"
+              attempt=$((attempt + 1))
+            done
+          }
+          pull_retry clickhouse:26.8
+          pull_retry axllent/mailpit:v1.27.10
+          docker run -d --name emailhub-ci-clickhouse \
+            --ulimit nofile=262144:262144 \
+            -e CLICKHOUSE_USER=default \
+            -e CLICKHOUSE_PASSWORD=emailhub \
+            -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 \
+            -p 8123:8123 -p 9000:9000 \
+            clickhouse:26.8
+          docker run -d --name emailhub-ci-mailpit \
+            -p 1025:1025 -p 8025:8025 \
+            axllent/mailpit:v1.27.10
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8123/ping 2>/dev/null | grep -q Ok; then
+              echo "ClickHouse ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "ClickHouse failed to become ready"
+          docker logs emailhub-ci-clickhouse || true
+          exit 1
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
