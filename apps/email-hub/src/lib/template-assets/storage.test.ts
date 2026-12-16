@@ -181,7 +181,7 @@ describe("template asset storage", () => {
         },
       })
     )
-    expect(send.mock.calls[0]?.[0]).toEqual(
+    expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
         input: expect.objectContaining({
           ACL: "public-read",
