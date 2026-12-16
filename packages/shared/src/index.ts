@@ -64,6 +64,15 @@ export {
 } from "./trigger-email.js"
 export { buildMergeTagsRecord, extractMergeTagNames } from "./merge-tags.js"
 export {
+  isTemplateAssetAlias,
+  mergeDataFromTemplateAssets,
+  sanitizeTemplateAssetAlias,
+  TEMPLATE_ASSET_ALIAS_MAX_LENGTH,
+  TEMPLATE_ASSET_ALIAS_PATTERN,
+  type TemplateAssetAliasSource,
+} from "./template-asset-alias.js"
+export { loadTemplateAssetMergeData } from "./template-asset-merge-load.js"
+export {
   applyRenderedComplianceMergeData,
   fillMissingComplianceMergeData,
   MESSAGE_ENVIRONMENTS,

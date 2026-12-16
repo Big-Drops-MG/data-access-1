@@ -3,7 +3,12 @@ import { v7 as uuidv7 } from "uuid"
 
 import { templateAsset } from "@workspace/db"
 import { getDb, type Database } from "@workspace/db/client"
-import { AppError, uuidSchema } from "@workspace/shared"
+import {
+  AppError,
+  isTemplateAssetAlias,
+  sanitizeTemplateAssetAlias,
+  uuidSchema,
+} from "@workspace/shared"
 
 import { serializeTemplateAsset, type TemplateAssetJson } from "./serialize"
 import { getTemplateAssetStorage } from "./storage"
@@ -16,9 +21,23 @@ function extensionForContentType(contentType: string): string {
   return contentType === "image/png" ? "png" : "jpg"
 }
 
-function defaultAlias(fileName: string): string {
-  const base = fileName.replace(/\.[^.]+$/, "").trim()
-  return base.length > 0 ? base.slice(0, 120) : "image"
+function resolveAssetAlias(
+  alias: string | null | undefined,
+  fileName: string
+): string {
+  const trimmed = alias?.trim()
+  if (trimmed) {
+    if (!isTemplateAssetAlias(trimmed)) {
+      throw AppError.validationFailed([
+        {
+          path: "alias",
+          message: "Alias must be a merge-tag name like brand_logo",
+        },
+      ])
+    }
+    return trimmed
+  }
+  return sanitizeTemplateAssetAlias(fileName)
 }
 
 function detectImageContentType(
@@ -132,10 +151,7 @@ export async function createTemplateAsset(
       .values({
         id,
         templateId: input.templateId ?? null,
-        alias: (input.alias?.trim() || defaultAlias(input.file.name)).slice(
-          0,
-          120
-        ),
+        alias: resolveAssetAlias(input.alias, input.file.name),
         fileName: input.file.name.slice(0, 255),
         contentType,
         sizeBytes: input.file.size,

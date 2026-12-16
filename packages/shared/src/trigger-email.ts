@@ -33,6 +33,7 @@ import { AppError } from "./errors.js"
 import { isUniqueViolation } from "./postgres-errors.js"
 import { emailSchema } from "./schemas.js"
 import { insertSkippedSendCheckMessage, runSendChecks } from "./send-checks.js"
+import { loadTemplateAssetMergeData } from "./template-asset-merge-load.js"
 
 export type EmailHubDb = Database
 export type EmailHubTx = DatabaseTransaction
@@ -611,8 +612,12 @@ export async function triggerEmail(
           templateVersion: assets.templateVersion,
           categoryId: assets.categoryId,
         }
+    const assetMergeData = await loadTemplateAssetMergeData(
+      tx,
+      selected.templateVersion.templateId
+    )
     const mergeDataForSend = fillMissingComplianceMergeData(
-      mergeData,
+      { ...assetMergeData, ...mergeData },
       requiredMergeTagNames(selected.templateVersion.mergeTags),
       fromSender.postalAddress
     )

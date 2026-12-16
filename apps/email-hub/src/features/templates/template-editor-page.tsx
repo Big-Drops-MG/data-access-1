@@ -358,6 +358,7 @@ export function TemplateEditorPage({
         body_source: watchedBody,
         email_type: emailTypeValue,
         offer_id: selectedOfferId,
+        template_id: mode === "edit" ? (templateId ?? null) : null,
         merge_data:
           emailTypeValue === "engagement"
             ? Object.fromEntries(
@@ -386,7 +387,15 @@ export function TemplateEditorPage({
     }, 450)
     return () => window.clearTimeout(handle)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- debounce on content only
-  }, [watchedSubject, watchedBody, watchedType, selectedOfferId, canPreview])
+  }, [
+    watchedSubject,
+    watchedBody,
+    watchedType,
+    selectedOfferId,
+    canPreview,
+    templateId,
+    mode,
+  ])
 
   const displayPreviewHtml = canPreview ? previewHtml : null
 

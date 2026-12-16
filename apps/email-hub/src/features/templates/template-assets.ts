@@ -1,5 +1,6 @@
 import {
   isErrorCode,
+  sanitizeTemplateAssetAlias,
   type AppErrorDetail,
   type ErrorCode,
 } from "@workspace/shared/client"
@@ -75,12 +76,7 @@ export function formatAssetBytes(bytes: number): string {
 }
 
 export function aliasFromFileName(name: string): string {
-  const trimmed = name.trim()
-  const dot = trimmed.lastIndexOf(".")
-  if (dot <= 0) {
-    return trimmed
-  }
-  return trimmed.slice(0, dot)
+  return sanitizeTemplateAssetAlias(name)
 }
 
 export function createUploadingAssetCard(file: File): TemplateAssetCard {
@@ -129,9 +125,10 @@ export function uploadProgressPercent(loaded: number, total: number): number {
   return Math.min(95, Math.round((loaded / total) * 100))
 }
 
-export function templateAssetImgTag(url: string, alias: string): string {
-  const alt = alias.trim() || "image"
-  return `<img src="${escapeHtmlAttr(url)}" alt="${escapeHtmlAttr(alt)}" />`
+/** Insert markup that resolves `{{alias}}` to the asset URL at preview/send. */
+export function templateAssetImgTag(alias: string): string {
+  const name = sanitizeTemplateAssetAlias(alias)
+  return `<img src="{{${name}}}" alt="${escapeHtmlAttr(name)}" />`
 }
 
 function escapeHtmlAttr(value: string): string {
