@@ -91,17 +91,29 @@ export async function previewTemplate(
       throw AppError.validationFailed([
         {
           path: "body_source",
-          message:
-            error.code === "timeout"
-              ? "TEMPLATE_RENDER_TIMEOUT"
-              : error.code === "merge_data"
-                ? "TEMPLATE_PREVIEW_MERGE_FAILED"
-                : "TEMPLATE_RENDER_FAILED",
+          message: previewTemplateRenderErrorMessage(error),
         },
       ])
     }
     throw error
   }
+}
+
+/** Short toast/API reason for a sandbox render failure. */
+export function previewTemplateRenderErrorMessage(
+  error: TemplateRenderError
+): string {
+  if (error.code === "timeout") {
+    return "Preview timed out while rendering the template"
+  }
+  const detail = error.message.trim()
+  if (detail) {
+    return detail
+  }
+  if (error.code === "merge_data") {
+    return "A merge tag could not be filled with a valid value"
+  }
+  return "Could not render the template"
 }
 
 async function resolvePreviewPostalAddress(

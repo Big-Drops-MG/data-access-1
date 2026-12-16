@@ -104,13 +104,14 @@ function complianceDetail(
 
 function publishRenderError(error: unknown): AppError {
   if (error instanceof TemplateRenderError) {
+    const detail = error.message.trim()
     return AppError.validationFailed([
       {
         path: "body_source",
         message:
           error.code === "timeout"
-            ? "TEMPLATE_RENDER_TIMEOUT"
-            : "TEMPLATE_RENDER_FAILED",
+            ? "Publishing timed out while rendering the template"
+            : detail || "Could not render the template for publish checks",
       },
     ])
   }
