@@ -67,8 +67,7 @@ USER root
 RUN mkdir -p /app/node_modules/@workspace /app/apps/email-hub/node_modules/@workspace \
   && EMAILS="$(readlink -f /app/apps/worker/node_modules/@workspace/emails)" \
   && test -f "$EMAILS/dist/render-worker.js" \
-  && test -d "$EMAILS/node_modules/react" \
-  && test -d "$EMAILS/node_modules/@react-email" \
+  && node -e "const r=require('module').createRequire(process.argv[1]);for(const m of ['react','react-dom','@react-email/components','@react-email/render'])r.resolve(m)" "$EMAILS/dist/render-worker.js" \
   && rm -rf /app/node_modules/@workspace/emails \
             /app/apps/email-hub/node_modules/@workspace/emails \
   && ln -sfn "$EMAILS" /app/node_modules/@workspace/emails \
