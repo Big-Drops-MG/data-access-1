@@ -212,6 +212,7 @@ export function previewTemplate(input: {
   merge_data?: Record<string, string>
   email_type?: EmailType
   offer_id?: string | null
+  template_id?: string | null
 }): Promise<PreviewResult> {
   return apiJson<PreviewResult>("/api/templates/preview", {
     method: "POST",

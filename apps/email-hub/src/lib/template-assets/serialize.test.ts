@@ -33,13 +33,16 @@ describe("serializeTemplateAsset", () => {
 })
 
 describe("updateTemplateAssetSchema", () => {
-  it("trims and accepts alias updates", () => {
-    expect(updateTemplateAssetSchema.parse({ alias: " banner " })).toEqual({
-      alias: "banner",
+  it("trims and accepts merge-tag-safe alias updates", () => {
+    expect(updateTemplateAssetSchema.parse({ alias: " brand_logo " })).toEqual({
+      alias: "brand_logo",
     })
   })
 
-  it("rejects an empty alias", () => {
+  it("rejects an empty or invalid alias", () => {
     expect(() => updateTemplateAssetSchema.parse({ alias: " " })).toThrow()
+    expect(() =>
+      updateTemplateAssetSchema.parse({ alias: "brand-logo" })
+    ).toThrow()
   })
 })

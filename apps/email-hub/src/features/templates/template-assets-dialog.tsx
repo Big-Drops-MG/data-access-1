@@ -1,6 +1,7 @@
 "use client"
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { isTemplateAssetAlias } from "@workspace/shared/client"
 import { Trash2, Upload, X } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
@@ -234,6 +235,10 @@ export function TemplateAssetsDialog({
       })
       return
     }
+    if (!isTemplateAssetAlias(nextAlias)) {
+      toast.error("Alias must look like brand_logo (letters, numbers, _)")
+      return
+    }
     if (!card.persisted || nextAlias === card.alias) {
       return
     }
@@ -305,8 +310,9 @@ export function TemplateAssetsDialog({
   }
 
   function insertAsset(card: TemplateAssetCard) {
-    onInsert(templateAssetImgTag(card.url, aliasValue(card)))
-    toast.success("Inserted image into the HTML source")
+    const markup = templateAssetImgTag(aliasValue(card))
+    onInsert(markup)
+    toast.success("Inserted asset merge tag into the HTML source")
   }
 
   const hasAssets = cards.length > 0
@@ -329,7 +335,7 @@ export function TemplateAssetsDialog({
                 </AlertDialogTitle>
                 <AlertDialogDescription className="max-w-2xl text-sm leading-relaxed text-fg-muted">
                   {templateId
-                    ? `Upload PNG or JPG images up to ${formatAssetBytes(TEMPLATE_ASSET_MAX_BYTES)} each. Insert a ready image into the HTML source.`
+                    ? `Upload PNG or JPG images up to ${formatAssetBytes(TEMPLATE_ASSET_MAX_BYTES)} each. Use aliases like {{brand_logo}} in src or href — Insert writes that tag for you.`
                     : "Save this template before uploading images. Assets are stored on the template so the same URL is available when you edit it again and when the email is sent."}
                 </AlertDialogDescription>
               </AlertDialogHeader>
@@ -503,7 +509,9 @@ export function TemplateAssetsDialog({
                               onBlur={() => {
                                 void commitAlias(asset)
                               }}
-                              className="h-9 w-full rounded-md border border-border bg-surface-2/60 px-2.5 text-[13px] text-fg transition-colors outline-none placeholder:text-fg-muted focus-visible:border-border-strong focus-visible:bg-surface focus-visible:shadow-[0_0_0_3px_var(--ring)] disabled:opacity-60"
+                              placeholder="brand_logo"
+                              spellCheck={false}
+                              className="h-9 w-full rounded-md border border-border bg-surface-2/60 px-2.5 font-mono text-[13px] text-fg transition-colors outline-none placeholder:text-fg-muted focus-visible:border-border-strong focus-visible:bg-surface focus-visible:shadow-[0_0_0_3px_var(--ring)] disabled:opacity-60"
                               data-testid="template-assets-alias"
                             />
                           </label>

@@ -126,6 +126,7 @@ function createChain(result: SelectResult) {
   const chain = {
     from: vi.fn(() => chain),
     where: vi.fn(() => chain),
+    orderBy: vi.fn(() => chain),
     limit: vi.fn(async () => result),
     values: vi.fn(() => chain),
     onConflictDoNothing: vi.fn(() => chain),
@@ -534,7 +535,10 @@ describe("triggerEmail", () => {
           if (selectCalls === 6) {
             return createChain([versionRow])
           }
-          return createChain([senderRow])
+          if (selectCalls === 7) {
+            return createChain([senderRow])
+          }
+          return createChain([])
         }
         if (selectCalls === 3) {
           return createChain([routeRow])
@@ -545,7 +549,10 @@ describe("triggerEmail", () => {
         if (selectCalls === 5) {
           return createChain([versionRow])
         }
-        return createChain([senderRow])
+        if (selectCalls === 6) {
+          return createChain([senderRow])
+        }
+        return createChain([])
       }),
       insert: vi.fn(() => insertMessage),
     } as unknown as EmailHubTx
@@ -853,6 +860,7 @@ describe("triggerEmail", () => {
       [senderRow],
       [requestedVersion],
       [templateRow],
+      [],
     ]
     const tx = {
       execute: vi.fn(async () => undefined),
@@ -1049,7 +1057,10 @@ describe("triggerEmail", () => {
         if (selectCalls === 5) {
           return createChain([versionRow])
         }
-        return createChain([senderRow])
+        if (selectCalls === 6) {
+          return createChain([senderRow])
+        }
+        return createChain([])
       }),
     } as unknown as EmailHubTx
 
@@ -1116,7 +1127,10 @@ describe("triggerEmail", () => {
         if (selectCalls === 5) {
           return createChain([versionRow])
         }
-        return createChain([senderRow])
+        if (selectCalls === 6) {
+          return createChain([senderRow])
+        }
+        return createChain([])
       }),
     } as unknown as EmailHubTx
 

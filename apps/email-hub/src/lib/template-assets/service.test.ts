@@ -192,6 +192,21 @@ describe("createTemplateAsset", () => {
     )
   })
 
+  it("rejects an alias that is not a merge-tag name", async () => {
+    const { db } = insertDb(async () => [assetRow])
+
+    await expect(
+      createTemplateAsset(
+        {
+          file: imageFile("logo.png", pngBytes, "image/png"),
+          actorUserId: actorId,
+          alias: "brand-logo",
+        },
+        db as never as Database
+      )
+    ).rejects.toMatchObject({ code: "validation_failed" })
+  })
+
   it("rejects empty, oversized, and non-image files", async () => {
     const { db } = insertDb(async () => [assetRow])
 

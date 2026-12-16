@@ -71,9 +71,10 @@ describe("formatAssetBytes", () => {
 })
 
 describe("aliasFromFileName", () => {
-  it("strips the extension", () => {
-    expect(aliasFromFileName("hero-banner.png")).toBe("hero-banner")
+  it("strips the extension and sanitizes to a merge-tag name", () => {
+    expect(aliasFromFileName("hero-banner.png")).toBe("hero_banner")
     expect(aliasFromFileName("shot.jpeg")).toBe("shot")
+    expect(aliasFromFileName("Brand Logo.png")).toBe("Brand_Logo")
   })
 })
 
@@ -121,14 +122,12 @@ describe("uploadProgressPercent", () => {
 })
 
 describe("templateAssetImgTag", () => {
-  it("escapes the url and alias", () => {
-    expect(
-      templateAssetImgTag(
-        "https://cdn.example/a.png?x=1&y=2",
-        'A "logo" <banner>'
-      )
-    ).toBe(
-      '<img src="https://cdn.example/a.png?x=1&amp;y=2" alt="A &quot;logo&quot; &lt;banner&gt;" />'
+  it("inserts a merge-tag src from the alias", () => {
+    expect(templateAssetImgTag("brand_logo")).toBe(
+      '<img src="{{brand_logo}}" alt="brand_logo" />'
+    )
+    expect(templateAssetImgTag("hero-banner.png")).toBe(
+      '<img src="{{hero_banner}}" alt="hero_banner" />'
     )
   })
 })

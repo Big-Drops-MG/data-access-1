@@ -17,6 +17,7 @@ const previewBodySchema = z
     merge_data: z.record(z.string(), z.string()).optional(),
     email_type: emailTypeSchema.optional(),
     offer_id: uuidSchema.nullable().optional(),
+    template_id: uuidSchema.nullable().optional(),
   })
   .strict()
 
@@ -30,6 +31,7 @@ async function handlePost(request: Request): Promise<Response> {
     mergeData: body.merge_data,
     emailType: body.email_type,
     offerId: body.offer_id ?? null,
+    templateId: body.template_id ?? null,
   })
 
   return Response.json(result)

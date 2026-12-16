@@ -9,6 +9,7 @@ import {
 import {
   AppError,
   extractMergeTagNames,
+  loadTemplateAssetMergeData,
   resolveEmailRoute,
   resolveUnsubscribeOrigin,
   type TriggerEmailType,
@@ -32,6 +33,7 @@ export type PreviewTemplateInput = {
   mergeData?: Record<string, string>
   emailType?: TriggerEmailType
   offerId?: string | null
+  templateId?: string | null
 }
 
 export type PreviewTemplateResult = {
@@ -44,13 +46,18 @@ export type PreviewTemplateResult = {
 export async function previewTemplate(
   input: PreviewTemplateInput
 ): Promise<PreviewTemplateResult> {
-  const [postalAddress, resolvedUnsubscribeUrl] = await Promise.all([
-    resolvePreviewPostalAddress(input.emailType, input.offerId ?? null),
-    resolvePreviewUnsubscribeUrl(input.offerId ?? null),
-  ])
+  const [postalAddress, resolvedUnsubscribeUrl, assetMergeData] =
+    await Promise.all([
+      resolvePreviewPostalAddress(input.emailType, input.offerId ?? null),
+      resolvePreviewUnsubscribeUrl(input.offerId ?? null),
+      input.templateId
+        ? loadTemplateAssetMergeData(getDb(), input.templateId)
+        : Promise.resolve({} as Record<string, string>),
+    ])
   const tagNames = extractMergeTagNames(input.subject, input.bodySource)
   const mergeData: Record<string, string> = {
     ...PREVIEW_SAMPLE_MERGE,
+    ...assetMergeData,
     ...(input.mergeData ?? {}),
     postal_address: postalAddress,
     unsubscribe_url: resolvedUnsubscribeUrl,
