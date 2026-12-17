@@ -51,11 +51,11 @@
     "@types/node": "^24",
     "@types/pg": "^8.23.1",
     "@workspace/config": "workspace:*",
-    "auth": "^1.7.14",
+    "auth": "^1.7.30",
     "better-auth": "^1.7.14",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^3.2.4"
   },
