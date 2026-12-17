@@ -117,6 +117,7 @@ type QueryHandlers = {
   preferences?: unknown[]
   detailMessages?: { message: Message; templateName: string | null }[]
   categoryLookup?: { id: string }[]
+  testEmails?: { email: string }[]
 }
 
 function createDb(handlers: QueryHandlers): Database {
@@ -141,6 +142,8 @@ function createDb(handlers: QueryHandlers): Database {
         result = handlers.detailMessages ?? []
       } else if (keys.length === 1 && keys[0] === "id") {
         result = handlers.categoryLookup ?? []
+      } else if (keys.length === 1 && keys[0] === "email") {
+        result = handlers.testEmails ?? []
       }
 
       const state = { result }

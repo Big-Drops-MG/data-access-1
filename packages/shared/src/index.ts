@@ -85,6 +85,11 @@ export {
   type MessageEnvironment,
 } from "./compliance-tags.js"
 export {
+  isSendTestRecipientEmail,
+  SEND_TEST_RECIPIENT_EMAILS,
+  type SendTestRecipientEmail,
+} from "./test-send-emails.js"
+export {
   attachUnsubscribeTokenToUrl,
   buildOfferUnsubscribeUrl,
   buildUnsubscribeUrl,

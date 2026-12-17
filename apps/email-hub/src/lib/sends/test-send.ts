@@ -4,7 +4,7 @@ import { templateVersion } from "@workspace/db"
 import { getDb } from "@workspace/db/client"
 import { AppError, emailSchema } from "@workspace/shared"
 
-import { isSendTestRecipientEmail } from "@/features/sends/send-test-recipients"
+import { isSendTestRecipientEmail } from "@workspace/shared"
 import {
   sendTemplateTest,
   type TestSendTemplateResult,
