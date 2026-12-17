@@ -6,12 +6,14 @@ import {
 import { getContextLogger } from "@workspace/logger"
 import {
   applyRenderedComplianceMergeData,
+  attachUnsubscribeTokenToUrl,
   buildOfferUnsubscribeUrl,
   buildUnsubscribeUrl,
   isTransactionalEmailType,
   rewriteTemplateAssetUrlsInSource,
   sesSendRatePerSecond,
   UnsubscribeTokenError,
+  unsubscribeTokenFromHubUrl,
   uuidSchema,
   type LoadQueuedSendResult,
   type QueuedSendContext,
@@ -392,49 +394,19 @@ function unsubscribeLinksFor(
     }
   }
 
-  const customUrl = context.customUnsubscribeUrl?.trim() ?? ""
-  if (customUrl !== "") {
-    return {
-      footerUrl: customUrl,
-      listUnsubscribeUrl: customUrl,
-      oneClickUnsubscribe: true,
-    }
-  }
-
   try {
-    const footerUrl = context.offerId
-      ? buildOfferUnsubscribeUrl({
-          origin: compliance?.origin,
-          secret: compliance?.secret,
-          recipientId: context.recipient.id,
-          offerId: context.offerId,
-          sendId: context.sendId ?? null,
-          path: "unsubscribe",
-        })
-      : buildUnsubscribeUrl({
-          origin: compliance?.origin,
-          secret: compliance?.secret,
-          messageId: context.messageId,
-          path: "unsubscribe",
-        })
-    const listUnsubscribeUrl = context.offerId
-      ? buildOfferUnsubscribeUrl({
-          origin: compliance?.origin,
-          secret: compliance?.secret,
-          recipientId: context.recipient.id,
-          offerId: context.offerId,
-          sendId: context.sendId ?? null,
-          path: "api/u",
-        })
-      : buildUnsubscribeUrl({
-          origin: compliance?.origin,
-          secret: compliance?.secret,
-          messageId: context.messageId,
-          path: "api/u",
-        })
+    const hub = mintHubUnsubscribeLinks(context, compliance)
+    const customUrl = context.customUnsubscribeUrl?.trim() ?? ""
+    if (customUrl !== "") {
+      return {
+        footerUrl: attachUnsubscribeTokenToUrl(customUrl, hub.token),
+        listUnsubscribeUrl: hub.listUnsubscribeUrl,
+        oneClickUnsubscribe: true,
+      }
+    }
     return {
-      footerUrl,
-      listUnsubscribeUrl,
+      footerUrl: hub.footerUrl,
+      listUnsubscribeUrl: hub.listUnsubscribeUrl,
       oneClickUnsubscribe: true,
     }
   } catch (error) {
@@ -442,6 +414,47 @@ function unsubscribeLinksFor(
       throw new TemplateRenderError("compliance", error.message)
     }
     throw error
+  }
+}
+
+function mintHubUnsubscribeLinks(
+  context: QueuedSendContext,
+  compliance?: { origin?: string; secret?: string }
+): { token: string; footerUrl: string; listUnsubscribeUrl: string } {
+  const footerUrl = context.offerId
+    ? buildOfferUnsubscribeUrl({
+        origin: compliance?.origin,
+        secret: compliance?.secret,
+        recipientId: context.recipient.id,
+        offerId: context.offerId,
+        sendId: context.sendId ?? null,
+        path: "unsubscribe",
+      })
+    : buildUnsubscribeUrl({
+        origin: compliance?.origin,
+        secret: compliance?.secret,
+        messageId: context.messageId,
+        path: "unsubscribe",
+      })
+  const listUnsubscribeUrl = context.offerId
+    ? buildOfferUnsubscribeUrl({
+        origin: compliance?.origin,
+        secret: compliance?.secret,
+        recipientId: context.recipient.id,
+        offerId: context.offerId,
+        sendId: context.sendId ?? null,
+        path: "api/u",
+      })
+    : buildUnsubscribeUrl({
+        origin: compliance?.origin,
+        secret: compliance?.secret,
+        messageId: context.messageId,
+        path: "api/u",
+      })
+  return {
+    token: unsubscribeTokenFromHubUrl(listUnsubscribeUrl),
+    footerUrl,
+    listUnsubscribeUrl,
   }
 }
 

@@ -360,7 +360,7 @@ export function SendForm({
   const resolvedUnsubscribeDescription =
     watched.unsubscribe_mode === "optizmo"
       ? "Optizmo opt-out URL from Everflow for the selected offer."
-      : "Enter a custom unsubscribe URL, or leave blank to use Email Hub's generated one-click unsubscribe URL."
+      : "Landing-page base URL (signed ?token= is appended) for the footer link. List-Unsubscribe stays on Email Hub /api/u/{token}. Leave blank for Hub /unsubscribe/{token}."
 
   const submit = useMutation({
     mutationFn: async ({
@@ -925,7 +925,7 @@ export function SendForm({
                       id="send-list-unsubscribe"
                       type="url"
                       data-testid="send-list-unsubscribe-value"
-                      placeholder={`https://example.com/unsubscribe (default: ${hubOrigin}/api/u/{token})`}
+                      placeholder={`https://example.com/unsubscribe (Hub appends ?token=; default: ${hubOrigin}/unsubscribe/{token})`}
                       disabled={controlsDisabled}
                       aria-invalid={Boolean(
                         form.formState.errors.custom_unsubscribe_url

@@ -8,6 +8,7 @@ import {
   enqueueOptizmoPushOptoutJob,
   isOptizmoPushEnabled,
   loadServerEnv,
+  matchUnsubscribeEmail,
   parseUnsubscribeRequestBody,
   verifyUnsubscribeToken,
 } from "@workspace/shared"
@@ -58,6 +59,23 @@ async function handlePost(
   } catch {
     throw AppError.badRequest([
       { path: "body", message: "Invalid unsubscribe body" },
+    ])
+  }
+
+  const emailMatch = await matchUnsubscribeEmail(
+    getDb(),
+    verification,
+    parsed.email
+  )
+  if (emailMatch === "not_found") {
+    throw AppError.notFound()
+  }
+  if (emailMatch === "mismatch") {
+    throw AppError.badRequest([
+      {
+        path: "email",
+        message: "Email does not match this unsubscribe link",
+      },
     ])
   }
 
