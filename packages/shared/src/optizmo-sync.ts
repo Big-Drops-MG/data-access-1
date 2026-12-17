@@ -305,6 +305,7 @@ async function failOfferSync(
     message: string
     now: Date
     firstDownload?: boolean
+    recordIntegrationFailure?: boolean
   }
 ): Promise<void> {
   const safeMessage =
@@ -333,12 +334,14 @@ async function failOfferSync(
       now: input.now,
     })
   }
-  await recordIntegrationResult(db, {
-    name: OPTIZMO_INTEGRATION_NAME,
-    ok: false,
-    error: safeMessage,
-    now: input.now,
-  })
+  if (input.recordIntegrationFailure !== false) {
+    await recordIntegrationResult(db, {
+      name: OPTIZMO_INTEGRATION_NAME,
+      ok: false,
+      error: safeMessage,
+      now: input.now,
+    })
+  }
 }
 
 async function upsertOptizmoHashChunk(
@@ -543,6 +546,7 @@ async function syncOneOffer(
         offerId,
         message,
         now,
+        recordIntegrationFailure: false,
       })
       logger.warn(
         {

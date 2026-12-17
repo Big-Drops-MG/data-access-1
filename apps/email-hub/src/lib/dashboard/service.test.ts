@@ -129,6 +129,13 @@ describe("getDashboardSummary", () => {
           where: vi.fn().mockResolvedValue([{ total: 4 }]),
         }),
       })
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            orderBy: vi.fn().mockResolvedValue([openAlert]),
+          }),
+        }),
+      })
 
     const db = { select } as never
     const runClickHouse = vi
@@ -218,6 +225,8 @@ describe("getDashboardSummary", () => {
     expect(summary.open_alert_count).toBe(4)
     expect(summary.open_alerts).toHaveLength(1)
     expect(summary.open_alerts[0]?.id).toBe(openAlert.id)
+    expect(summary.integration_alerts).toHaveLength(1)
+    expect(summary.integration_alerts[0]?.id).toBe(openAlert.id)
     expect(summary.integrations).toEqual([
       {
         key: "optizmo",
@@ -238,7 +247,7 @@ describe("getDashboardSummary", () => {
     expect(getQueueCounts).toHaveBeenCalledOnce()
     expect(loadEmailRoutes).toHaveBeenCalledWith(db)
     expect(loadSendCounts).toHaveBeenCalledWith(db, [upcoming.id, recent.id])
-    expect(select).toHaveBeenCalledTimes(5)
+    expect(select).toHaveBeenCalledTimes(6)
   })
 
   it("still returns summary with zeroed KPIs when ClickHouse fails", async () => {
@@ -264,6 +273,13 @@ describe("getDashboardSummary", () => {
       .mockReturnValueOnce({
         from: vi.fn().mockReturnValue({
           where: vi.fn().mockResolvedValue([{ total: 0 }]),
+        }),
+      })
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            orderBy: vi.fn().mockResolvedValue([]),
+          }),
         }),
       })
 
@@ -316,6 +332,13 @@ describe("getDashboardSummary", () => {
       .mockReturnValueOnce({
         from: vi.fn().mockReturnValue({
           where: vi.fn().mockResolvedValue([{ total: 0 }]),
+        }),
+      })
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            orderBy: vi.fn().mockResolvedValue([]),
+          }),
         }),
       })
 

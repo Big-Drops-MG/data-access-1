@@ -121,10 +121,37 @@ describe("SES reputation aggregation", () => {
     ).toEqual({ kind: "missing" })
   })
 
-  it("rejects a non-percent unit instead of rescaling it", () => {
+  it("scales AWS SES decimal ratios with unit None into percentages", () => {
+    const reading = latestReputationPercent([
+      {
+        timestampMs: Date.parse("2026-11-17T12:00:00.000Z"),
+        average: 0.05,
+        unit: "None",
+      },
+      {
+        timestampMs: Date.parse(LATEST),
+        average: 0.02,
+        unit: "None",
+      },
+    ])
+
+    expect(reading).toEqual({
+      kind: "rate",
+      percent: 2,
+      samples: 2,
+      latestAt: LATEST,
+    })
+  })
+
+  it("rejects unsupported units and out-of-range ratios", () => {
     expect(
       latestReputationPercent([
-        { timestampMs: Date.parse(LATEST), average: 0.02, unit: "None" },
+        { timestampMs: Date.parse(LATEST), average: 0.02, unit: "Count" },
+      ])
+    ).toEqual({ kind: "invalid" })
+    expect(
+      latestReputationPercent([
+        { timestampMs: Date.parse(LATEST), average: 1.5, unit: "None" },
       ])
     ).toEqual({ kind: "invalid" })
   })
@@ -280,6 +307,36 @@ describe("SES account safety", () => {
     expect(
       closed(plan, SES_HEALTH_ALERTS.sendRateMismatch.type)
     ).toBeUndefined()
+  })
+
+  it("does not degrade low-volume accounts when CloudWatch has no reputation datapoints", () => {
+    const plan = evaluate({
+      account: account({ sentLast24Hours: 16 }),
+      bounce: missing(),
+      complaint: missing(),
+      previousReasons: [],
+    })
+    expect(plan.pause).toBe(false)
+    expect(
+      opened(plan, SES_HEALTH_ALERTS.reputationUnavailable.type)
+    ).toBeUndefined()
+    expect(
+      closed(plan, SES_HEALTH_ALERTS.reputationUnavailable.type)
+    ).toBeDefined()
+  })
+
+  it("alerts when high-volume accounts have missing CloudWatch reputation datapoints", () => {
+    const plan = evaluate({
+      account: account({ sentLast24Hours: 250 }),
+      bounce: missing(),
+      complaint: missing(),
+      previousReasons: [],
+    })
+    expect(
+      opened(plan, SES_HEALTH_ALERTS.reputationUnavailable.type)
+    ).toMatchObject({
+      payload: { bounce: "missing", complaint: "missing" },
+    })
   })
 
   it("keeps prior restrictions when CloudWatch fails", () => {

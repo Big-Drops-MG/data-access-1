@@ -673,7 +673,7 @@ function DashboardBody({
     () =>
       buildIntegrationItems({
         integrations: data.integrations ?? [],
-        alerts: data.open_alerts,
+        alerts: data.integration_alerts ?? data.open_alerts,
         analytics: sendingQuery.isError
           ? "error"
           : sendingQuery.isSuccess
@@ -682,6 +682,7 @@ function DashboardBody({
         formatWhen,
       }),
     [
+      data.integration_alerts,
       data.integrations,
       data.open_alerts,
       sendingQuery.isError,
@@ -760,7 +761,7 @@ function DashboardBody({
         <div className="grid items-stretch gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,0.85fr)_minmax(18rem,0.9fr)]">
           <Panel
             title="Sending reputation"
-            description="Pauses the queue automatically"
+            description={`Selected range (${rangeLabel}) · SES auto-pauses on 24h rolling thresholds`}
             testId="dashboard-reputation"
             className="flex h-full flex-col"
             bodyClassName="flex min-h-0 flex-1 flex-col justify-between"
@@ -803,7 +804,7 @@ function DashboardBody({
                   pauseAt={100}
                   alertLabel={`Alert ${BOUNCE_WARN_PERCENT}%`}
                   pauseLabel={`Pause ${BOUNCE_PAUSE_PERCENT}%`}
-                  description={`SES pauses sending when bounce rate hits ${BOUNCE_PAUSE_PERCENT}% over a rolling window. Soft + hard bounces counted.`}
+                  description={`Selected range bounce rate (soft + hard). SES auto-pauses when 24h rolling rate hits ${BOUNCE_PAUSE_PERCENT}%.`}
                 />
                 <RateMeter
                   label="Complaint rate"
@@ -826,7 +827,7 @@ function DashboardBody({
                   pauseAt={100}
                   alertLabel={`Alert ${COMPLAINT_WARN_PERCENT}%`}
                   pauseLabel={`Pause ${COMPLAINT_PAUSE_PERCENT}%`}
-                  description={`SES pauses sending when complaint rate hits ${COMPLAINT_PAUSE_PERCENT}%. Spam complaints only.`}
+                  description={`Selected range complaint rate (spam complaints). SES auto-pauses when 24h rolling rate hits ${COMPLAINT_PAUSE_PERCENT}%.`}
                 />
               </div>
             )}

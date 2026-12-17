@@ -126,6 +126,7 @@ export type SesWebhookDependencies = {
   topicArn?: string
   enqueueEvents?: SesEventEnqueuer
   recordWebhookHealthy?: () => Promise<void>
+  recordWebhookFailure?: (error: string) => Promise<void>
 }
 
 export class SesWebhookError extends Error {
@@ -264,54 +265,94 @@ async function recordSesWebhookHealthyDefault(): Promise<void> {
   }
 }
 
+async function recordSesWebhookFailedDefault(error: string): Promise<void> {
+  try {
+    const client = await sharedRedis()
+    await redisCommand(client, () =>
+      client.del(SES_WEBHOOK_HEALTH_REDIS_KEY)
+    ).catch(() => undefined)
+  } catch {
+    void 0
+  }
+  try {
+    await recordIntegrationResult(getDb(), {
+      name: "ses_webhook",
+      ok: false,
+      error,
+    })
+  } catch {
+    return
+  }
+}
+
 export async function handleSesWebhook(
   input: { contentType: string | null; body: string },
   dependencies: SesWebhookDependencies = {}
 ): Promise<void> {
-  const envelope = parseSnsEnvelope(input.contentType, input.body)
-  const fetchImpl = dependencies.fetch ?? fetch
-  const pem = await signingCertificate(
-    envelope.SigningCertURL,
-    fetchImpl,
-    dependencies.certificates ?? certificateCache
-  )
-  assertSignature(envelope, pem)
-  assertTopic(envelope.TopicArn, dependencies.topicArn)
-
-  const dedupe = dependencies.dedupe ?? (await snsDedupeFromEnv())
-  const claim = await claimMessage(dedupe, envelope.MessageId)
-  if (claim === "duplicate") return
+  const recordFailure =
+    dependencies.recordWebhookFailure ??
+    (!dependencies.dedupe ? recordSesWebhookFailedDefault : undefined)
 
   try {
-    if (envelope.Type === "SubscriptionConfirmation") {
-      await confirmSubscription(
-        required(envelope.SubscribeURL, "SubscribeURL"),
-        fetchImpl
-      )
-    } else if (envelope.Type === "Notification") {
-      await applyNotification(envelope.Message, dependencies)
-      await enqueueNotificationEvents(envelope, dependencies)
+    const envelope = parseSnsEnvelope(input.contentType, input.body)
+    const fetchImpl = dependencies.fetch ?? fetch
+    const pem = await signingCertificate(
+      envelope.SigningCertURL,
+      fetchImpl,
+      dependencies.certificates ?? certificateCache
+    )
+    assertSignature(envelope, pem)
+    assertTopic(envelope.TopicArn, dependencies.topicArn)
+
+    const dedupe = dependencies.dedupe ?? (await snsDedupeFromEnv())
+    const claim = await claimMessage(dedupe, envelope.MessageId)
+    if (claim === "duplicate") return
+
+    try {
+      if (envelope.Type === "SubscriptionConfirmation") {
+        await confirmSubscription(
+          required(envelope.SubscribeURL, "SubscribeURL"),
+          fetchImpl
+        )
+      } else if (envelope.Type === "Notification") {
+        await applyNotification(envelope.Message, dependencies)
+        await enqueueNotificationEvents(envelope, dependencies)
+      }
+    } catch (error) {
+      await dedupe.release(envelope.MessageId).catch(() => undefined)
+      if (error instanceof SesWebhookError) throw error
+      throw new SesWebhookError("unavailable", "postgres")
+    }
+
+    try {
+      await dedupe.complete(envelope.MessageId)
+    } catch (error) {
+      if (error instanceof SesWebhookError) throw error
+      throw new SesWebhookError("unavailable", "redis")
+    }
+
+    if (
+      envelope.Type === "Notification" ||
+      envelope.Type === "SubscriptionConfirmation"
+    ) {
+      const recordHealthy =
+        dependencies.recordWebhookHealthy ??
+        (!dependencies.dedupe ? recordSesWebhookHealthyDefault : undefined)
+      if (recordHealthy) {
+        await recordHealthy().catch(() => undefined)
+      }
     }
   } catch (error) {
-    await dedupe.release(envelope.MessageId).catch(() => undefined)
-    if (error instanceof SesWebhookError) throw error
-    throw new SesWebhookError("unavailable", "postgres")
-  }
-
-  try {
-    await dedupe.complete(envelope.MessageId)
-  } catch (error) {
-    if (error instanceof SesWebhookError) throw error
-    throw new SesWebhookError("unavailable", "redis")
-  }
-
-  if (envelope.Type === "Notification") {
-    const recordHealthy =
-      dependencies.recordWebhookHealthy ??
-      (!dependencies.dedupe ? recordSesWebhookHealthyDefault : undefined)
-    if (recordHealthy) {
-      await recordHealthy().catch(() => undefined)
+    if (recordFailure) {
+      if (error instanceof SesWebhookError && error.kind === "unavailable") {
+        await recordFailure(`SES webhook unavailable (${error.detail})`).catch(
+          () => undefined
+        )
+      } else if (!(error instanceof SesWebhookError)) {
+        await recordFailure("SES webhook failed").catch(() => undefined)
+      }
     }
+    throw error
   }
 }
 

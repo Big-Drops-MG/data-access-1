@@ -371,6 +371,7 @@ describe("processOptizmoSyncJob", () => {
         dedupeKey: optizmoSyncAlertDedupeKey(OFFER_ID),
       })
     )
+    expect(recordIntegrationResult).not.toHaveBeenCalled()
   })
 
   it("alerts when Optizmo refuses the first download", async () => {

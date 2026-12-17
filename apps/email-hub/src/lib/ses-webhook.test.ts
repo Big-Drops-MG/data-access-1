@@ -1030,6 +1030,75 @@ describe("handleSesWebhook", () => {
     expect(certificates.has("cached-0")).toBe(false)
     expect(certificates.has(CERT_URL)).toBe(true)
   })
+
+  it("records webhook failure on unavailable errors but not unauthorized requests", async () => {
+    const harness = createHarness()
+    const recordWebhookFailure = vi.fn(async () => undefined)
+    const recordWebhookHealthy = vi.fn(async () => undefined)
+
+    await expect(
+      handleSesWebhook(
+        {
+          contentType: "text/plain",
+          body: signRecord(baseNotification(sesEvent("Delivery"))),
+        },
+        {
+          ...harness.dependencies,
+          topicArn: "",
+          recordWebhookFailure,
+          recordWebhookHealthy,
+        }
+      )
+    ).rejects.toMatchObject({ kind: "unavailable", detail: "config" })
+
+    expect(recordWebhookFailure).toHaveBeenCalledWith(
+      "SES webhook unavailable (config)"
+    )
+    expect(recordWebhookHealthy).not.toHaveBeenCalled()
+
+    recordWebhookFailure.mockClear()
+
+    await expect(
+      handleSesWebhook(
+        {
+          contentType: "text/plain",
+          body: signRecord({
+            ...baseNotification(sesEvent("Delivery")),
+            TopicArn: "arn:aws:sns:us-east-1:123456789012:wrong-topic",
+          }),
+        },
+        {
+          ...harness.dependencies,
+          recordWebhookFailure,
+          recordWebhookHealthy,
+        }
+      )
+    ).rejects.toMatchObject({ kind: "unauthorized", detail: "TopicArn" })
+
+    expect(recordWebhookFailure).not.toHaveBeenCalled()
+    expect(recordWebhookHealthy).not.toHaveBeenCalled()
+  })
+
+  it("records webhook healthy after processing a notification", async () => {
+    const harness = createHarness()
+    const recordWebhookFailure = vi.fn(async () => undefined)
+    const recordWebhookHealthy = vi.fn(async () => undefined)
+
+    await handleSesWebhook(
+      {
+        contentType: "text/plain",
+        body: signRecord(baseNotification(sesEvent("Delivery"))),
+      },
+      {
+        ...harness.dependencies,
+        recordWebhookFailure,
+        recordWebhookHealthy,
+      }
+    )
+
+    expect(recordWebhookHealthy).toHaveBeenCalledOnce()
+    expect(recordWebhookFailure).not.toHaveBeenCalled()
+  })
 })
 
 function baseNotification(

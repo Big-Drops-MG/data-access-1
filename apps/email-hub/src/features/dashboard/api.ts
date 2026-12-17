@@ -42,6 +42,7 @@ export type DashboardSummary = {
   queues: DashboardQueueCounts[]
   open_alert_count: number
   open_alerts: AlertJson[]
+  integration_alerts?: AlertJson[]
   recent_sends: SendJson[]
   upcoming_sends: SendJson[]
   email_routes: DashboardEmailRoute[]
