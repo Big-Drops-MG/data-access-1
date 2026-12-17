@@ -21,6 +21,7 @@ async function handlePost(request: Request): Promise<Response> {
     {
       templateVersionId: body.template_version_id,
       offerId: body.offer_id ?? null,
+      senderId: body.sender_id ?? null,
       emails: body.emails,
     },
     {

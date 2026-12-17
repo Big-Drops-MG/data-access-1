@@ -53,6 +53,7 @@ describe("sendFormTestSend", () => {
         offerId: OFFER_ID,
         email: "sami@bigdropsmarketing.com",
         persistRecipient: false,
+        mergeData: expect.objectContaining({ first_name: "Maria" }),
       }),
       { userId: "user-1" }
     )

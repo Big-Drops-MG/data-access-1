@@ -257,6 +257,7 @@ export const sendFormTestSendBodySchema = z
   .object({
     template_version_id: uuidSchema,
     offer_id: uuidSchema.nullable().optional(),
+    sender_id: uuidSchema.nullable().optional(),
     emails: z.array(emailSchema).min(1).max(20),
   })
   .strict()
