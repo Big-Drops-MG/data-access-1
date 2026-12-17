@@ -16,6 +16,7 @@ import {
 import { readClientIp } from "@/lib/auth/machine-hmac"
 import { handler } from "@/lib/handler"
 import { getOptizmoPushQueue } from "@/lib/sync-queue"
+import { enqueueHubUnsubscribeEvent } from "@/lib/unsubscribe-event"
 import { consumeUnsubscribeRateLimitFromEnv } from "@/lib/unsubscribe-rate-limit"
 
 type RouteContext = { params: Promise<{ token: string }> }
@@ -79,13 +80,16 @@ async function handlePost(
   }
 
   if (verification.version === "v2") {
-    const result = await applyOfferUnsubscribe(getDb(), {
+    const db = getDb()
+    const requestId = getRequestId()
+    const userAgent = request.headers.get("user-agent")
+    const result = await applyOfferUnsubscribe(db, {
       recipientId: verification.recipientId,
       offerId: verification.offerId,
       sendId: verification.sendId,
-      requestId: getRequestId(),
+      requestId,
       ip,
-      userAgent: request.headers.get("user-agent"),
+      userAgent,
     })
     if (result.status === "not_found") {
       throw AppError.notFound()
@@ -106,20 +110,41 @@ async function handlePost(
         env
       )
     }
+    if (result.created) {
+      await enqueueHubUnsubscribeEvent(db, {
+        target: {
+          kind: "offer",
+          recipientId: verification.recipientId,
+          offerId: verification.offerId,
+          sendId: verification.sendId,
+        },
+        userAgent,
+        requestId,
+      }).catch(() => undefined)
+    }
     return NextResponse.json({ ok: true, scope: "offer" })
   }
 
-  const result = await applyUnsubscribe(getDb(), {
+  const db = getDb()
+  const requestId = getRequestId()
+  const userAgent = request.headers.get("user-agent")
+  const result = await applyUnsubscribe(db, {
     messageId: verification.messageId,
     scope: parsed.scope,
     categoryKeys: parsed.categoryKeys,
-    requestId: getRequestId(),
+    requestId,
     ip,
-    userAgent: request.headers.get("user-agent"),
+    userAgent,
   })
   if (result.status === "not_found") {
     throw AppError.notFound()
   }
+
+  await enqueueHubUnsubscribeEvent(db, {
+    target: { kind: "message", messageId: verification.messageId },
+    userAgent,
+    requestId,
+  }).catch(() => undefined)
 
   return NextResponse.json({ ok: true, scope: parsed.scope })
 }

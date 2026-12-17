@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm"
+import { asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { Queue } from "bullmq"
 
 import {
@@ -22,11 +22,18 @@ import {
   type Database,
   type DatabaseTransaction,
 } from "@workspace/db/client"
+import { getContextLogger } from "@workspace/logger"
 import { AppError, BULLMQ_PREFIX, formatEtDate } from "@workspace/shared"
 
 import { serializeAlert, type AlertJson } from "@/lib/alerts/serialize"
 import { ADMIN_QUEUE_NAMES } from "@/lib/queues/names"
-import { serializeSend, type SendJson } from "@/lib/sends/serialize"
+import {
+  EMPTY_SEND_COUNTS,
+  serializeSend,
+  type SendCountsJson,
+  type SendJson,
+} from "@/lib/sends/serialize"
+import { loadCountsBySendIds } from "@/lib/sends/service"
 
 type Db = Database | DatabaseTransaction
 
@@ -89,6 +96,10 @@ export type DashboardDeps = {
   getQueueCounts?: () => Promise<DashboardQueueCounts[]>
   loadEmailRoutes?: (db: Db) => Promise<DashboardEmailRoute[]>
   loadIntegrations?: (db: Db) => Promise<DashboardIntegration[]>
+  loadSendCounts?: (
+    db: Db,
+    sendIds: string[]
+  ) => Promise<Map<string, SendCountsJson>>
 }
 
 function asNumber(value: unknown): number {
@@ -216,28 +227,25 @@ async function loadOpenAlerts(
     .select()
     .from(alert)
     .where(eq(alert.status, "open"))
-    .orderBy(desc(alert.lastTriggeredAt), desc(alert.id))
+    .orderBy(
+      sql`case ${alert.severity} when 'critical' then 0 when 'warning' then 1 else 2 end`,
+      desc(alert.lastTriggeredAt),
+      desc(alert.id)
+    )
     .limit(limit)
   return rows.map(serializeAlert)
 }
 
 async function loadUpcomingSends(
   db: Db,
-  now: Date,
   limit = DASHBOARD_SENDS_LIMIT
-): Promise<SendJson[]> {
-  const rows = await db
+): Promise<Send[]> {
+  return db
     .select()
     .from(send)
-    .where(
-      and(
-        inArray(send.status, ["scheduled", "queued", "dispatching"]),
-        gte(send.scheduledFor, now)
-      )
-    )
+    .where(inArray(send.status, ["scheduled", "queued", "dispatching"]))
     .orderBy(asc(send.scheduledFor), asc(send.id))
     .limit(limit)
-  return rows.map((row) => serializeSend(row))
 }
 
 export async function loadDashboardEmailRoutes(
@@ -279,8 +287,8 @@ export async function loadDashboardEmailRoutes(
 async function loadRecentSends(
   db: Db,
   limit = DASHBOARD_SENDS_LIMIT
-): Promise<SendJson[]> {
-  const rows = await db
+): Promise<Send[]> {
+  return db
     .select()
     .from(send)
     .where(inArray(send.status, ["completed", "cancelled", "failed"]))
@@ -289,7 +297,52 @@ async function loadRecentSends(
       desc(send.id)
     )
     .limit(limit)
-  return rows.map((row: Send) => serializeSend(row))
+}
+
+const EMPTY_KPIS: DashboardKpis = {
+  sent: 0,
+  delivered: 0,
+  bounced: 0,
+  complaints: 0,
+}
+
+async function loadTodayKpisBestEffort(
+  day: string,
+  runQuery: (
+    query: string,
+    query_params?: ClickHouseQueryParams
+  ) => Promise<Record<string, unknown>[]>
+): Promise<DashboardKpis> {
+  try {
+    return await loadTodayKpis(day, runQuery)
+  } catch (error) {
+    getContextLogger().warn(
+      {
+        event: "dashboard.kpis_unavailable",
+        day,
+        error_name: error instanceof Error ? error.name : "Error",
+      },
+      "Dashboard today KPI query failed"
+    )
+    return EMPTY_KPIS
+  }
+}
+
+async function loadQueueCountsBestEffort(
+  getQueueCounts: () => Promise<DashboardQueueCounts[]>
+): Promise<DashboardQueueCounts[]> {
+  try {
+    return await getQueueCounts()
+  } catch (error) {
+    getContextLogger().warn(
+      {
+        event: "dashboard.queues_unavailable",
+        error_name: error instanceof Error ? error.name : "Error",
+      },
+      "Dashboard queue counts query failed"
+    )
+    return []
+  }
 }
 
 export async function getDashboardSummary(
@@ -302,26 +355,41 @@ export async function getDashboardSummary(
   const getQueueCounts = deps.getQueueCounts ?? loadQueueCounts
   const loadEmailRoutes = deps.loadEmailRoutes ?? loadDashboardEmailRoutes
   const loadIntegrations = deps.loadIntegrations ?? loadDashboardIntegrations
+  const loadSendCounts = deps.loadSendCounts ?? loadCountsBySendIds
 
   const [
     kpis,
     queues,
     openAlerts,
-    upcomingSends,
-    recentSends,
+    upcomingSendRows,
+    recentSendRows,
     emailRoutes,
     integrations,
     openAlertCount,
   ] = await Promise.all([
-    loadTodayKpis(day, runClickHouse),
-    getQueueCounts(),
+    loadTodayKpisBestEffort(day, runClickHouse),
+    loadQueueCountsBestEffort(getQueueCounts),
     loadOpenAlerts(db),
-    loadUpcomingSends(db, now),
+    loadUpcomingSends(db),
     loadRecentSends(db),
     loadEmailRoutes(db),
     loadIntegrations(db),
     loadOpenAlertCount(db),
   ])
+
+  const sendIds = [
+    ...new Set([
+      ...upcomingSendRows.map((row) => row.id),
+      ...recentSendRows.map((row) => row.id),
+    ]),
+  ]
+  const countsBySendId =
+    sendIds.length > 0 ? await loadSendCounts(db, sendIds) : new Map()
+
+  const serializeWithCounts = (row: Send): SendJson =>
+    serializeSend(row, {
+      counts: countsBySendId.get(row.id) ?? EMPTY_SEND_COUNTS,
+    })
 
   return {
     day,
@@ -329,8 +397,8 @@ export async function getDashboardSummary(
     queues,
     open_alert_count: openAlertCount,
     open_alerts: openAlerts,
-    recent_sends: recentSends,
-    upcoming_sends: upcomingSends,
+    recent_sends: recentSendRows.map(serializeWithCounts),
+    upcoming_sends: upcomingSendRows.map(serializeWithCounts),
     email_routes: emailRoutes,
     integrations,
   }
