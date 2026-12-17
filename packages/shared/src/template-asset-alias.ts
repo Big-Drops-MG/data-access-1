@@ -36,6 +36,55 @@ export type TemplateAssetAliasSource = {
   publicUrl: string
 }
 
+const ASSET_FILE_PATH = "/api/templates/assets/file/"
+
+/**
+ * When object storage has a public base URL, rewrite app-proxied asset URLs
+ * to that durable CDN/object URL so inbox clients do not hit the Hub API.
+ */
+export function rewriteTemplateAssetPublicUrl(
+  url: string,
+  publicBaseUrl = process.env.TEMPLATE_ASSETS_PUBLIC_BASE_URL
+): string {
+  const base = publicBaseUrl?.trim()
+  if (!base) {
+    return url
+  }
+  const marker = url.indexOf(ASSET_FILE_PATH)
+  if (marker < 0) {
+    return url
+  }
+  const encodedKey = url.slice(marker + ASSET_FILE_PATH.length).split(/[?#]/)[0]
+  if (!encodedKey) {
+    return url
+  }
+  let key: string
+  try {
+    key = decodeURIComponent(encodedKey)
+  } catch {
+    return url
+  }
+  if (!key || key.includes("..") || key.startsWith("/") || key.includes("\\")) {
+    return url
+  }
+  return `${base.replace(/\/$/, "")}/${key}`
+}
+
+/** Rewrite every proxied asset file URL embedded in template source. */
+export function rewriteTemplateAssetUrlsInSource(
+  source: string,
+  publicBaseUrl = process.env.TEMPLATE_ASSETS_PUBLIC_BASE_URL
+): string {
+  const base = publicBaseUrl?.trim()
+  if (!base) {
+    return source
+  }
+  return source.replace(
+    /https?:\/\/[^\s"'`\\]+\/api\/templates\/assets\/file\/[^\s"'`\\]+/g,
+    (match) => rewriteTemplateAssetPublicUrl(match, base)
+  )
+}
+
 /**
  * Map asset aliases to public URLs for merge substitution.
  * Invalid aliases are skipped. First occurrence of a duplicate alias wins
@@ -50,7 +99,7 @@ export function mergeDataFromTemplateAssets(
     if (!isTemplateAssetAlias(alias) || alias in out) {
       continue
     }
-    const url = asset.publicUrl.trim()
+    const url = rewriteTemplateAssetPublicUrl(asset.publicUrl.trim())
     if (!url) {
       continue
     }

@@ -9,6 +9,7 @@ import {
   buildOfferUnsubscribeUrl,
   buildUnsubscribeUrl,
   isTransactionalEmailType,
+  rewriteTemplateAssetUrlsInSource,
   sesSendRatePerSecond,
   UnsubscribeTokenError,
   uuidSchema,
@@ -117,7 +118,7 @@ export async function renderQueuedEmail(
   const links = unsubscribeLinksFor(context, compliance)
   const postalAddress = context.postalAddress ?? ""
   const rendered = await renderEmailTemplate({
-    source: context.bodySource,
+    source: rewriteTemplateAssetUrlsInSource(context.bodySource),
     subject: context.subject,
     mergeData: applyRenderedComplianceMergeData(context.mergeData, {
       unsubscribeUrl: links.footerUrl,

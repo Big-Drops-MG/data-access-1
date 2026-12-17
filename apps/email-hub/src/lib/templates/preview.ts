@@ -12,6 +12,7 @@ import {
   loadTemplateAssetMergeData,
   resolveEmailRoute,
   resolveUnsubscribeOrigin,
+  rewriteTemplateAssetUrlsInSource,
   type TriggerEmailType,
 } from "@workspace/shared"
 
@@ -77,7 +78,7 @@ export async function previewTemplate(
 
   try {
     const rendered = await renderEmailTemplate({
-      source: input.bodySource,
+      source: rewriteTemplateAssetUrlsInSource(input.bodySource),
       subject: input.subject,
       mergeData,
       unsubscribeUrl: resolvedUnsubscribeUrl,

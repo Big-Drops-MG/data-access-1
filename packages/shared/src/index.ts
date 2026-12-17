@@ -66,6 +66,8 @@ export { buildMergeTagsRecord, extractMergeTagNames } from "./merge-tags.js"
 export {
   isTemplateAssetAlias,
   mergeDataFromTemplateAssets,
+  rewriteTemplateAssetPublicUrl,
+  rewriteTemplateAssetUrlsInSource,
   sanitizeTemplateAssetAlias,
   TEMPLATE_ASSET_ALIAS_MAX_LENGTH,
   TEMPLATE_ASSET_ALIAS_PATTERN,

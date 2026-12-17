@@ -1,18 +1,33 @@
 import { Readable } from "node:stream"
 
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const getTemplateAssetStorage = vi.hoisted(() => vi.fn())
+const isTemplateAssetS3Configured = vi.hoisted(() => vi.fn(() => false))
 
 vi.mock("@/lib/template-assets/storage", () => ({
   getTemplateAssetStorage,
+  isTemplateAssetS3Configured,
 }))
 
 import { GET } from "./route"
 
 describe("GET /api/templates/assets/file/{key}", () => {
+  const previousBase = process.env.TEMPLATE_ASSETS_PUBLIC_BASE_URL
+
   beforeEach(() => {
     getTemplateAssetStorage.mockReset()
+    isTemplateAssetS3Configured.mockReset()
+    isTemplateAssetS3Configured.mockReturnValue(false)
+    delete process.env.TEMPLATE_ASSETS_PUBLIC_BASE_URL
+  })
+
+  afterEach(() => {
+    if (previousBase === undefined) {
+      delete process.env.TEMPLATE_ASSETS_PUBLIC_BASE_URL
+    } else {
+      process.env.TEMPLATE_ASSETS_PUBLIC_BASE_URL = previousBase
+    }
   })
 
   it("serves a png stream without a session", async () => {
@@ -34,6 +49,24 @@ describe("GET /api/templates/assets/file/{key}", () => {
       "public, max-age=31536000, immutable"
     )
     expect(await response.text()).toBe("png-bytes")
+  })
+
+  it("redirects to the public object URL when S3 public base is set", async () => {
+    isTemplateAssetS3Configured.mockReturnValue(true)
+    process.env.TEMPLATE_ASSETS_PUBLIC_BASE_URL =
+      "https://cdn.example/emailhub-backups"
+
+    const key = encodeURIComponent("templates/library/demo.png")
+    const response = await GET(
+      new Request(`http://localhost/api/templates/assets/file/${key}`),
+      { params: Promise.resolve({ key }) }
+    )
+
+    expect(response.status).toBe(302)
+    expect(response.headers.get("location")).toBe(
+      "https://cdn.example/emailhub-backups/templates/library/demo.png"
+    )
+    expect(getTemplateAssetStorage).not.toHaveBeenCalled()
   })
 
   it("rejects path traversal keys", async () => {
