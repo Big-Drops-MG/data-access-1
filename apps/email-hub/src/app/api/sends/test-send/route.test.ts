@@ -67,6 +67,7 @@ describe("POST /api/sends/test-send", () => {
       {
         templateVersionId: VERSION_ID,
         offerId: null,
+        senderId: null,
         emails: ["sami@bigdropsmarketing.com"],
       },
       expect.objectContaining({ userId: "user-1" })

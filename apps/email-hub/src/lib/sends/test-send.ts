@@ -2,9 +2,13 @@ import { eq } from "drizzle-orm"
 
 import { templateVersion } from "@workspace/db"
 import { getDb } from "@workspace/db/client"
-import { AppError, emailSchema } from "@workspace/shared"
+import {
+  AppError,
+  emailSchema,
+  isSendTestRecipientEmail,
+} from "@workspace/shared"
 
-import { isSendTestRecipientEmail } from "@workspace/shared"
+import { PREVIEW_SAMPLE_MERGE } from "@/lib/templates/preview"
 import {
   sendTemplateTest,
   type TestSendTemplateResult,
@@ -14,6 +18,7 @@ import type { TemplateActor } from "@/lib/templates/service"
 export type SendFormTestSendInput = {
   templateVersionId: string
   offerId: string | null
+  senderId?: string | null
   emails: string[]
 }
 
@@ -81,12 +86,15 @@ export async function sendFormTestSend(
   }
 
   const results: SendFormTestSendResult["results"] = []
+  const mergeData = { ...PREVIEW_SAMPLE_MERGE }
   for (const email of normalized) {
     const queued: TestSendTemplateResult = await sendTemplateTest(
       {
         templateId: version.templateId,
         versionId: version.id,
         offerId: input.offerId,
+        senderId: input.senderId ?? null,
+        mergeData,
         email,
         persistRecipient: false,
       },

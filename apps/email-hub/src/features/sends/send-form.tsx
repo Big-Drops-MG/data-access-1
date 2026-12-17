@@ -449,13 +449,15 @@ export function SendForm({
   })
 
   const testSend = useMutation({
-    mutationFn: async (values: SendFormValues) => {
+    mutationFn: async () => {
+      const values = form.getValues()
       const offerId =
         values.offer_id === ALL_OFFERS_VALUE ? null : values.offer_id
       return testSendFromForm({
         template_version_id: values.template_version_id,
         offer_id: offerId,
         emails: selectedTestEmails,
+        sender_id: values.sender_id || null,
       })
     },
     onSuccess: (result) => {
@@ -554,7 +556,7 @@ export function SendForm({
     setScheduleValues(values)
   })
 
-  const requestTestSend = form.handleSubmit((values) => {
+  function requestTestSend() {
     if (mutationDisabled.disabled) {
       return
     }
@@ -562,15 +564,18 @@ export function SendForm({
       toast.error("Select at least one test recipient")
       return
     }
-    if (!values.template_version_id) {
+    const templateVersionId = form.getValues("template_version_id")
+    if (!templateVersionId) {
       form.setError("template_version_id", {
         type: "manual",
         message: "Select a published template",
       })
+      toast.error("Select a published template")
       return
     }
-    testSend.mutate(values)
-  })
+    // Only template + recipients are required — do not block on send name/schedule.
+    testSend.mutate()
+  }
 
   const scheduledError = form.formState.errors.scheduled_for?.message
 
@@ -1295,7 +1300,7 @@ export function SendForm({
               data-testid="send-test-send-now"
               className={sendsPrimaryControl()}
               onClick={() => {
-                void requestTestSend()
+                requestTestSend()
               }}
             >
               {testSend.isPending ? "Sending…" : "Test Send Now"}

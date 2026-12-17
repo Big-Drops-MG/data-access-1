@@ -82,7 +82,7 @@ export function firstFailedSendCheck(
   const isThankYou = isThankYouEmailType(facts.emailType)
   const relaxEligibility = facts.environment === "test"
 
-  if (facts.missingOfferUnsubscribeUrl) {
+  if (facts.missingOfferUnsubscribeUrl && !relaxEligibility) {
     return "missing_unsubscribe_url"
   }
 

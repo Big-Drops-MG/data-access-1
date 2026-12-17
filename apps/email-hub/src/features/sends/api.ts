@@ -156,6 +156,7 @@ export type SendFormTestSendResult = {
 export function testSendFromForm(input: {
   template_version_id: string
   offer_id?: string | null
+  sender_id?: string | null
   emails: string[]
 }): Promise<SendFormTestSendResult> {
   return apiJson<SendFormTestSendResult>(
@@ -163,6 +164,7 @@ export function testSendFromForm(input: {
     jsonInit("POST", {
       template_version_id: input.template_version_id,
       ...(input.offer_id ? { offer_id: input.offer_id } : {}),
+      ...(input.sender_id ? { sender_id: input.sender_id } : {}),
       emails: input.emails,
     })
   )

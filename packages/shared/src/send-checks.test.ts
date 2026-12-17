@@ -125,6 +125,16 @@ describe("firstFailedSendCheck", () => {
     ).toBe("missing_unsubscribe_url")
   })
 
+  it("skips missing unsubscribe URL check for test environment", () => {
+    expect(
+      firstFailedSendCheck({
+        ...baseFacts(),
+        missingOfferUnsubscribeUrl: true,
+        environment: "test",
+      })
+    ).toBeNull()
+  })
+
   it("returns recipient_bounced when status is not active", () => {
     expect(
       firstFailedSendCheck({

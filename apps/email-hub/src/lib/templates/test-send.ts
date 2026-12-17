@@ -22,6 +22,7 @@ export type TestSendTemplateInput = {
   templateId: string
   versionId: string
   offerId: string | null
+  senderId?: string | null
   idempotencyKey?: string
   mergeData?: MergeData
   email: string
@@ -102,6 +103,7 @@ export async function sendTemplateTest(
       requestId,
       environment: "test",
       templateVersionId: row.versionId,
+      ...(input.senderId ? { senderId: input.senderId } : {}),
     },
     {
       enqueueSendEmail: createEnqueueSendEmail(getSendEmailQueue()),
