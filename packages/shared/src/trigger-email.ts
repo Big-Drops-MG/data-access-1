@@ -631,6 +631,7 @@ export async function triggerEmail(
       emailType,
       offerId,
       categoryId: selected.categoryId,
+      environment,
     })
     if (skipReason) {
       const skipped = await insertSkippedSendCheckMessage(tx, {

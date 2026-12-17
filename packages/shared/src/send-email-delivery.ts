@@ -227,6 +227,7 @@ export async function skipQueuedMessageIfBlocked(
       offerId: context.offerId,
       categoryId: context.categoryId,
       excludeMessageId: context.messageId,
+      environment: context.environment,
     })
     if (!reason) {
       return null

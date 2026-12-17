@@ -212,6 +212,40 @@ describe("firstFailedSendCheck", () => {
     ).toBeNull()
   })
 
+  it("skips not_premium collision and frequency_cap for test environment", () => {
+    expect(
+      firstFailedSendCheck({
+        ...baseFacts(),
+        emailType: "feedback_request",
+        recipientTier: "standard",
+        collisionHit: true,
+        frequencyCapHit: true,
+        environment: "test",
+      })
+    ).toBeNull()
+  })
+
+  it("still blocks hard safety checks in test environment", () => {
+    expect(
+      firstFailedSendCheck({
+        ...baseFacts(),
+        emailType: "feedback_request",
+        recipientTier: "standard",
+        hardOrComplaintSuppressed: true,
+        environment: "test",
+      })
+    ).toBe("suppressed")
+    expect(
+      firstFailedSendCheck({
+        ...baseFacts(),
+        emailType: "feedback_request",
+        recipientStatus: "bounced",
+        recipientTier: "standard",
+        environment: "test",
+      })
+    ).toBe("recipient_bounced")
+  })
+
   it("returns collision for feedback_request when a blocking send is recent", () => {
     expect(
       firstFailedSendCheck({
@@ -462,6 +496,21 @@ describe("runSendChecks", () => {
         now,
       })
     ).resolves.toBe("not_premium")
+  })
+
+  it("allows feedback_request test sends for standard tier", async () => {
+    const tx = createTx([[]])
+
+    await expect(
+      runSendChecks(tx, {
+        recipient: recipientRow,
+        emailType: "feedback_request",
+        offerId: null,
+        categoryId: "cat-1",
+        now,
+        environment: "test",
+      })
+    ).resolves.toBeNull()
   })
 
   it("returns collision when a blocking thank_you is in the gap window", async () => {
