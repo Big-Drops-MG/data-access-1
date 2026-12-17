@@ -33,6 +33,7 @@ export type SendCheckFacts = {
   categoryOptedOut: boolean
   collisionHit: boolean
   frequencyCapHit: boolean
+  environment?: MessageEnvironment
 }
 
 const TRANSACTIONAL_TYPES = new Set<TriggerEmailType>([
@@ -79,6 +80,7 @@ export function firstFailedSendCheck(
   facts: SendCheckFacts
 ): SendCheckSkipReason | null {
   const isThankYou = isThankYouEmailType(facts.emailType)
+  const relaxEligibility = facts.environment === "test"
 
   if (facts.missingOfferUnsubscribeUrl) {
     return "missing_unsubscribe_url"
@@ -97,17 +99,22 @@ export function firstFailedSendCheck(
   }
 
   if (
+    !relaxEligibility &&
     facts.emailType === "feedback_request" &&
     facts.recipientTier !== "premium"
   ) {
     return "not_premium"
   }
 
-  if (facts.emailType === "feedback_request" && facts.collisionHit) {
+  if (
+    !relaxEligibility &&
+    facts.emailType === "feedback_request" &&
+    facts.collisionHit
+  ) {
     return "collision"
   }
 
-  if (facts.frequencyCapHit) {
+  if (!relaxEligibility && facts.frequencyCapHit) {
     return "frequency_cap"
   }
 
@@ -121,6 +128,7 @@ export type RunSendChecksInput = {
   categoryId: string
   now?: Date
   excludeMessageId?: string
+  environment?: MessageEnvironment
 }
 
 export async function runSendChecks(
@@ -160,8 +168,10 @@ export async function gatherSendCheckFacts(
       )
   const categoryOptedOut = false
 
+  const relaxEligibility = input.environment === "test"
+
   let collisionHit = false
-  if (input.emailType === "feedback_request") {
+  if (!relaxEligibility && input.emailType === "feedback_request") {
     collisionHit = await hasCollision(
       tx,
       input.recipient.id,
@@ -170,14 +180,16 @@ export async function gatherSendCheckFacts(
     )
   }
 
-  const frequencyCapHit = await isOverFrequencyCap(
-    tx,
-    input.recipient.id,
-    input.emailType,
-    input.categoryId,
-    now,
-    input.excludeMessageId
-  )
+  const frequencyCapHit = relaxEligibility
+    ? false
+    : await isOverFrequencyCap(
+        tx,
+        input.recipient.id,
+        input.emailType,
+        input.categoryId,
+        now,
+        input.excludeMessageId
+      )
 
   return {
     emailType: input.emailType,
@@ -189,6 +201,7 @@ export async function gatherSendCheckFacts(
     categoryOptedOut,
     collisionHit,
     frequencyCapHit,
+    environment: input.environment,
   }
 }
 
