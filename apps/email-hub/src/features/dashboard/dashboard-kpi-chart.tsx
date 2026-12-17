@@ -15,8 +15,19 @@ import { appCardHeaderClass } from "@/components/app/card-styles"
 import type { DashboardKpiId, KpiSeriesDay } from "@/features/dashboard/model"
 
 const countFmt = new Intl.NumberFormat("en-US")
+const compactAxisFmt = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+})
 
 function formatCount(value: number): string {
+  return countFmt.format(value)
+}
+
+function formatAxisCount(value: number): string {
+  if (Math.abs(value) >= 10_000) {
+    return compactAxisFmt.format(value)
+  }
   return countFmt.format(value)
 }
 
@@ -312,9 +323,9 @@ export function DashboardKpiChart({
               allowDecimals={false}
               domain={hasNonZero ? [0, "auto"] : [0, 10]}
               ticks={hasNonZero ? undefined : [0, 5, 10]}
-              width={42}
+              width={52}
               tick={{ fill: "var(--fg-muted)", fontSize: 12 }}
-              tickFormatter={(value: number) => formatCount(value)}
+              tickFormatter={(value: number) => formatAxisCount(value)}
             />
             <Tooltip
               cursor={{ fill: "var(--surface-2)", opacity: 0.45 }}

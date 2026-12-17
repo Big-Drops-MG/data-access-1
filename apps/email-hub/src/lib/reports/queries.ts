@@ -16,6 +16,31 @@ export type ReportQueryPlan = {
   query_params: ClickHouseQueryParams
 }
 
+export function buildEngagementTotalsQuery(input: {
+  from: string
+  to: string
+  includeMachine: boolean
+}): ReportQueryPlan {
+  const machineFilter = input.includeMachine
+    ? ""
+    : " AND is_machine = {is_machine:UInt8}"
+  return {
+    query: `
+SELECT
+  coalesce(sum(opens), 0) AS opens,
+  uniqMerge(unique_opens) AS unique_opens,
+  coalesce(sum(clicks), 0) AS clicks,
+  uniqMerge(unique_clicks) AS unique_clicks,
+  coalesce(sum(unsubscribes), 0) AS unsubscribes
+FROM ${ENGAGEMENT_DAILY_TABLE}
+WHERE day BETWEEN {from:Date} AND {to:Date}${machineFilter}
+`.trim(),
+    query_params: input.includeMachine
+      ? { from: input.from, to: input.to }
+      : { from: input.from, to: input.to, is_machine: 0 },
+  }
+}
+
 export function buildReportQuery(input: {
   name: ReportName
   from: string

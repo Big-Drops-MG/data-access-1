@@ -25,6 +25,7 @@ import {
   kpiSeriesPerDay,
   meterFill,
   normalizeEngagementRows,
+  normalizeEngagementTotals,
   queuedSeriesPerDay,
   sendQueueDepth,
   sentPerDay,
@@ -272,6 +273,41 @@ describe("dashboard range math", () => {
     expect(formatRate(summary.unsubscribeRate)).toBe("0.5%")
   })
 
+  it("prefers range-wide deduplicated engagement totals over summing daily rows", () => {
+    const rows = normalizeEngagementRows([
+      {
+        day: "2026-11-01",
+        opens: 2,
+        unique_opens: 1,
+        clicks: 1,
+        unique_clicks: 1,
+        unsubscribes: 0,
+      },
+      {
+        day: "2026-11-02",
+        opens: 2,
+        unique_opens: 1,
+        clicks: 1,
+        unique_clicks: 1,
+        unsubscribes: 0,
+      },
+    ])
+    const totals = normalizeEngagementTotals({
+      opens: 4,
+      unique_opens: 1,
+      clicks: 2,
+      unique_clicks: 1,
+      unsubscribes: 0,
+    })
+    const summary = summarizeRange(
+      [sending({ day: "2026-11-01", sent: 2, delivered: 2 })],
+      rows,
+      totals
+    )
+    expect(formatRate(summary.openRate)).toBe("50%")
+    expect(formatRate(summary.clickRate)).toBe("50%")
+  })
+
   it("counts only send-email waiting and delayed jobs for queued depth", () => {
     expect(
       sendQueueDepth([
@@ -280,6 +316,12 @@ describe("dashboard range math", () => {
         { queue: "maintenance", waiting: 1, active: 0, failed: 0, delayed: 4 },
       ])
     ).toBe(15)
+    expect(
+      sendQueueDepth([
+        { queue: "monitoring", waiting: 0, active: 0, failed: 0, delayed: 5 },
+        { queue: "maintenance", waiting: 1, active: 0, failed: 0, delayed: 4 },
+      ])
+    ).toBe(0)
   })
 
   it("rounds the chart axis up to a readable ceiling", () => {
@@ -307,6 +349,54 @@ describe("dashboard lists", () => {
     expect(alertHeadline(alert({ type: "ses_bounce_rate_critical" }))).toBe(
       "Ses bounce rate critical"
     )
+    expect(
+      alertHeadline(
+        alert({
+          type: "integration_down",
+          payload: {
+            integration: "arohaa_feedback",
+            last_error: "Arohaa feedback submissions returned 401",
+            consecutive_failures: 3,
+          },
+        })
+      )
+    ).toBe("Arohaa feedback: Arohaa feedback submissions returned 401")
+    expect(
+      alertHeadline(
+        alert({
+          type: "queue_job_failed",
+          payload: {
+            queue: "sync",
+            job_name: "arohaa-feedback-sync",
+            error_message: "Request failed\nstack line 2",
+          },
+        })
+      )
+    ).toBe("arohaa-feedback-sync: Request failed")
+    expect(
+      alertHeadline(
+        alert({
+          type: "dns_check_failed",
+          payload: { domain_name: "mail.example.com" },
+        })
+      )
+    ).toBe("DNS check failed for mail.example.com")
+    expect(
+      alertHeadline(
+        alert({
+          type: "queue_stale",
+          payload: { queue: "sync" },
+        })
+      )
+    ).toBe("Queue sync is stale")
+    expect(
+      alertHeadline(
+        alert({
+          type: "no_route",
+          payload: { email_type: "thank_you" },
+        })
+      )
+    ).toBe("No active route for thank you")
   })
 
   it("surfaces Everflow unsubscribe URL change messages", () => {
@@ -398,6 +488,7 @@ describe("dashboard lists", () => {
     })
     expect(items.find((item) => item.id === "optizmo")).toMatchObject({
       label: "Degraded",
+      tone: "warn",
       detail: "Optizmo sync failed for OFR-2210",
     })
     expect(items.find((item) => item.id === "analytics")).toMatchObject({
@@ -450,6 +541,55 @@ describe("dashboard lists", () => {
       label: "Healthy",
       tone: "ok",
       detail: "Last success Oct 6, 8:00 AM ET",
+    })
+  })
+
+  it("does not attribute non-SES webhook alerts to SES webhook or SES webhook alerts to SES account", () => {
+    const items = buildIntegrationItems({
+      integrations: [],
+      alerts: [
+        alert({
+          type: "arohaa_webhook_failed",
+          severity: "critical",
+          payload: { reason: "Arohaa webhook timeout" },
+        }),
+      ],
+      analytics: "error",
+      formatWhen: () => "Oct 6, 8:00 AM ET",
+    })
+
+    expect(items.find((item) => item.id === "ses-webhook")).toMatchObject({
+      label: "No check",
+      tone: "neutral",
+    })
+    expect(items.find((item) => item.id === "analytics")).toMatchObject({
+      label: "Degraded",
+      tone: "warn",
+    })
+
+    const sesWebhookItems = buildIntegrationItems({
+      integrations: [],
+      alerts: [
+        alert({
+          type: "ses_webhook_failed",
+          severity: "critical",
+          payload: { reason: "SNS signature failed" },
+        }),
+      ],
+      analytics: "ok",
+      formatWhen: () => "Oct 6, 8:00 AM ET",
+    })
+
+    expect(sesWebhookItems.find((item) => item.id === "ses")).toMatchObject({
+      label: "No check",
+      tone: "neutral",
+    })
+    expect(
+      sesWebhookItems.find((item) => item.id === "ses-webhook")
+    ).toMatchObject({
+      label: "Failed",
+      tone: "err",
+      detail: "SNS signature failed",
     })
   })
 })

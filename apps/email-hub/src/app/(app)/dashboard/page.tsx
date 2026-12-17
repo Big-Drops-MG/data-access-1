@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default async function Page() {
   const session = await getSession()
-  const canViewAlerts = hasAtLeastRole(session, "operator")
+  const isOperator = hasAtLeastRole(session, "operator")
 
   return (
     <Suspense
@@ -23,7 +23,7 @@ export default async function Page() {
         />
       }
     >
-      <DashboardPage canViewAlerts={canViewAlerts} />
+      <DashboardPage canViewAlerts={isOperator} canCreateSend={isOperator} />
     </Suspense>
   )
 }

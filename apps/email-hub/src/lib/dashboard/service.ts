@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, or, sql } from "drizzle-orm"
+import { asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { Queue } from "bullmq"
 
 import {
@@ -22,6 +22,7 @@ import {
   type Database,
   type DatabaseTransaction,
 } from "@workspace/db/client"
+import { getContextLogger } from "@workspace/logger"
 import { AppError, BULLMQ_PREFIX, formatEtDate } from "@workspace/shared"
 
 import { serializeAlert, type AlertJson } from "@/lib/alerts/serialize"
@@ -226,25 +227,23 @@ async function loadOpenAlerts(
     .select()
     .from(alert)
     .where(eq(alert.status, "open"))
-    .orderBy(desc(alert.lastTriggeredAt), desc(alert.id))
+    .orderBy(
+      sql`case ${alert.severity} when 'critical' then 0 when 'warning' then 1 else 2 end`,
+      desc(alert.lastTriggeredAt),
+      desc(alert.id)
+    )
     .limit(limit)
   return rows.map(serializeAlert)
 }
 
 async function loadUpcomingSends(
   db: Db,
-  now: Date,
   limit = DASHBOARD_SENDS_LIMIT
 ): Promise<Send[]> {
   return db
     .select()
     .from(send)
-    .where(
-      or(
-        inArray(send.status, ["queued", "dispatching"]),
-        and(eq(send.status, "scheduled"), gte(send.scheduledFor, now))
-      )
-    )
+    .where(inArray(send.status, ["scheduled", "queued", "dispatching"]))
     .orderBy(asc(send.scheduledFor), asc(send.id))
     .limit(limit)
 }
@@ -300,6 +299,52 @@ async function loadRecentSends(
     .limit(limit)
 }
 
+const EMPTY_KPIS: DashboardKpis = {
+  sent: 0,
+  delivered: 0,
+  bounced: 0,
+  complaints: 0,
+}
+
+async function loadTodayKpisBestEffort(
+  day: string,
+  runQuery: (
+    query: string,
+    query_params?: ClickHouseQueryParams
+  ) => Promise<Record<string, unknown>[]>
+): Promise<DashboardKpis> {
+  try {
+    return await loadTodayKpis(day, runQuery)
+  } catch (error) {
+    getContextLogger().warn(
+      {
+        event: "dashboard.kpis_unavailable",
+        day,
+        error_name: error instanceof Error ? error.name : "Error",
+      },
+      "Dashboard today KPI query failed"
+    )
+    return EMPTY_KPIS
+  }
+}
+
+async function loadQueueCountsBestEffort(
+  getQueueCounts: () => Promise<DashboardQueueCounts[]>
+): Promise<DashboardQueueCounts[]> {
+  try {
+    return await getQueueCounts()
+  } catch (error) {
+    getContextLogger().warn(
+      {
+        event: "dashboard.queues_unavailable",
+        error_name: error instanceof Error ? error.name : "Error",
+      },
+      "Dashboard queue counts query failed"
+    )
+    return []
+  }
+}
+
 export async function getDashboardSummary(
   deps: DashboardDeps = {}
 ): Promise<DashboardSummary> {
@@ -322,10 +367,10 @@ export async function getDashboardSummary(
     integrations,
     openAlertCount,
   ] = await Promise.all([
-    loadTodayKpis(day, runClickHouse),
-    getQueueCounts(),
+    loadTodayKpisBestEffort(day, runClickHouse),
+    loadQueueCountsBestEffort(getQueueCounts),
     loadOpenAlerts(db),
-    loadUpcomingSends(db, now),
+    loadUpcomingSends(db),
     loadRecentSends(db),
     loadEmailRoutes(db),
     loadIntegrations(db),

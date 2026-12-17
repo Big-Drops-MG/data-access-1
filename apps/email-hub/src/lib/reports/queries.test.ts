@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { buildReportQuery, LINK_CLICKS_TOP_LIMIT } from "./queries"
+import {
+  buildEngagementTotalsQuery,
+  buildReportQuery,
+  LINK_CLICKS_TOP_LIMIT,
+} from "./queries"
 
 describe("buildReportQuery", () => {
   it("uses bound from/to Date params for sending", () => {
@@ -39,6 +43,33 @@ describe("buildReportQuery", () => {
     })
     expect(all.query).not.toContain("is_machine")
     expect(all.query_params).not.toHaveProperty("is_machine")
+  })
+
+  it("builds range-wide engagement totals with uniqMerge and no GROUP BY", () => {
+    const human = buildEngagementTotalsQuery({
+      from: "2026-03-01",
+      to: "2026-03-07",
+      includeMachine: false,
+    })
+    expect(human.query).toContain("uniqMerge(unique_opens)")
+    expect(human.query).toContain("uniqMerge(unique_clicks)")
+    expect(human.query).not.toContain("GROUP BY")
+    expect(human.query_params).toEqual({
+      from: "2026-03-01",
+      to: "2026-03-07",
+      is_machine: 0,
+    })
+
+    const all = buildEngagementTotalsQuery({
+      from: "2026-03-01",
+      to: "2026-03-07",
+      includeMachine: true,
+    })
+    expect(all.query).not.toContain("is_machine")
+    expect(all.query_params).toEqual({
+      from: "2026-03-01",
+      to: "2026-03-07",
+    })
   })
 
   it("caps link-clicks at the top 100 with bound limit", () => {
