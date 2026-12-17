@@ -1,4 +1,5 @@
 import type { TemplateAsset } from "@workspace/db"
+import { rewriteTemplateAssetPublicUrl } from "@workspace/shared"
 
 export type TemplateAssetJson = {
   id: string
@@ -21,7 +22,7 @@ export function serializeTemplateAsset(row: TemplateAsset): TemplateAssetJson {
     content_type: row.contentType,
     size_bytes: row.sizeBytes,
     s3_key: row.s3Key,
-    public_url: row.publicUrl,
+    public_url: rewriteTemplateAssetPublicUrl(row.publicUrl),
     created_at: row.createdAt.toISOString(),
   }
 }
