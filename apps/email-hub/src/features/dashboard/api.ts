@@ -54,6 +54,7 @@ export function fetchDashboardSummary(): Promise<DashboardSummary> {
 
 export type DashboardReportPayload = {
   data: Record<string, unknown>[]
+  totals?: Record<string, unknown>
 }
 
 export function fetchDashboardReport(

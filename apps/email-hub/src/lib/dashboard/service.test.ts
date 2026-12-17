@@ -153,6 +153,42 @@ describe("getDashboardSummary", () => {
       status: "active" as const,
     }
     const loadEmailRoutes = vi.fn().mockResolvedValue([emailRoute])
+    const loadSendCounts = vi.fn().mockResolvedValue(
+      new Map([
+        [
+          upcoming.id,
+          {
+            total: 42,
+            processed: 10,
+            delivered: 0,
+            sent: 0,
+            queued: 10,
+            soft_bounce: 0,
+            hard_bounce: 0,
+            skipped: 0,
+            skipped_suppressed: 0,
+            skipped_opted_out: 0,
+            skipped_frequency_cap: 0,
+          },
+        ],
+        [
+          recent.id,
+          {
+            total: 250,
+            processed: 250,
+            delivered: 245,
+            sent: 245,
+            queued: 0,
+            soft_bounce: 2,
+            hard_bounce: 3,
+            skipped: 0,
+            skipped_suppressed: 0,
+            skipped_opted_out: 0,
+            skipped_frequency_cap: 0,
+          },
+        ],
+      ])
+    )
 
     const summary = await getDashboardSummary({
       now: new Date("2026-11-20T17:00:00.000Z"),
@@ -160,6 +196,7 @@ describe("getDashboardSummary", () => {
       runClickHouse,
       getQueueCounts,
       loadEmailRoutes,
+      loadSendCounts,
     })
 
     expect(summary.day).toBe("2026-11-20")
@@ -192,12 +229,110 @@ describe("getDashboardSummary", () => {
     ])
     expect(summary.upcoming_sends).toHaveLength(1)
     expect(summary.upcoming_sends[0]?.name).toBe("Upcoming send")
+    expect(summary.upcoming_sends[0]?.counts.total).toBe(42)
     expect(summary.recent_sends).toHaveLength(1)
     expect(summary.recent_sends[0]?.name).toBe("Recent send")
+    expect(summary.recent_sends[0]?.counts.total).toBe(250)
     expect(summary.email_routes).toEqual([emailRoute])
     expect(runClickHouse).toHaveBeenCalledOnce()
     expect(getQueueCounts).toHaveBeenCalledOnce()
     expect(loadEmailRoutes).toHaveBeenCalledWith(db)
+    expect(loadSendCounts).toHaveBeenCalledWith(db, [upcoming.id, recent.id])
     expect(select).toHaveBeenCalledTimes(5)
+  })
+
+  it("still returns summary with zeroed KPIs when ClickHouse fails", async () => {
+    const emptySelect = () => ({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          orderBy: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([]),
+          }),
+        }),
+      }),
+    })
+    const select = vi
+      .fn()
+      .mockReturnValueOnce(emptySelect())
+      .mockReturnValueOnce(emptySelect())
+      .mockReturnValueOnce(emptySelect())
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          orderBy: vi.fn().mockResolvedValue([]),
+        }),
+      })
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([{ total: 0 }]),
+        }),
+      })
+
+    const summary = await getDashboardSummary({
+      now: new Date("2026-11-20T17:00:00.000Z"),
+      db: { select } as never,
+      runClickHouse: vi.fn().mockRejectedValue(new Error("clickhouse down")),
+      getQueueCounts: vi.fn().mockResolvedValue([
+        {
+          queue: "send-email",
+          waiting: 7,
+          active: 1,
+          failed: 0,
+          delayed: 2,
+        },
+      ]),
+      loadEmailRoutes: vi.fn().mockResolvedValue([]),
+      loadSendCounts: vi.fn().mockResolvedValue(new Map()),
+    })
+
+    expect(summary.kpis).toEqual({
+      sent: 0,
+      delivered: 0,
+      bounced: 0,
+      complaints: 0,
+    })
+    expect(summary.queues[0]?.waiting).toBe(7)
+  })
+
+  it("still returns summary with empty queues when Redis fails", async () => {
+    const emptySelect = () => ({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          orderBy: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([]),
+          }),
+        }),
+      }),
+    })
+    const select = vi
+      .fn()
+      .mockReturnValueOnce(emptySelect())
+      .mockReturnValueOnce(emptySelect())
+      .mockReturnValueOnce(emptySelect())
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          orderBy: vi.fn().mockResolvedValue([]),
+        }),
+      })
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([{ total: 0 }]),
+        }),
+      })
+
+    const summary = await getDashboardSummary({
+      now: new Date("2026-11-20T17:00:00.000Z"),
+      db: { select } as never,
+      runClickHouse: vi
+        .fn()
+        .mockResolvedValue([
+          { sent: 3, delivered: 3, bounced: 0, complaints: 0 },
+        ]),
+      getQueueCounts: vi.fn().mockRejectedValue(new Error("redis down")),
+      loadEmailRoutes: vi.fn().mockResolvedValue([]),
+      loadSendCounts: vi.fn().mockResolvedValue(new Map()),
+    })
+
+    expect(summary.queues).toEqual([])
+    expect(summary.kpis.sent).toBe(3)
   })
 })

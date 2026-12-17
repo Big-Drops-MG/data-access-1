@@ -26,6 +26,7 @@ import {
   planSesHealthFailure,
   publicAwsFailureName,
   readSesSendingSafety,
+  recordIntegrationResult,
   serializeSesSendingSafety,
   sesReputationWindow,
   sesSendRatePerSecond,
@@ -323,6 +324,18 @@ async function applyPlan(
       recovered = true
     }
   }
+
+  const healthCheckFailed = plan.alerts.some(
+    (intent) =>
+      intent.action === "open" &&
+      intent.type === SES_HEALTH_ALERTS.healthCheckFailed.type
+  )
+  await recordIntegrationResult(deps.db, {
+    name: "ses",
+    ok: !healthCheckFailed,
+    error: healthCheckFailed ? "SES health check failed" : null,
+    now,
+  })
 
   if (thresholdOpened) {
     logger.warn(

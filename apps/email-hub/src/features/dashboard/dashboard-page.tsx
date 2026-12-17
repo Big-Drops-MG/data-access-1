@@ -49,15 +49,22 @@ import {
   dashboardSends,
   formatRate,
   kpiSeriesPerDay,
+  limitTone,
   meterFill,
   normalizeEngagementRows,
+  normalizeEngagementTotals,
   normalizeSendingRows,
   queuedSeriesPerDay,
+  sendQueueDepth,
   summarizeRange,
   type DashboardKpiId,
+  type MeterTone,
   type ScheduleFilter,
 } from "@/features/dashboard/model"
-import { useDashboardSummary } from "@/features/dashboard/use-dashboard-summary"
+import {
+  DASHBOARD_POLL_INTERVAL_MS,
+  useDashboardSummary,
+} from "@/features/dashboard/use-dashboard-summary"
 import type { AlertJson } from "@/lib/alerts/serialize"
 import { isApiError } from "@/lib/api-client"
 import { listQueryOptions } from "@/lib/query-options"
@@ -326,20 +333,80 @@ function DashboardSendChart({
   )
 }
 
-function OpenAlerts({ alerts }: { alerts: AlertJson[] }) {
+function meterBarClass(tone: MeterTone): string {
+  if (tone === "err") {
+    return "bg-err"
+  }
+  if (tone === "warn") {
+    return "bg-warn"
+  }
+  if (tone === "neutral") {
+    return "bg-fg-muted"
+  }
+  return "bg-ok"
+}
+
+function alertDotClass(severity: AlertJson["severity"]): string {
+  if (severity === "critical") {
+    return "bg-err"
+  }
+  if (severity === "warning") {
+    return "bg-warn"
+  }
+  return "bg-info"
+}
+
+function MeterSkeletons({ count }: { count: number }) {
+  return (
+    <div className="divide-y divide-border" aria-hidden>
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className="space-y-3 py-4 first:pt-0 last:pb-0">
+          <div className="flex items-center justify-between gap-3">
+            <span className="h-4 w-24 animate-pulse rounded bg-surface-2" />
+            <span className="h-4 w-10 animate-pulse rounded bg-surface-2" />
+          </div>
+          <span className="block h-2 w-full animate-pulse rounded-full bg-surface-2" />
+          <span className="block h-3 w-4/5 animate-pulse rounded bg-surface-2" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function OpenAlerts({
+  alerts,
+  totalCount,
+  canViewAlerts,
+}: {
+  alerts: AlertJson[]
+  totalCount: number
+  canViewAlerts: boolean
+}) {
+  const truncated = totalCount > alerts.length
   return (
     <Panel
-      title="Open alerts"
+      title={
+        totalCount > 0
+          ? `Open alerts (${formatCount(totalCount)})`
+          : "Open alerts"
+      }
+      description={
+        truncated
+          ? `Showing ${alerts.length} of ${formatCount(totalCount)}`
+          : undefined
+      }
       testId="dashboard-alerts"
-      className="flex h-full min-h-[28.5rem] flex-col"
+      className="flex h-full min-h-[28.5rem] flex-col xl:max-h-[466px]"
       bodyClassName="min-h-0 flex-1 overflow-y-auto"
       action={
-        <Link
-          href="/alerts"
-          className="text-sm font-medium text-link hover:underline"
-        >
-          View all
-        </Link>
+        canViewAlerts ? (
+          <Link
+            href="/alerts"
+            className="text-sm font-medium text-link hover:underline"
+          >
+            View all
+          </Link>
+        ) : undefined
       }
     >
       {alerts.length === 0 ? (
@@ -354,28 +421,37 @@ function OpenAlerts({ alerts }: { alerts: AlertJson[] }) {
           className="divide-y divide-border"
           data-testid="dashboard-alerts-list"
         >
-          {alerts.map((alert) => (
-            <li
-              key={alert.id}
-              className="flex gap-3 py-3 first:pt-0 last:pb-0"
-              data-testid="dashboard-alert-row"
-            >
-              <span
-                className="mt-1.5 size-2 shrink-0 rounded-full bg-err"
-                aria-hidden
-              />
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-fg">
-                  {alertHeadline(alert)}
-                </p>
-                <p className="text-caption text-fg-muted">
-                  {formatWhen(alert.last_triggered_at)}
-                  <span aria-hidden> · </span>
-                  <span className="font-mono">{alert.type}</span>
-                </p>
-              </div>
-            </li>
-          ))}
+          {alerts.map((alert) => {
+            const headline = alertHeadline(alert)
+            return (
+              <li
+                key={alert.id}
+                className="flex gap-3 py-3 first:pt-0 last:pb-0"
+                data-testid="dashboard-alert-row"
+              >
+                <span
+                  className={cn(
+                    "mt-1.5 size-2 shrink-0 rounded-full",
+                    alertDotClass(alert.severity)
+                  )}
+                  aria-hidden
+                />
+                <div className="min-w-0">
+                  <p
+                    className="line-clamp-2 text-sm font-medium text-fg"
+                    title={headline}
+                  >
+                    {headline}
+                  </p>
+                  <p className="text-caption text-fg-muted">
+                    {formatWhen(alert.last_triggered_at)}
+                    <span aria-hidden> · </span>
+                    <span className="font-mono">{alert.type}</span>
+                  </p>
+                </div>
+              </li>
+            )
+          })}
         </ul>
       )}
     </Panel>
@@ -385,7 +461,31 @@ function OpenAlerts({ alerts }: { alerts: AlertJson[] }) {
 const sendColumns =
   "grid w-full grid-cols-[minmax(0,1fr)_7.5rem_11rem_7.5rem] items-center gap-x-8"
 
-function SendsTable({ sends }: { sends: SendJson[] }) {
+function SendsTable({
+  sends,
+  schedule,
+  hasAnySends,
+  canCreateSend,
+}: {
+  sends: SendJson[]
+  schedule: ScheduleFilter
+  hasAnySends: boolean
+  canCreateSend: boolean
+}) {
+  const isFilteredEmpty = schedule !== "all" || hasAnySends
+  const emptyTitle =
+    schedule === "upcoming"
+      ? "No upcoming sends"
+      : schedule === "completed"
+        ? "No completed sends"
+        : "No sends yet"
+  const emptyDescription =
+    schedule === "upcoming"
+      ? "Scheduled, queued, and active sends will appear here."
+      : schedule === "completed"
+        ? "Completed sends will appear here once finished."
+        : "Create your first campaign to start sending. Scheduled, active, and completed sends will appear here."
+
   return (
     <section
       className="rounded-xl border border-border bg-surface"
@@ -418,7 +518,11 @@ function SendsTable({ sends }: { sends: SendJson[] }) {
                   scope="col"
                   className="text-left font-medium whitespace-nowrap"
                 >
-                  Scheduled (ET)
+                  {schedule === "upcoming"
+                    ? "Scheduled (ET)"
+                    : schedule === "completed"
+                      ? "Completed (ET)"
+                      : "Date (ET)"}
                 </th>
                 <th scope="col" className="text-right font-medium">
                   Recipients
@@ -433,10 +537,14 @@ function SendsTable({ sends }: { sends: SendJson[] }) {
                     className={cn(sendColumns, "border-t border-border")}
                     data-testid="dashboard-send-row"
                   >
-                    <th scope="row" className="py-3 font-medium text-fg">
+                    <th
+                      scope="row"
+                      className="min-w-0 py-3 font-medium text-fg"
+                    >
                       <Link
                         href={`/sends/${send.id}`}
-                        className="hover:underline"
+                        className="block truncate hover:underline"
+                        title={send.name}
                       >
                         {send.name}
                       </Link>
@@ -451,7 +559,9 @@ function SendsTable({ sends }: { sends: SendJson[] }) {
                       />
                     </td>
                     <td className="py-3 text-right whitespace-nowrap text-fg tabular-nums">
-                      {formatCount(send.counts.total)}
+                      {send.counts.total > 0
+                        ? formatCount(send.counts.total)
+                        : "—"}
                     </td>
                   </tr>
                 ))}
@@ -467,18 +577,19 @@ function SendsTable({ sends }: { sends: SendJson[] }) {
             <div className="flex size-10 items-center justify-center rounded-full bg-accent/15 text-accent">
               <Send aria-hidden className="size-4" strokeWidth={1.75} />
             </div>
-            <p className="mt-3 text-sm font-semibold text-fg">No sends yet</p>
+            <p className="mt-3 text-sm font-semibold text-fg">{emptyTitle}</p>
             <p className="mt-1 max-w-sm text-sm text-fg-muted">
-              Create your first campaign to start sending. Drafts, scheduled
-              sends, and completed sends will appear here.
+              {emptyDescription}
             </p>
-            <Link
-              href="/sends/new"
-              className="mt-4 inline-flex h-8 items-center justify-center rounded-lg bg-accent px-3 text-sm font-medium text-on-primary hover:bg-accent/90"
-              data-testid="dashboard-create-campaign"
-            >
-              Create first campaign
-            </Link>
+            {canCreateSend && !isFilteredEmpty ? (
+              <Link
+                href="/sends/new"
+                className="mt-4 inline-flex h-8 items-center justify-center rounded-lg bg-accent px-3 text-sm font-medium text-on-primary hover:bg-accent/90"
+                data-testid="dashboard-create-campaign"
+              >
+                Create first campaign
+              </Link>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -492,36 +603,37 @@ function DashboardBody({
   to,
   rangeLabel,
   schedule,
+  canViewAlerts,
+  canCreateSend,
 }: {
   data: DashboardSummary
   from: string
   to: string
   rangeLabel: string
   schedule: ScheduleFilter
+  canViewAlerts: boolean
+  canCreateSend: boolean
 }) {
   const [selectedKpi, setSelectedKpi] = useState<DashboardKpiId>("sent")
-  const queuedCount = useMemo(
-    () =>
-      (data.queues ?? []).reduce(
-        (total, queue) => total + queue.waiting + queue.delayed,
-        0
-      ),
-    [data.queues]
-  )
-  const sendingQuery = useQuery(
-    listQueryOptions(
+  const queues = useMemo(() => data.queues ?? [], [data.queues])
+  const hasSendQueue = queues.some((queue) => queue.queue === "send-email")
+  const queuedCount = useMemo(() => sendQueueDepth(queues), [queues])
+  const sendingQuery = useQuery({
+    ...listQueryOptions(
       "reports",
       () => fetchDashboardReport("sending", { from, to }),
       ["sending", from, to]
-    )
-  )
-  const engagementQuery = useQuery(
-    listQueryOptions(
+    ),
+    refetchInterval: DASHBOARD_POLL_INTERVAL_MS,
+  })
+  const engagementQuery = useQuery({
+    ...listQueryOptions(
       "reports",
       () => fetchDashboardReport("engagement", { from, to }),
       ["engagement", from, to, false]
-    )
-  )
+    ),
+    refetchInterval: DASHBOARD_POLL_INTERVAL_MS,
+  })
 
   const sendingRows = useMemo(() => {
     if (!sendingQuery.data) {
@@ -535,20 +647,28 @@ function DashboardBody({
     }
     return normalizeEngagementRows(engagementQuery.data.data)
   }, [engagementQuery.data])
-  const summary = useMemo(
-    () => summarizeRange(sendingRows, engagementRows),
-    [engagementRows, sendingRows]
+  const engagementTotals = useMemo(
+    () => normalizeEngagementTotals(engagementQuery.data?.totals),
+    [engagementQuery.data]
   )
+  const summary = useMemo(
+    () => summarizeRange(sendingRows, engagementRows, engagementTotals),
+    [engagementRows, engagementTotals, sendingRows]
+  )
+  const chartFrom = selectedKpi === "queued" ? data.day : from
+  const chartTo = selectedKpi === "queued" ? data.day : to
   const chartRows = useMemo(() => {
     if (selectedKpi === "queued") {
-      return queuedSeriesPerDay(from, to, queuedCount)
+      return queuedSeriesPerDay(data.day, data.day, queuedCount)
     }
     return kpiSeriesPerDay(from, to, sendingRows, selectedKpi)
-  }, [from, queuedCount, selectedKpi, sendingRows, to])
+  }, [data.day, from, queuedCount, selectedKpi, sendingRows, to])
   const sends = useMemo(
     () => dashboardSends(data.recent_sends, data.upcoming_sends, schedule),
     [data.recent_sends, data.upcoming_sends, schedule]
   )
+  const hasAnySends =
+    data.recent_sends.length > 0 || data.upcoming_sends.length > 0
   const integrations = useMemo(
     () =>
       buildIntegrationItems({
@@ -569,7 +689,10 @@ function DashboardBody({
     ]
   )
 
-  const volumeValue = (value: number) => formatCount(value)
+  const volumeValue = (value: number) =>
+    sendingQuery.isError ? "—" : formatCount(value)
+  const engagementError = engagementQuery.error ?? sendingQuery.error
+  const engagementPending = engagementQuery.isPending || sendingQuery.isPending
 
   return (
     <>
@@ -607,7 +730,7 @@ function DashboardBody({
         />
         <KpiCard
           label="Queued"
-          value={formatCount(queuedCount)}
+          value={hasSendQueue ? formatCount(queuedCount) : "—"}
           selected={selectedKpi === "queued"}
           onSelect={() => setSelectedKpi("queued")}
         />
@@ -618,8 +741,8 @@ function DashboardBody({
           <DashboardSendChart
             kpi={selectedKpi}
             rows={chartRows}
-            from={from}
-            to={to}
+            from={chartFrom}
+            to={chartTo}
             rangeLabel={rangeLabel}
             pending={selectedKpi !== "queued" && sendingQuery.isPending}
             error={selectedKpi === "queued" ? null : sendingQuery.error}
@@ -627,7 +750,11 @@ function DashboardBody({
               void sendingQuery.refetch()
             }}
           />
-          <OpenAlerts alerts={data.open_alerts} />
+          <OpenAlerts
+            alerts={data.open_alerts}
+            totalCount={data.open_alert_count}
+            canViewAlerts={canViewAlerts}
+          />
         </div>
 
         <div className="grid items-stretch gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,0.85fr)_minmax(18rem,0.9fr)]">
@@ -638,36 +765,71 @@ function DashboardBody({
             className="flex h-full flex-col"
             bodyClassName="flex min-h-0 flex-1 flex-col justify-between"
           >
-            <div className="divide-y divide-border">
-              <RateMeter
-                label="Bounce rate"
-                value={formatRate(summary.bounceRate)}
-                fill={meterFill(summary.bounceRate, BOUNCE_PAUSE_PERCENT)}
-                barClassName="bg-ok"
-                alertAt={markerPercent(
-                  BOUNCE_WARN_PERCENT,
-                  BOUNCE_PAUSE_PERCENT
-                )}
-                pauseAt={100}
-                alertLabel={`Alert ${BOUNCE_WARN_PERCENT}%`}
-                pauseLabel={`Pause ${BOUNCE_PAUSE_PERCENT}%`}
-                description={`SES pauses sending when bounce rate hits ${BOUNCE_PAUSE_PERCENT}% over a rolling window. Soft + hard bounces counted.`}
+            {sendingQuery.isError ? (
+              <InlineErrorCard
+                message={
+                  isApiError(sendingQuery.error)
+                    ? sendingQuery.error.message
+                    : "Could not load sending reputation."
+                }
+                requestId={
+                  isApiError(sendingQuery.error)
+                    ? sendingQuery.error.requestId
+                    : null
+                }
+                onRetry={() => {
+                  void sendingQuery.refetch()
+                }}
               />
-              <RateMeter
-                label="Complaint rate"
-                value={formatRate(summary.complaintRate)}
-                fill={meterFill(summary.complaintRate, COMPLAINT_PAUSE_PERCENT)}
-                barClassName="bg-ok"
-                alertAt={markerPercent(
-                  COMPLAINT_WARN_PERCENT,
-                  COMPLAINT_PAUSE_PERCENT
-                )}
-                pauseAt={100}
-                alertLabel={`Alert ${COMPLAINT_WARN_PERCENT}%`}
-                pauseLabel={`Pause ${COMPLAINT_PAUSE_PERCENT}%`}
-                description={`SES pauses sending when complaint rate hits ${COMPLAINT_PAUSE_PERCENT}%. Spam complaints only.`}
-              />
-            </div>
+            ) : sendingQuery.isPending ? (
+              <MeterSkeletons count={2} />
+            ) : (
+              <div className="divide-y divide-border">
+                <RateMeter
+                  label="Bounce rate"
+                  value={formatRate(summary.bounceRate)}
+                  fill={meterFill(summary.bounceRate, BOUNCE_PAUSE_PERCENT)}
+                  barClassName={meterBarClass(
+                    limitTone(
+                      summary.bounceRate,
+                      BOUNCE_WARN_PERCENT,
+                      BOUNCE_PAUSE_PERCENT
+                    )
+                  )}
+                  alertAt={markerPercent(
+                    BOUNCE_WARN_PERCENT,
+                    BOUNCE_PAUSE_PERCENT
+                  )}
+                  pauseAt={100}
+                  alertLabel={`Alert ${BOUNCE_WARN_PERCENT}%`}
+                  pauseLabel={`Pause ${BOUNCE_PAUSE_PERCENT}%`}
+                  description={`SES pauses sending when bounce rate hits ${BOUNCE_PAUSE_PERCENT}% over a rolling window. Soft + hard bounces counted.`}
+                />
+                <RateMeter
+                  label="Complaint rate"
+                  value={formatRate(summary.complaintRate)}
+                  fill={meterFill(
+                    summary.complaintRate,
+                    COMPLAINT_PAUSE_PERCENT
+                  )}
+                  barClassName={meterBarClass(
+                    limitTone(
+                      summary.complaintRate,
+                      COMPLAINT_WARN_PERCENT,
+                      COMPLAINT_PAUSE_PERCENT
+                    )
+                  )}
+                  alertAt={markerPercent(
+                    COMPLAINT_WARN_PERCENT,
+                    COMPLAINT_PAUSE_PERCENT
+                  )}
+                  pauseAt={100}
+                  alertLabel={`Alert ${COMPLAINT_WARN_PERCENT}%`}
+                  pauseLabel={`Pause ${COMPLAINT_PAUSE_PERCENT}%`}
+                  description={`SES pauses sending when complaint rate hits ${COMPLAINT_PAUSE_PERCENT}%. Spam complaints only.`}
+                />
+              </div>
+            )}
           </Panel>
 
           <Panel
@@ -676,22 +838,27 @@ function DashboardBody({
             className="flex h-full flex-col"
             bodyClassName="flex min-h-0 flex-1 flex-col justify-between"
           >
-            {engagementQuery.isError ? (
+            {engagementError ? (
               <InlineErrorCard
                 message={
-                  isApiError(engagementQuery.error)
-                    ? engagementQuery.error.message
+                  isApiError(engagementError)
+                    ? engagementError.message
                     : "Could not load engagement."
                 }
                 requestId={
-                  isApiError(engagementQuery.error)
-                    ? engagementQuery.error.requestId
-                    : null
+                  isApiError(engagementError) ? engagementError.requestId : null
                 }
                 onRetry={() => {
-                  void engagementQuery.refetch()
+                  if (engagementQuery.isError) {
+                    void engagementQuery.refetch()
+                  }
+                  if (sendingQuery.isError) {
+                    void sendingQuery.refetch()
+                  }
                 }}
               />
+            ) : engagementPending ? (
+              <MeterSkeletons count={3} />
             ) : (
               <div className="divide-y divide-border">
                 <RateMeter
@@ -736,7 +903,10 @@ function DashboardBody({
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-fg">{item.name}</p>
-                    <p className="truncate text-caption text-fg-muted">
+                    <p
+                      className="truncate text-caption text-fg-muted"
+                      title={item.detail}
+                    >
                       {item.detail}
                     </p>
                   </div>
@@ -748,16 +918,42 @@ function DashboardBody({
         </div>
       </div>
 
-      <SendsTable sends={sends} />
+      <SendsTable
+        sends={sends}
+        schedule={schedule}
+        hasAnySends={hasAnySends}
+        canCreateSend={canCreateSend}
+      />
     </>
   )
 }
 
-export function DashboardPage() {
+export function DashboardPage({
+  canViewAlerts = false,
+  canCreateSend = false,
+}: {
+  canViewAlerts?: boolean
+  canCreateSend?: boolean
+} = {}) {
   const summary = useDashboardSummary()
   const [dateRange, setDateRange] = useState<DateRangeSelection>(() =>
     resolveDateRangePreset("last_7_days", DASHBOARD_RANGE_MAX_DAYS)
   )
+  const serverDay = summary.data?.day
+  const effectiveDateRange = useMemo(() => {
+    if (dateRange.preset === "custom" || !serverDay) {
+      return dateRange
+    }
+    const anchor = new Date(`${serverDay}T12:00:00Z`)
+    if (Number.isNaN(anchor.getTime())) {
+      return dateRange
+    }
+    return resolveDateRangePreset(
+      dateRange.preset,
+      DASHBOARD_RANGE_MAX_DAYS,
+      anchor
+    )
+  }, [dateRange, serverDay])
   const [schedule, setSchedule] = useState<ScheduleFilter>("all")
   const scheduleLabel =
     SCHEDULE_OPTIONS.find((item) => item.value === schedule)?.label ??
@@ -805,7 +1001,7 @@ export function DashboardPage() {
               </SelectContent>
             </Select>
             <DateRangePicker
-              value={dateRange}
+              value={effectiveDateRange}
               onChange={setDateRange}
               maxDays={DASHBOARD_RANGE_MAX_DAYS}
               testId="dashboard-range"
@@ -839,10 +1035,12 @@ export function DashboardPage() {
       {summary.data ? (
         <DashboardBody
           data={summary.data}
-          from={dateRange.from}
-          to={dateRange.to}
-          rangeLabel={dateRange.label}
+          from={effectiveDateRange.from}
+          to={effectiveDateRange.to}
+          rangeLabel={effectiveDateRange.label}
           schedule={schedule}
+          canViewAlerts={canViewAlerts}
+          canCreateSend={canCreateSend}
         />
       ) : null}
     </div>

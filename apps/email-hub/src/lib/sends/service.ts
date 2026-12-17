@@ -397,7 +397,7 @@ function applyCountBucket(
   }
 }
 
-async function loadCountsBySendIds(
+export async function loadCountsBySendIds(
   db: Db,
   sendIds: string[]
 ): Promise<Map<string, SendCountsJson>> {

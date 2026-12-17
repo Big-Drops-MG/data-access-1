@@ -62,4 +62,58 @@ describe("getReport", () => {
     expect(result.from).toBe("2026-03-08")
     expect(result.to).toBe("2026-11-01")
   })
+
+  it("returns range-wide deduplicated totals for engagement reports", async () => {
+    const runQuery = vi
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          day: "2026-11-01",
+          sending_domain: "example.com",
+          provider: "ses",
+          email_type: "offer",
+          opens: "3",
+          unique_opens: "1",
+          clicks: "2",
+          unique_clicks: "1",
+          unsubscribes: "0",
+        },
+        {
+          day: "2026-11-02",
+          sending_domain: "example.com",
+          provider: "ses",
+          email_type: "offer",
+          opens: "2",
+          unique_opens: "1",
+          clicks: "1",
+          unique_clicks: "1",
+          unsubscribes: "0",
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          opens: "5",
+          unique_opens: "1",
+          clicks: "3",
+          unique_clicks: "1",
+          unsubscribes: "0",
+        },
+      ])
+
+    const result = await getReport(
+      "engagement",
+      { from: "2026-11-01", to: "2026-11-02", include_machine: false },
+      runQuery
+    )
+
+    expect(runQuery).toHaveBeenCalledTimes(2)
+    expect(result.data).toHaveLength(2)
+    expect(result.totals).toEqual({
+      opens: 5,
+      unique_opens: 1,
+      clicks: 3,
+      unique_clicks: 1,
+      unsubscribes: 0,
+    })
+  })
 })

@@ -1,7 +1,10 @@
 import { formatEtDate } from "@workspace/shared/client"
 
 import type { AlertJson } from "@/lib/alerts/serialize"
-import type { DashboardIntegration } from "@/features/dashboard/api"
+import type {
+  DashboardIntegration,
+  DashboardQueueCounts,
+} from "@/features/dashboard/api"
 import type { SendJson } from "@/lib/sends/serialize"
 
 export type SendingRow = {
@@ -16,7 +19,17 @@ export type SendingRow = {
 export type EngagementRow = {
   day: string
   opens: number
+  unique_opens: number
   clicks: number
+  unique_clicks: number
+  unsubscribes: number
+}
+
+export type EngagementTotals = {
+  opens: number
+  unique_opens: number
+  clicks: number
+  unique_clicks: number
   unsubscribes: number
 }
 
@@ -95,12 +108,39 @@ export function normalizeSendingRows(
 export function normalizeEngagementRows(
   data: Record<string, unknown>[]
 ): EngagementRow[] {
-  return data.map((row) => ({
-    day: asText(row.day).slice(0, 10),
-    opens: asCount(row.opens),
-    clicks: asCount(row.clicks),
-    unsubscribes: asCount(row.unsubscribes),
-  }))
+  return data.map((row) => {
+    const opens = asCount(row.opens)
+    const clicks = asCount(row.clicks)
+    return {
+      day: asText(row.day).slice(0, 10),
+      opens,
+      unique_opens:
+        row.unique_opens != null ? asCount(row.unique_opens) : opens,
+      clicks,
+      unique_clicks:
+        row.unique_clicks != null ? asCount(row.unique_clicks) : clicks,
+      unsubscribes: asCount(row.unsubscribes),
+    }
+  })
+}
+
+export function normalizeEngagementTotals(
+  totals: Record<string, unknown> | null | undefined
+): EngagementTotals | null {
+  if (!totals || typeof totals !== "object") {
+    return null
+  }
+  const opens = asCount(totals.opens)
+  const clicks = asCount(totals.clicks)
+  return {
+    opens,
+    unique_opens:
+      totals.unique_opens != null ? asCount(totals.unique_opens) : opens,
+    clicks,
+    unique_clicks:
+      totals.unique_clicks != null ? asCount(totals.unique_clicks) : clicks,
+    unsubscribes: asCount(totals.unsubscribes),
+  }
 }
 
 export const BOUNCE_WARN_PERCENT = 2
@@ -136,7 +176,7 @@ export type SentDay = {
 
 export type MeterTone = "ok" | "warn" | "err" | "neutral"
 
-export type IntegrationTone = "ok" | "err" | "neutral"
+export type IntegrationTone = "ok" | "warn" | "err" | "neutral"
 
 export type IntegrationView = {
   id: string
@@ -167,10 +207,16 @@ function addDays(iso: string, days: number): string {
   return `${nextYear}-${nextMonth}-${nextDay}`
 }
 
-export function eachDay(from: string, to: string): string[] {
+export const DASHBOARD_MAX_SERIES_DAYS = 1095
+
+export function eachDay(
+  from: string,
+  to: string,
+  maxDays = DASHBOARD_MAX_SERIES_DAYS
+): string[] {
   const days: string[] = []
   let cursor = from
-  while (cursor <= to && days.length < 120) {
+  while (cursor <= to && days.length < maxDays) {
     days.push(cursor)
     cursor = addDays(cursor, 1)
   }
@@ -179,7 +225,8 @@ export function eachDay(from: string, to: string): string[] {
 
 export function summarizeRange(
   sending: SendingRow[],
-  engagement: EngagementRow[] | null
+  engagement: EngagementRow[] | null,
+  engagementTotals: EngagementTotals | null = null
 ): RangeSummary {
   let sent = 0
   let delivered = 0
@@ -192,13 +239,18 @@ export function summarizeRange(
     complaints += row.complaint
   }
 
-  let opens = 0
-  let clicks = 0
+  let uniqueOpens = 0
+  let uniqueClicks = 0
   let unsubscribes = 0
-  if (engagement) {
+  const hasEngagement = engagementTotals !== null || engagement !== null
+  if (engagementTotals) {
+    uniqueOpens = engagementTotals.unique_opens
+    uniqueClicks = engagementTotals.unique_clicks
+    unsubscribes = engagementTotals.unsubscribes
+  } else if (engagement) {
     for (const row of engagement) {
-      opens += row.opens
-      clicks += row.clicks
+      uniqueOpens += row.unique_opens
+      uniqueClicks += row.unique_clicks
       unsubscribes += row.unsubscribes
     }
   }
@@ -210,9 +262,9 @@ export function summarizeRange(
     complaints,
     bounceRate: rate(bounced, sent),
     complaintRate: rate(complaints, sent),
-    openRate: engagement ? rate(opens, delivered) : null,
-    clickRate: engagement ? rate(clicks, delivered) : null,
-    unsubscribeRate: engagement ? rate(unsubscribes, delivered) : null,
+    openRate: hasEngagement ? rate(uniqueOpens, delivered) : null,
+    clickRate: hasEngagement ? rate(uniqueClicks, delivered) : null,
+    unsubscribeRate: hasEngagement ? rate(unsubscribes, delivered) : null,
   }
 }
 
@@ -274,8 +326,15 @@ export function queuedSeriesPerDay(
   return eachDay(from, to).map((day) => ({
     day,
     label: shortDayLabel(day),
-    value: queued,
+    value: day === to ? queued : 0,
   }))
+}
+
+export function sendQueueDepth(
+  queues: ReadonlyArray<DashboardQueueCounts>
+): number {
+  const sendQueue = queues.find((queue) => queue.queue === "send-email")
+  return sendQueue ? sendQueue.waiting + sendQueue.delayed : 0
 }
 
 export function chartAxis(maxValue: number): { max: number; mid: number } {
@@ -355,6 +414,33 @@ export function targetTone(
   return "err"
 }
 
+const ALERT_HEADLINE_MAX_CHARS = 140
+
+function cleanAlertText(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null
+  }
+  const firstLine = value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find(Boolean)
+  if (!firstLine) {
+    return null
+  }
+  if (firstLine.length <= ALERT_HEADLINE_MAX_CHARS) {
+    return firstLine
+  }
+  return `${firstLine.slice(0, ALERT_HEADLINE_MAX_CHARS - 1).trimEnd()}…`
+}
+
+function humanizeSlug(value: string): string {
+  const words = value.replaceAll("_", " ").replaceAll(".", " ").trim()
+  if (!words) {
+    return ""
+  }
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 export function alertHeadline(
   alert: Pick<AlertJson, "type" | "payload">
 ): string {
@@ -362,17 +448,53 @@ export function alertHeadline(
   if (payload && typeof payload === "object" && !Array.isArray(payload)) {
     const record = payload as Record<string, unknown>
     for (const key of ["reason", "message", "summary"]) {
-      const value = record[key]
-      if (typeof value === "string" && value.trim()) {
-        return value.trim()
+      const text = cleanAlertText(record[key])
+      if (text) {
+        return text
+      }
+    }
+    const detail =
+      cleanAlertText(record.last_error) ?? cleanAlertText(record.error_message)
+    if (alert.type === "integration_down") {
+      const integration = cleanAlertText(record.integration)
+      const label = integration
+        ? (EXTRA_COPY[integration]?.name ?? humanizeSlug(integration))
+        : "Integration"
+      return detail ? `${label}: ${detail}` : `${label} down`
+    }
+    if (alert.type === "queue_job_failed") {
+      const job =
+        cleanAlertText(record.job_name) ?? cleanAlertText(record.queue)
+      if (job && detail) {
+        return cleanAlertText(`${job}: ${detail}`) ?? detail
+      }
+    }
+    if (detail) {
+      return detail
+    }
+    if (alert.type === "dns_check_failed") {
+      const domainName = cleanAlertText(record.domain_name)
+      if (domainName) {
+        return `DNS check failed for ${domainName}`
+      }
+    }
+    if (alert.type === "queue_stale" || alert.type === "queue_depth") {
+      const queue = cleanAlertText(record.queue)
+      if (queue) {
+        return alert.type === "queue_stale"
+          ? `Queue ${queue} is stale`
+          : `Queue ${queue} depth high`
+      }
+    }
+    if (alert.type === "no_route") {
+      const emailType = cleanAlertText(record.email_type)
+      if (emailType) {
+        return `No active route for ${emailType.replaceAll("_", " ")}`
       }
     }
   }
-  const words = alert.type.replaceAll("_", " ").replaceAll(".", " ").trim()
-  if (!words) {
-    return "Alert"
-  }
-  return words.charAt(0).toUpperCase() + words.slice(1)
+  const words = humanizeSlug(alert.type)
+  return words || "Alert"
 }
 
 function sendWhen(send: SendJson): number {
@@ -470,7 +592,13 @@ function viewFor(
           ? "Failed"
           : "No check"
   const tone: IntegrationTone =
-    status === "healthy" ? "ok" : status === "unknown" ? "neutral" : "err"
+    status === "healthy"
+      ? "ok"
+      : status === "degraded"
+        ? "warn"
+        : status === "unknown"
+          ? "neutral"
+          : "err"
   let detail = fallback
   if (status !== "healthy" && status !== "unknown") {
     detail =
@@ -488,7 +616,13 @@ function firstAlert(
   return alerts.find((alert) => pattern.test(alert.type))
 }
 
-const KNOWN_KEYS = new Set(["optizmo", "google_postmaster", "snds"])
+const KNOWN_KEYS = new Set([
+  "ses",
+  "ses_webhook",
+  "optizmo",
+  "google_postmaster",
+  "snds",
+])
 
 const EXTRA_COPY: Record<string, { name: string; detail: string }> = {
   everflow: { name: "Everflow", detail: "Offer import / refresh" },
@@ -496,6 +630,10 @@ const EXTRA_COPY: Record<string, { name: string; detail: string }> = {
   arohaa_feedback: {
     name: "Arohaa feedback",
     detail: "Feedback form submission ingest",
+  },
+  digital_bulldogs: {
+    name: "Digital Bulldogs",
+    detail: "Seed list sync",
   },
 }
 
@@ -505,13 +643,18 @@ export function buildIntegrationItems(input: {
   analytics: "pending" | "ok" | "error"
   formatWhen: (iso: string) => string
 }): IntegrationView[] {
-  const sesPattern = /^ses_/
-  const webhookPattern = /webhook/
+  const sesPattern = /^ses_(?!webhook)/
+  const webhookPattern = /^ses_webhook|ses.*webhook/
   const optizmoPattern = /optizmo/
   const postmasterPattern = /postmaster|snds|provider_credentials/
 
-  const ses = statusFromAlerts(input.alerts, sesPattern)
-  const webhook = statusFromAlerts(input.alerts, webhookPattern)
+  const sesSync = statusFromKeys(input.integrations, ["ses"])
+  const ses = worse(sesSync.status, statusFromAlerts(input.alerts, sesPattern))
+  const webhookSync = statusFromKeys(input.integrations, ["ses_webhook"])
+  const webhook = worse(
+    webhookSync.status,
+    statusFromAlerts(input.alerts, webhookPattern)
+  )
   const optizmoSync = statusFromKeys(input.integrations, ["optizmo"])
   const optizmo = worse(
     optizmoSync.status,
@@ -538,7 +681,7 @@ export function buildIntegrationItems(input: {
       "Amazon SES account",
       "Sending account and reputation",
       ses,
-      null,
+      sesSync.row,
       firstAlert(input.alerts, sesPattern),
       input.formatWhen
     ),
@@ -547,7 +690,7 @@ export function buildIntegrationItems(input: {
       "SES events webhook",
       "Delivery, bounce, and complaint events",
       webhook,
-      null,
+      webhookSync.row,
       firstAlert(input.alerts, webhookPattern),
       input.formatWhen
     ),

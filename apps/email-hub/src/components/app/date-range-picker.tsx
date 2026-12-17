@@ -276,7 +276,7 @@ export function DateRangePicker({
   const [draftStart, setDraftStart] = useState<string | null>(null)
   const [draftEnd, setDraftEnd] = useState<string | null>(null)
 
-  const today = useMemo(() => todayEtIso(), [])
+  const today = todayEtIso()
   const todayDate = useMemo(() => parseIsoUtc(today), [today])
 
   const [rightMonth, setRightMonth] = useState<{ year: number; month: number }>(

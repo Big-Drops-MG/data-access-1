@@ -6,11 +6,12 @@ import {
   type KeyObject,
 } from "node:crypto"
 
-import { getPool } from "@workspace/db/client"
+import { getDb, getPool } from "@workspace/db/client"
 import { getRequestId } from "@workspace/logger"
 import {
   enqueueEventsJob,
   mapSesEventTypeToClickHouse,
+  recordIntegrationResult,
   type EventsJobData,
   type NormalizedEmailEventRecord,
 } from "@workspace/shared"
@@ -124,6 +125,7 @@ export type SesWebhookDependencies = {
   processEvent?: SesEventProcessor
   topicArn?: string
   enqueueEvents?: SesEventEnqueuer
+  recordWebhookHealthy?: () => Promise<void>
 }
 
 export class SesWebhookError extends Error {
@@ -235,6 +237,33 @@ export async function updateMessageStatus(
   }
 }
 
+const SES_WEBHOOK_HEALTH_REDIS_KEY = "bd:integration:ses_webhook:touched"
+const SES_WEBHOOK_HEALTH_TTL_SECONDS = 60
+
+async function recordSesWebhookHealthyDefault(): Promise<void> {
+  try {
+    const client = await sharedRedis()
+    const claimed = await redisCommand(client, () =>
+      client.set(
+        SES_WEBHOOK_HEALTH_REDIS_KEY,
+        "1",
+        "EX",
+        SES_WEBHOOK_HEALTH_TTL_SECONDS,
+        "NX"
+      )
+    )
+    if (claimed !== "OK") {
+      return
+    }
+    await recordIntegrationResult(getDb(), {
+      name: "ses_webhook",
+      ok: true,
+    })
+  } catch {
+    return
+  }
+}
+
 export async function handleSesWebhook(
   input: { contentType: string | null; body: string },
   dependencies: SesWebhookDependencies = {}
@@ -274,6 +303,15 @@ export async function handleSesWebhook(
   } catch (error) {
     if (error instanceof SesWebhookError) throw error
     throw new SesWebhookError("unavailable", "redis")
+  }
+
+  if (envelope.Type === "Notification") {
+    const recordHealthy =
+      dependencies.recordWebhookHealthy ??
+      (!dependencies.dedupe ? recordSesWebhookHealthyDefault : undefined)
+    if (recordHealthy) {
+      await recordHealthy().catch(() => undefined)
+    }
   }
 }
 
