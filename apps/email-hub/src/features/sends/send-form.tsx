@@ -453,11 +453,14 @@ export function SendForm({
       const values = form.getValues()
       const offerId =
         values.offer_id === ALL_OFFERS_VALUE ? null : values.offer_id
+      const customUnsub = values.custom_unsubscribe_url.trim()
       return testSendFromForm({
         template_version_id: values.template_version_id,
         offer_id: offerId,
         emails: selectedTestEmails,
         sender_id: values.sender_id || null,
+        unsubscribe_mode: values.unsubscribe_mode,
+        ...(customUnsub ? { custom_unsubscribe_url: customUnsub } : {}),
       })
     },
     onSuccess: (result) => {

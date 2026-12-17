@@ -40,6 +40,8 @@ describe("sendFormTestSend", () => {
       {
         templateVersionId: VERSION_ID,
         offerId: OFFER_ID,
+        unsubscribeMode: "custom",
+        customUnsubscribeUrl: "https://autoinsurance.quotifii.com/unsubscribe",
         emails: ["sami@bigdropsmarketing.com", "yash@bigdropsmarketing.com"],
       },
       { userId: "user-1" }
@@ -53,6 +55,8 @@ describe("sendFormTestSend", () => {
         offerId: OFFER_ID,
         email: "sami@bigdropsmarketing.com",
         persistRecipient: false,
+        unsubscribeMode: "custom",
+        customUnsubscribeUrl: "https://autoinsurance.quotifii.com/unsubscribe",
         mergeData: expect.objectContaining({ first_name: "Maria" }),
       }),
       { userId: "user-1" }

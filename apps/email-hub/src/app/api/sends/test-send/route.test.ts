@@ -68,8 +68,30 @@ describe("POST /api/sends/test-send", () => {
         templateVersionId: VERSION_ID,
         offerId: null,
         senderId: null,
+        unsubscribeMode: undefined,
+        customUnsubscribeUrl: null,
         emails: ["sami@bigdropsmarketing.com"],
       },
+      expect.objectContaining({ userId: "user-1" })
+    )
+  })
+
+  it("forwards custom unsubscribe settings from the form", async () => {
+    const response = await POST(
+      post({
+        template_version_id: VERSION_ID,
+        unsubscribe_mode: "custom",
+        custom_unsubscribe_url:
+          "https://autoinsurance.quotifii.com/unsubscribe",
+        emails: ["sami@bigdropsmarketing.com"],
+      })
+    )
+    expect(response.status).toBe(202)
+    expect(sendFormTestSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        unsubscribeMode: "custom",
+        customUnsubscribeUrl: "https://autoinsurance.quotifii.com/unsubscribe",
+      }),
       expect.objectContaining({ userId: "user-1" })
     )
   })

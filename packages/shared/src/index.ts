@@ -85,6 +85,13 @@ export {
   type MessageEnvironment,
 } from "./compliance-tags.js"
 export {
+  encodeMessageUnsubscribeOverrides,
+  extractMessageUnsubscribeOverrides,
+  MESSAGE_CUSTOM_UNSUBSCRIBE_URL_KEY,
+  MESSAGE_UNSUBSCRIBE_MODE_KEY,
+  type MessageUnsubscribeOverrides,
+} from "./message-unsubscribe-overrides.js"
+export {
   isSendTestRecipientEmail,
   SEND_TEST_RECIPIENT_EMAILS,
   type SendTestRecipientEmail,

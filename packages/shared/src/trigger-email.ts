@@ -9,6 +9,7 @@ import {
 import type {
   EmailRoute,
   Message,
+  OfferUnsubscribeMode,
   Recipient,
   Sender,
   TemplateVersion,
@@ -30,6 +31,7 @@ import {
 } from "./compliance-tags.js"
 import { hashEmail, normaliseEmail } from "./email.js"
 import { AppError } from "./errors.js"
+import { encodeMessageUnsubscribeOverrides } from "./message-unsubscribe-overrides.js"
 import { isUniqueViolation } from "./postgres-errors.js"
 import { emailSchema } from "./schemas.js"
 import { insertSkippedSendCheckMessage, runSendChecks } from "./send-checks.js"
@@ -56,6 +58,9 @@ export type TriggerEmailInput = {
   templateVersionId?: string | null
   sendId?: string | null
   senderId?: string | null
+  /** When set (e.g. Test Send Now), stored on the message for the worker. */
+  unsubscribeMode?: OfferUnsubscribeMode | null
+  customUnsubscribeUrl?: string | null
 }
 
 export type ResolvedRouteAssets = {
@@ -616,10 +621,16 @@ export async function triggerEmail(
       tx,
       selected.templateVersion.templateId
     )
-    const mergeDataForSend = fillMissingComplianceMergeData(
-      { ...assetMergeData, ...mergeData },
-      requiredMergeTagNames(selected.templateVersion.mergeTags),
-      fromSender.postalAddress
+    const mergeDataForSend = encodeMessageUnsubscribeOverrides(
+      fillMissingComplianceMergeData(
+        { ...assetMergeData, ...mergeData },
+        requiredMergeTagNames(selected.templateVersion.mergeTags),
+        fromSender.postalAddress
+      ),
+      {
+        unsubscribeMode: input.unsubscribeMode ?? undefined,
+        customUnsubscribeUrl: input.customUnsubscribeUrl,
+      }
     )
     assertMergeDataHasRequiredTags(
       mergeDataForSend,

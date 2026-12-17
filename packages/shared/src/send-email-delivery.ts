@@ -17,6 +17,7 @@ import { and, eq, inArray, sql } from "drizzle-orm"
 
 import { closeAlert, openAlert, type CloseAlertResult } from "./alerts.js"
 import type { MessageEnvironment } from "./compliance-tags.js"
+import { extractMessageUnsubscribeOverrides } from "./message-unsubscribe-overrides.js"
 import { runSendChecks, type SendCheckSkipReason } from "./send-checks.js"
 import type { MergeData, TriggerEmailType } from "./trigger-email.js"
 
@@ -161,6 +162,16 @@ export async function loadQueuedSend(
     customUnsubscribeUrl = sendRows[0]?.customUnsubscribeUrl ?? null
   }
 
+  const { mergeData, overrides } = extractMessageUnsubscribeOverrides(
+    readMergeData(row.mergeData)
+  )
+  if (overrides.unsubscribeMode) {
+    offerUnsubscribeMode = overrides.unsubscribeMode
+  }
+  if (overrides.customUnsubscribeUrl) {
+    customUnsubscribeUrl = overrides.customUnsubscribeUrl
+  }
+
   const context: QueuedSendContext = {
     messageId: row.id,
     sendId: row.sendId,
@@ -176,7 +187,7 @@ export async function loadQueuedSend(
     fromName: from.fromName,
     fromEmail: from.fromEmail,
     replyTo: from.replyTo,
-    mergeData: readMergeData(row.mergeData),
+    mergeData,
     postalAddress: readPostalAddress(from.postalAddress),
     environment: row.environment,
     ...(unsubscribeUrl ? { unsubscribeUrl } : {}),
