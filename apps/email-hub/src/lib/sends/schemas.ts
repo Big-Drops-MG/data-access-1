@@ -258,6 +258,8 @@ export const sendFormTestSendBodySchema = z
     template_version_id: uuidSchema,
     offer_id: uuidSchema.nullable().optional(),
     sender_id: uuidSchema.nullable().optional(),
+    unsubscribe_mode: sendUnsubscribeModeSchema.optional(),
+    custom_unsubscribe_url: sendCustomUnsubscribeUrlSchema.optional(),
     emails: z.array(emailSchema).min(1).max(20),
   })
   .strict()

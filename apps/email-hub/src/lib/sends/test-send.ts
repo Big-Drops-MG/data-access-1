@@ -19,6 +19,8 @@ export type SendFormTestSendInput = {
   templateVersionId: string
   offerId: string | null
   senderId?: string | null
+  unsubscribeMode?: "optizmo" | "custom"
+  customUnsubscribeUrl?: string | null
   emails: string[]
 }
 
@@ -94,6 +96,8 @@ export async function sendFormTestSend(
         versionId: version.id,
         offerId: input.offerId,
         senderId: input.senderId ?? null,
+        unsubscribeMode: input.unsubscribeMode,
+        customUnsubscribeUrl: input.customUnsubscribeUrl ?? null,
         mergeData,
         email,
         persistRecipient: false,

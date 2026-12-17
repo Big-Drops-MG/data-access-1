@@ -23,6 +23,8 @@ export type TestSendTemplateInput = {
   versionId: string
   offerId: string | null
   senderId?: string | null
+  unsubscribeMode?: "optizmo" | "custom"
+  customUnsubscribeUrl?: string | null
   idempotencyKey?: string
   mergeData?: MergeData
   email: string
@@ -104,6 +106,12 @@ export async function sendTemplateTest(
       environment: "test",
       templateVersionId: row.versionId,
       ...(input.senderId ? { senderId: input.senderId } : {}),
+      ...(input.unsubscribeMode
+        ? { unsubscribeMode: input.unsubscribeMode }
+        : {}),
+      ...(input.customUnsubscribeUrl
+        ? { customUnsubscribeUrl: input.customUnsubscribeUrl }
+        : {}),
     },
     {
       enqueueSendEmail: createEnqueueSendEmail(getSendEmailQueue()),

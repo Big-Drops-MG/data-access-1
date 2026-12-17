@@ -228,6 +228,64 @@ describe("loadQueuedSend", () => {
     )
   })
 
+  it("loads message merge_data unsubscribe overrides when send is absent", async () => {
+    const withOffer = {
+      ...queuedMessage,
+      offerId: "0192f6c0-7a3e-7c1e-8d2b-3f6a5b8c1d49",
+      sendId: null,
+      mergeData: {
+        first_name: "Ada",
+        __eh_unsubscribe_mode: "custom",
+        __eh_custom_unsubscribe_url:
+          "https://autoinsurance.quotifii.com/unsubscribe",
+      },
+    }
+    const db = fakeDb([
+      { value: [withOffer] },
+      { value: [recipient] },
+      {
+        value: [
+          {
+            subject: "Hello",
+            bodySource: "<p>Hi</p>",
+            categoryId: context.categoryId,
+          },
+        ],
+      },
+      {
+        value: [
+          {
+            fromName: "Hub",
+            fromEmail: "news@example.com",
+            replyTo: null,
+            postalAddress: "100 Factory Street",
+          },
+        ],
+      },
+      {
+        value: [
+          {
+            unsubscribeUrl: "https://optizmo.example/unsub",
+            unsubscribeMode: "optizmo",
+            optizmoOneClick: true,
+          },
+        ],
+      },
+    ])
+    await expect(loadQueuedSend(db as never, messageId)).resolves.toMatchObject(
+      {
+        state: "queued",
+        context: {
+          offerUnsubscribeMode: "custom",
+          customUnsubscribeUrl:
+            "https://autoinsurance.quotifii.com/unsubscribe",
+          mergeData: { first_name: "Ada" },
+          unsubscribeUrl: "https://optizmo.example/unsub",
+        },
+      }
+    )
+  })
+
   it("loads send unsubscribe mode, custom unsubscribe url, and custom headers", async () => {
     const withSend = {
       ...queuedMessage,

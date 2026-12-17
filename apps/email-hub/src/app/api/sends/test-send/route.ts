@@ -22,6 +22,8 @@ async function handlePost(request: Request): Promise<Response> {
       templateVersionId: body.template_version_id,
       offerId: body.offer_id ?? null,
       senderId: body.sender_id ?? null,
+      unsubscribeMode: body.unsubscribe_mode,
+      customUnsubscribeUrl: body.custom_unsubscribe_url ?? null,
       emails: body.emails,
     },
     {

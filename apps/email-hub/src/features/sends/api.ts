@@ -157,6 +157,8 @@ export function testSendFromForm(input: {
   template_version_id: string
   offer_id?: string | null
   sender_id?: string | null
+  unsubscribe_mode?: "optizmo" | "custom"
+  custom_unsubscribe_url?: string | null
   emails: string[]
 }): Promise<SendFormTestSendResult> {
   return apiJson<SendFormTestSendResult>(
@@ -165,6 +167,12 @@ export function testSendFromForm(input: {
       template_version_id: input.template_version_id,
       ...(input.offer_id ? { offer_id: input.offer_id } : {}),
       ...(input.sender_id ? { sender_id: input.sender_id } : {}),
+      ...(input.unsubscribe_mode
+        ? { unsubscribe_mode: input.unsubscribe_mode }
+        : {}),
+      ...(input.custom_unsubscribe_url
+        ? { custom_unsubscribe_url: input.custom_unsubscribe_url }
+        : {}),
       emails: input.emails,
     })
   )
