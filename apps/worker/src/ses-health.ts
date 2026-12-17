@@ -15,7 +15,6 @@ import {
   SES_REPUTATION_NAMESPACE,
   SES_REPUTATION_PERIOD_SECONDS,
   SES_REPUTATION_STATISTIC,
-  SES_REPUTATION_UNIT,
   SES_SENDING_SAFETY_REDIS_KEY,
   classifyAwsFailure,
   closeAlert,
@@ -146,7 +145,6 @@ export async function readReputationMetric(
       EndTime: window.end,
       Period: SES_REPUTATION_PERIOD_SECONDS,
       Statistics: [SES_REPUTATION_STATISTIC],
-      Unit: SES_REPUTATION_UNIT,
     }),
     signal
   )
@@ -325,15 +323,25 @@ async function applyPlan(
     }
   }
 
-  const healthCheckFailed = plan.alerts.some(
+  const openedFailure = plan.alerts.find(
     (intent) =>
       intent.action === "open" &&
-      intent.type === SES_HEALTH_ALERTS.healthCheckFailed.type
+      (intent.type === SES_HEALTH_ALERTS.healthCheckFailed.type ||
+        intent.type === SES_HEALTH_ALERTS.sendingDisabled.type ||
+        intent.type === SES_HEALTH_ALERTS.enforcementRestricted.type)
   )
+  const sesError =
+    openedFailure?.type === SES_HEALTH_ALERTS.sendingDisabled.type
+      ? "SES account sending is disabled"
+      : openedFailure?.type === SES_HEALTH_ALERTS.enforcementRestricted.type
+        ? "SES account enforcement is restricted"
+        : openedFailure
+          ? "SES health check failed"
+          : null
   await recordIntegrationResult(deps.db, {
     name: "ses",
-    ok: !healthCheckFailed,
-    error: healthCheckFailed ? "SES health check failed" : null,
+    ok: openedFailure === undefined,
+    error: sesError,
     now,
   })
 

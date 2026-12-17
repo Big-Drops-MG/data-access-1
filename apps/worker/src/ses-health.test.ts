@@ -110,7 +110,9 @@ function points(
   percent: number,
   at = new Date("2026-11-18T11:45:00.000Z")
 ): MetricResult {
-  return { Datapoints: [{ Timestamp: at, Average: percent, Unit: "Percent" }] }
+  return {
+    Datapoints: [{ Timestamp: at, Average: percent / 100, Unit: "None" }],
+  }
 }
 
 function clients(input: {
@@ -199,13 +201,13 @@ describe("ses-health AWS reads", () => {
           Datapoints: [
             {
               Timestamp: new Date("2026-11-17T12:00:00.000Z"),
-              Average: 9,
-              Unit: "Percent",
+              Average: 0.09,
+              Unit: "None",
             },
             {
               Timestamp: new Date("2026-11-18T11:45:00.000Z"),
-              Average: 1.25,
-              Unit: "Percent",
+              Average: 0.0125,
+              Unit: "None",
             },
           ],
         },
@@ -224,8 +226,8 @@ describe("ses-health AWS reads", () => {
         Namespace: "AWS/SES",
         Period: 900,
         Statistics: ["Average"],
-        Unit: "Percent",
       })
+      expect(command.input.Unit).toBeUndefined()
       expect(command.input.Dimensions).toBeUndefined()
       expect(command.input.StartTime).toEqual(window.start)
       expect(command.input.EndTime).toEqual(window.end)
@@ -340,13 +342,30 @@ describe("ses-health decisions", () => {
     })
     expect(disabled.result.reasons).toContain("sending_disabled")
     expect(disabled.pauseSendEmail).toHaveBeenCalledOnce()
+    expect(recordIntegrationResult).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        name: "ses",
+        ok: false,
+        error: "SES account sending is disabled",
+      })
+    )
 
+    recordIntegrationResult.mockClear()
     const shutdown = await run({
       account: { ...healthyAccount(), EnforcementStatus: "SHUTDOWN" },
     })
     expect(shutdown.result.reasons).toContain("enforcement_restricted")
     expect(shutdown.pauseSendEmail).toHaveBeenCalledOnce()
     expect(shutdown.resumeSendEmail).not.toHaveBeenCalled()
+    expect(recordIntegrationResult).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        name: "ses",
+        ok: false,
+        error: "SES account enforcement is restricted",
+      })
+    )
   })
 
   it("does not pause or invent zeros when quota or datapoints are missing", async () => {
@@ -354,7 +373,7 @@ describe("ses-health decisions", () => {
       account: {
         SendingEnabled: true,
         EnforcementStatus: "HEALTHY",
-        SendQuota: { SentLast24Hours: 1 },
+        SendQuota: { SentLast24Hours: 150 },
       },
       bounce: { Datapoints: [] },
       complaint: { Datapoints: [] },

@@ -2,14 +2,16 @@ import type { AlertSeverity } from "./alerts.js"
 
 /**
  * SES reputation metrics are gauges. Each CloudWatch point is already the
- * account's rolling bounce or complaint percentage, not a count. The latest
- * point in the 24 hour window is the current rate. Summing percentages
- * double-counts, and averaging them is not volume-weighted, so an older
- * healthy point would hide a current breach.
+ * account's rolling bounce or complaint rate, not a count. The latest point in
+ * the 24 hour window is the current rate. Summing rates double-counts, and
+ * averaging them is not volume-weighted, so an older healthy point would hide
+ * a current breach.
  *
- * CloudWatch's Percent unit is already a percentage: 2 means 2%, and 0.05
- * means 0.05%. Points with any other unit are ignored. If none remain, the
- * reading is invalid rather than zero.
+ * AWS SES publishes Reputation.BounceRate and Reputation.ComplaintRate as
+ * decimal ratios in [0, 1] with CloudWatch unit "None" (for example, 0.02 is
+ * 2%, and 0.0005 is 0.05%), which are scaled by 100 into percentages. Points
+ * explicitly marked "Percent" are accepted in [0, 100]. Points with any other
+ * unit or out-of-range value are rejected as invalid rather than zero.
  *
  * Recovery is not automatic. Alerts close only when a later check reads a
  * real value on the safe side of that alert's threshold. Missing points,
@@ -23,7 +25,8 @@ export const SES_REPUTATION_WINDOW_MS = 24 * 60 * 60 * 1000
 export const SES_REPUTATION_NAMESPACE = "AWS/SES"
 export const SES_REPUTATION_PERIOD_SECONDS = 900
 export const SES_REPUTATION_STATISTIC = "Average"
-export const SES_REPUTATION_UNIT = "Percent"
+export const SES_REPUTATION_UNIT = "None"
+export const SES_REPUTATION_MIN_SENDS_FOR_ALERT = 100
 export const SES_HEALTH_AWS_TIMEOUT_MS = 8_000
 export const SES_HEALTH_LOCK_TTL_MS = 60_000
 export const SES_HEALTH_LOCK_REDIS_KEY = "bd:ses-health:lock"
@@ -180,7 +183,7 @@ export function sesReputationWindow(now: Date): { start: Date; end: Date } {
 export function latestReputationPercent(
   datapoints: readonly ReputationDatapoint[]
 ): ReputationReading {
-  const usable: { timestampMs: number; average: number }[] = []
+  const usable: { timestampMs: number; percent: number }[] = []
   let sawInvalidUnit = false
 
   for (const point of datapoints) {
@@ -191,11 +194,24 @@ export function latestReputationPercent(
     ) {
       continue
     }
-    if (point.unit != null && point.unit !== SES_REPUTATION_UNIT) {
+    let percent: number
+    if (point.unit == null || point.unit === SES_REPUTATION_UNIT) {
+      if (point.average < 0 || point.average > 1) {
+        sawInvalidUnit = true
+        continue
+      }
+      percent = point.average * 100
+    } else if (point.unit === "Percent") {
+      if (point.average < 0 || point.average > 100) {
+        sawInvalidUnit = true
+        continue
+      }
+      percent = point.average
+    } else {
       sawInvalidUnit = true
       continue
     }
-    usable.push({ timestampMs: point.timestampMs, average: point.average })
+    usable.push({ timestampMs: point.timestampMs, percent })
   }
 
   if (usable.length === 0) {
@@ -210,7 +226,7 @@ export function latestReputationPercent(
 
   return {
     kind: "rate",
-    percent: latest.average,
+    percent: latest.percent,
     samples: usable.length,
     latestAt: new Date(latest.timestampMs).toISOString(),
   }
@@ -400,7 +416,14 @@ export function evaluateSesHealth(input: {
     checkedAt
   )
   pushAccountAlerts(alerts, input.account, enforcement, checkedAt)
-  pushReputationAvailability(alerts, input.bounce, input.complaint, checkedAt)
+  pushReputationAvailability(
+    alerts,
+    input.bounce,
+    input.complaint,
+    input.account,
+    input.previousReasons,
+    checkedAt
+  )
   pushSendRateAlert(
     alerts,
     input.configuredSendRate,
@@ -570,6 +593,8 @@ function pushReputationAvailability(
   alerts: SesAlertIntent[],
   bounce: MetricObservation,
   complaint: MetricObservation,
+  account: SesAccountSnapshot,
+  previousReasons: readonly SesPauseReason[],
   checkedAt: string
 ): void {
   if (bounce.status === "error" || complaint.status === "error") {
@@ -578,6 +603,19 @@ function pushReputationAvailability(
   const bounceState = readingState(bounce.reading)
   const complaintState = readingState(complaint.reading)
   if (bounceState === "rate" && complaintState === "rate") {
+    alerts.push(closeAlert(SES_HEALTH_ALERTS.reputationUnavailable))
+    return
+  }
+  const hasInvalid = bounceState === "invalid" || complaintState === "invalid"
+  const hasReputationPause =
+    previousReasons.includes("bounce_critical") ||
+    previousReasons.includes("complaint_critical")
+  const expectDatapoints =
+    hasInvalid ||
+    hasReputationPause ||
+    account.sentLast24Hours === null ||
+    account.sentLast24Hours >= SES_REPUTATION_MIN_SENDS_FOR_ALERT
+  if (!expectDatapoints) {
     alerts.push(closeAlert(SES_HEALTH_ALERTS.reputationUnavailable))
     return
   }

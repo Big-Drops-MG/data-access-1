@@ -1,4 +1,4 @@
-import { asc, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { Queue } from "bullmq"
 
 import {
@@ -80,6 +80,7 @@ export type DashboardSummary = {
   queues: DashboardQueueCounts[]
   open_alert_count: number
   open_alerts: AlertJson[]
+  integration_alerts: AlertJson[]
   recent_sends: SendJson[]
   upcoming_sends: SendJson[]
   email_routes: DashboardEmailRoute[]
@@ -96,6 +97,7 @@ export type DashboardDeps = {
   getQueueCounts?: () => Promise<DashboardQueueCounts[]>
   loadEmailRoutes?: (db: Db) => Promise<DashboardEmailRoute[]>
   loadIntegrations?: (db: Db) => Promise<DashboardIntegration[]>
+  loadIntegrationAlerts?: (db: Db) => Promise<AlertJson[]>
   loadSendCounts?: (
     db: Db,
     sendIds: string[]
@@ -236,6 +238,24 @@ async function loadOpenAlerts(
   return rows.map(serializeAlert)
 }
 
+export async function loadOpenIntegrationAlerts(db: Db): Promise<AlertJson[]> {
+  const rows = await db
+    .select()
+    .from(alert)
+    .where(
+      and(
+        eq(alert.status, "open"),
+        sql`(${alert.type} like 'ses%' or ${alert.type} like '%optizmo%' or ${alert.type} like '%postmaster%' or ${alert.type} like '%snds%' or ${alert.type} like '%provider_credentials%' or ${alert.type} = 'integration_down')`
+      )
+    )
+    .orderBy(
+      sql`case ${alert.severity} when 'critical' then 0 when 'warning' then 1 else 2 end`,
+      desc(alert.lastTriggeredAt),
+      desc(alert.id)
+    )
+  return rows.map(serializeAlert)
+}
+
 async function loadUpcomingSends(
   db: Db,
   limit = DASHBOARD_SENDS_LIMIT
@@ -355,6 +375,8 @@ export async function getDashboardSummary(
   const getQueueCounts = deps.getQueueCounts ?? loadQueueCounts
   const loadEmailRoutes = deps.loadEmailRoutes ?? loadDashboardEmailRoutes
   const loadIntegrations = deps.loadIntegrations ?? loadDashboardIntegrations
+  const loadIntegrationAlerts =
+    deps.loadIntegrationAlerts ?? loadOpenIntegrationAlerts
   const loadSendCounts = deps.loadSendCounts ?? loadCountsBySendIds
 
   const [
@@ -366,6 +388,7 @@ export async function getDashboardSummary(
     emailRoutes,
     integrations,
     openAlertCount,
+    integrationAlerts,
   ] = await Promise.all([
     loadTodayKpisBestEffort(day, runClickHouse),
     loadQueueCountsBestEffort(getQueueCounts),
@@ -375,6 +398,7 @@ export async function getDashboardSummary(
     loadEmailRoutes(db),
     loadIntegrations(db),
     loadOpenAlertCount(db),
+    loadIntegrationAlerts(db),
   ])
 
   const sendIds = [
@@ -397,6 +421,7 @@ export async function getDashboardSummary(
     queues,
     open_alert_count: openAlertCount,
     open_alerts: openAlerts,
+    integration_alerts: integrationAlerts,
     recent_sends: recentSendRows.map(serializeWithCounts),
     upcoming_sends: upcomingSendRows.map(serializeWithCounts),
     email_routes: emailRoutes,
