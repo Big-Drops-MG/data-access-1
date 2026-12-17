@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const consumeUnsubscribeRateLimitFromEnv = vi.hoisted(() => vi.fn())
 const applyUnsubscribe = vi.hoisted(() => vi.fn())
+const applyOfferUnsubscribe = vi.hoisted(() => vi.fn())
+const matchUnsubscribeEmail = vi.hoisted(() => vi.fn())
 const getDb = vi.hoisted(() => vi.fn())
 const loadServerEnv = vi.hoisted(() => vi.fn())
 const verifyUnsubscribeToken = vi.hoisted(() => vi.fn())
@@ -15,6 +17,8 @@ vi.mock("@workspace/shared", async (importOriginal) => {
   return {
     ...actual,
     applyUnsubscribe,
+    applyOfferUnsubscribe,
+    matchUnsubscribeEmail,
     loadServerEnv,
     verifyUnsubscribeToken,
   }
@@ -49,6 +53,16 @@ describe("POST /api/u/[token]", () => {
       recipientId: "01900000-0000-7000-8000-000000000047",
       categoryIds: ["01900000-0000-7000-8000-000000000048"],
     })
+    applyOfferUnsubscribe.mockReset()
+    applyOfferUnsubscribe.mockResolvedValue({
+      status: "applied",
+      recipientId: "01900000-0000-7000-8000-000000000047",
+      offerId: "01900000-0000-7000-8000-000000000050",
+      suppressionEntryId: "01900000-0000-7000-8000-000000000051",
+      created: true,
+    })
+    matchUnsubscribeEmail.mockReset()
+    matchUnsubscribeEmail.mockResolvedValue("skipped")
     getDb.mockReset()
     getDb.mockReturnValue({})
     loadServerEnv.mockReset()
@@ -131,5 +145,40 @@ describe("POST /api/u/[token]", () => {
     expect(response.status).toBe(200)
     await expect(response.json()).resolves.toEqual({ ok: true })
     expect(applyUnsubscribe).not.toHaveBeenCalled()
+  })
+
+  it("accepts landing-page { email } bodies when the address matches the token", async () => {
+    matchUnsubscribeEmail.mockResolvedValue("match")
+    verifyUnsubscribeToken.mockReturnValue({
+      status: "valid",
+      version: "v2",
+      recipientId: "01900000-0000-7000-8000-000000000047",
+      offerId: "01900000-0000-7000-8000-000000000050",
+      sendId: null,
+      issuedAt: new Date("2026-11-05T12:00:00.000Z"),
+    })
+    const response = await POST(
+      post(JSON.stringify({ email: "user@example.com" })),
+      { params: Promise.resolve({ token: TOKEN }) }
+    )
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toEqual({ ok: true, scope: "offer" })
+    expect(matchUnsubscribeEmail).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ version: "v2" }),
+      "user@example.com"
+    )
+    expect(applyOfferUnsubscribe).toHaveBeenCalled()
+  })
+
+  it("rejects landing-page email that does not match the token recipient", async () => {
+    matchUnsubscribeEmail.mockResolvedValue("mismatch")
+    const response = await POST(
+      post(JSON.stringify({ email: "other@example.com" })),
+      { params: Promise.resolve({ token: TOKEN }) }
+    )
+    expect(response.status).toBe(400)
+    expect(applyUnsubscribe).not.toHaveBeenCalled()
+    expect(applyOfferUnsubscribe).not.toHaveBeenCalled()
   })
 })

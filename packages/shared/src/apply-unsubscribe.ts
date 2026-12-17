@@ -12,10 +12,15 @@ import type { Database, DatabaseTransaction } from "@workspace/db/client"
 import { and, eq, inArray, isNull } from "drizzle-orm"
 
 import { writeAudit } from "./audit.js"
+import { hashEmail } from "./email.js"
+import type { UnsubscribeTokenVerification } from "./unsubscribe-token.js"
 
 type ApplyDb = Database | DatabaseTransaction
 
 export type ApplyUnsubscribeScope = "category" | "all"
+
+export type UnsubscribeEmailMatch =
+  "match" | "mismatch" | "not_found" | "skipped"
 
 export type ApplyUnsubscribeInput = {
   messageId: string
@@ -45,6 +50,38 @@ export type ApplyOfferUnsubscribeResult =
       created: boolean
     }
   | { status: "not_found" }
+
+/**
+ * When a landing page posts `{ email }` with a signed token, confirm the
+ * address matches the recipient bound to that token (by email hash).
+ * One-click / Hub confirm flows omit email → `skipped`.
+ */
+export async function matchUnsubscribeEmail(
+  db: ApplyDb,
+  verification: Extract<UnsubscribeTokenVerification, { status: "valid" }>,
+  email: string | undefined
+): Promise<UnsubscribeEmailMatch> {
+  const trimmed = email?.trim() ?? ""
+  if (trimmed === "") {
+    return "skipped"
+  }
+
+  const expectedHash =
+    verification.version === "v2"
+      ? (
+          await db
+            .select({ emailHash: recipient.emailHash })
+            .from(recipient)
+            .where(eq(recipient.id, verification.recipientId))
+            .limit(1)
+        )[0]?.emailHash
+      : (await loadMessageRecipient(db, verification.messageId))?.emailHash
+
+  if (!expectedHash) {
+    return "not_found"
+  }
+  return expectedHash === hashEmail(trimmed) ? "match" : "mismatch"
+}
 
 /**
  * Offer-scoped custom opt-out: creates (or reuses idempotently) an active
@@ -340,6 +377,7 @@ export function parseUnsubscribeRequestBody(raw: string): {
   scope: ApplyUnsubscribeScope
   categoryKeys?: string[]
   oneClick: boolean
+  email?: string
 } {
   const trimmed = raw.trim()
   if (
@@ -371,16 +409,28 @@ export function parseUnsubscribeRequestBody(raw: string): {
   const record = parsed as Record<string, unknown>
   const keys = Object.keys(record)
   for (const key of keys) {
-    if (key !== "categories" && key !== "scope") {
+    if (key !== "categories" && key !== "scope" && key !== "email") {
       throw new Error("unknown_field")
     }
+  }
+
+  let email: string | undefined
+  if (record.email !== undefined) {
+    if (typeof record.email !== "string" || record.email.trim() === "") {
+      throw new Error("invalid_body")
+    }
+    email = record.email.trim()
   }
 
   if (record.scope === "all") {
     if (record.categories !== undefined) {
       throw new Error("invalid_body")
     }
-    return { scope: "all", oneClick: false }
+    return {
+      scope: "all",
+      oneClick: false,
+      ...(email ? { email } : {}),
+    }
   }
 
   if (Array.isArray(record.categories)) {
@@ -391,11 +441,20 @@ export function parseUnsubscribeRequestBody(raw: string): {
     if (categoryKeys.length === 0) {
       throw new Error("invalid_body")
     }
-    return { scope: "category", categoryKeys, oneClick: false }
+    return {
+      scope: "category",
+      categoryKeys,
+      oneClick: false,
+      ...(email ? { email } : {}),
+    }
   }
 
-  if (keys.length === 0) {
-    return { scope: "category", oneClick: false }
+  if (keys.length === 0 || (keys.length === 1 && email)) {
+    return {
+      scope: "category",
+      oneClick: false,
+      ...(email ? { email } : {}),
+    }
   }
 
   throw new Error("invalid_body")

@@ -3,11 +3,13 @@ import { createHmac } from "node:crypto"
 import { describe, expect, it } from "vitest"
 
 import {
+  attachUnsubscribeTokenToUrl,
   buildOfferUnsubscribeUrl,
   buildUnsubscribeUrl,
   signOfferUnsubscribeToken,
   signUnsubscribeToken,
   UNSUBSCRIBE_TOKEN_MAX_AGE_MS,
+  unsubscribeTokenFromHubUrl,
   verifyUnsubscribeToken,
 } from "./unsubscribe-token.js"
 
@@ -18,6 +20,58 @@ const NOW = new Date("2026-11-05T12:00:00.000Z")
 const RECIPIENT_ID = "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d11"
 const OFFER_ID = "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d22"
 const SEND_ID = "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d33"
+
+describe("landing page unsubscribe URLs", () => {
+  it("appends token as a query param or replaces {token}", () => {
+    const token = signOfferUnsubscribeToken(
+      SECRET,
+      { recipientId: RECIPIENT_ID, offerId: OFFER_ID, sendId: null },
+      { now: NOW }
+    )
+    expect(
+      attachUnsubscribeTokenToUrl(
+        "https://autoinsurance.quotifii.com/unsubscribe",
+        token
+      )
+    ).toBe(`https://autoinsurance.quotifii.com/unsubscribe?token=${token}`)
+    expect(
+      attachUnsubscribeTokenToUrl(
+        "https://autoinsurance.quotifii.com/unsubscribe?utm=1",
+        token
+      )
+    ).toBe(
+      `https://autoinsurance.quotifii.com/unsubscribe?utm=1&token=${token}`
+    )
+    expect(
+      attachUnsubscribeTokenToUrl(
+        "https://autoinsurance.quotifii.com/unsubscribe?token={token}",
+        token
+      )
+    ).toBe(`https://autoinsurance.quotifii.com/unsubscribe?token=${token}`)
+    expect(
+      unsubscribeTokenFromHubUrl(`https://hub.example.com/api/u/${token}`)
+    ).toBe(token)
+  })
+
+  it("rejects empty, invalid, and non-http landing page URLs", () => {
+    const token = "v2.token"
+    expect(() => attachUnsubscribeTokenToUrl("  ", token)).toThrow(
+      /Landing page unsubscribe URL is empty/
+    )
+    expect(() => attachUnsubscribeTokenToUrl("not a url", token)).toThrow(
+      /Landing page unsubscribe URL must be an http\(s\) URL/
+    )
+    expect(() =>
+      attachUnsubscribeTokenToUrl("ftp://lp.example/unsubscribe", token)
+    ).toThrow(/Landing page unsubscribe URL must be an http\(s\) URL/)
+  })
+
+  it("rejects Hub URLs that have no token path segment", () => {
+    expect(() =>
+      unsubscribeTokenFromHubUrl("https://hub.example.com/")
+    ).toThrow(/Hub unsubscribe URL is missing a token/)
+  })
+})
 
 describe("unsubscribe tokens", () => {
   it("signs a message id and verifies that token", () => {
