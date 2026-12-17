@@ -36,6 +36,14 @@ describe("landing page unsubscribe URLs", () => {
     ).toBe(`https://autoinsurance.quotifii.com/unsubscribe?token=${token}`)
     expect(
       attachUnsubscribeTokenToUrl(
+        "https://autoinsurance.quotifii.com/unsubscribe?utm=1",
+        token
+      )
+    ).toBe(
+      `https://autoinsurance.quotifii.com/unsubscribe?utm=1&token=${token}`
+    )
+    expect(
+      attachUnsubscribeTokenToUrl(
         "https://autoinsurance.quotifii.com/unsubscribe?token={token}",
         token
       )
@@ -43,6 +51,25 @@ describe("landing page unsubscribe URLs", () => {
     expect(
       unsubscribeTokenFromHubUrl(`https://hub.example.com/api/u/${token}`)
     ).toBe(token)
+  })
+
+  it("rejects empty, invalid, and non-http landing page URLs", () => {
+    const token = "v2.token"
+    expect(() => attachUnsubscribeTokenToUrl("  ", token)).toThrow(
+      /Landing page unsubscribe URL is empty/
+    )
+    expect(() => attachUnsubscribeTokenToUrl("not a url", token)).toThrow(
+      /Landing page unsubscribe URL must be an http\(s\) URL/
+    )
+    expect(() =>
+      attachUnsubscribeTokenToUrl("ftp://lp.example/unsubscribe", token)
+    ).toThrow(/Landing page unsubscribe URL must be an http\(s\) URL/)
+  })
+
+  it("rejects Hub URLs that have no token path segment", () => {
+    expect(() =>
+      unsubscribeTokenFromHubUrl("https://hub.example.com/")
+    ).toThrow(/Hub unsubscribe URL is missing a token/)
   })
 })
 
