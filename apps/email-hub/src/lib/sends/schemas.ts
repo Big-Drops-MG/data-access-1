@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import {
+  emailSchema,
   isoUtcTimestampSchema,
   paginationSchema,
   uuidSchema,
@@ -251,3 +252,11 @@ export const deleteSendQuerySchema = z
   .strict()
 
 export const sendIdParamSchema = uuidSchema
+
+export const sendFormTestSendBodySchema = z
+  .object({
+    template_version_id: uuidSchema,
+    offer_id: uuidSchema.nullable().optional(),
+    emails: z.array(emailSchema).min(1).max(20),
+  })
+  .strict()

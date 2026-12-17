@@ -1,9 +1,15 @@
 "use client"
 
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { InfoIcon, PlusIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import {
+  CheckIcon,
+  InfoIcon,
+  PlusIcon,
+  Trash2Icon,
+  UploadIcon,
+} from "lucide-react"
 import Link from "next/link"
-import { useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { useFieldArray, type Path, type PathValue } from "react-hook-form"
 import { toast } from "sonner"
 
@@ -18,6 +24,7 @@ import {
   createSend,
   isSendLockedConflict,
   scheduleSend,
+  testSendFromForm,
   updateSend,
   type OfferOption,
   type SenderRow,
@@ -25,6 +32,11 @@ import {
   type TemplateRow,
 } from "@/features/sends/api"
 import {
+  SEND_TEST_RECIPIENT_EMAILS,
+  type SendTestRecipientEmail,
+} from "@/features/sends/send-test-recipients"
+import {
+  ALL_OFFERS_VALUE,
   AUDIENCE_SCOPE_OPTIONS,
   UNSUBSCRIBE_MODE_OPTIONS,
   VOLUME_MODE_OPTIONS,
@@ -64,6 +76,8 @@ import { cn } from "@workspace/ui/lib/utils"
 
 const headingClass = appCardHeaderClass
 
+type SendDeliveryMode = "live" | "test"
+
 const segmentOptionClass = (checked: boolean, disabled: boolean) =>
   cn(
     "inline-flex cursor-pointer items-center justify-center rounded-md px-3 text-[13px] font-medium transition-colors",
@@ -72,6 +86,20 @@ const segmentOptionClass = (checked: boolean, disabled: boolean) =>
       : "text-fg-muted hover:bg-surface/80 hover:text-fg",
     disabled && "pointer-events-none"
   )
+
+function SelectionBox({ selected }: { selected: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-input text-primary-foreground",
+        selected && "border-primary bg-primary"
+      )}
+    >
+      {selected ? <CheckIcon className="size-3.5" /> : null}
+    </span>
+  )
+}
 
 type SendFormProps = {
   mode: "create" | "edit"
@@ -284,8 +312,18 @@ export function SendForm({
   const [scheduleValues, setScheduleValues] = useState<SendFormValues | null>(
     null
   )
+  const [deliveryMode, setDeliveryMode] = useState<SendDeliveryMode>("live")
+  const [selectedTestEmails, setSelectedTestEmails] = useState<
+    SendTestRecipientEmail[]
+  >([...SEND_TEST_RECIPIENT_EMAILS])
 
   const templateOptions = buildTemplateOptions(templates, initial)
+  const selectedTestEmailSet = useMemo(
+    () => new Set(selectedTestEmails),
+    [selectedTestEmails]
+  )
+  const allTestEmailsSelected =
+    selectedTestEmails.length === SEND_TEST_RECIPIENT_EMAILS.length
   const senderOptions = buildSenderOptions(senders, initial)
   const offerOptions = buildOfferOptions(offers, initial)
 
@@ -410,6 +448,34 @@ export function SendForm({
     },
   })
 
+  const testSend = useMutation({
+    mutationFn: async (values: SendFormValues) => {
+      const offerId =
+        values.offer_id === ALL_OFFERS_VALUE ? null : values.offer_id
+      return testSendFromForm({
+        template_version_id: values.template_version_id,
+        offer_id: offerId,
+        emails: selectedTestEmails,
+      })
+    },
+    onSuccess: (result) => {
+      toast.success(
+        result.results.length === 1
+          ? "Test email queued"
+          : `Test emails queued (${result.results.length})`
+      )
+    },
+    onError: (error) => {
+      toast.error(
+        isApiError(error)
+          ? (error.details[0]?.message ?? error.message)
+          : error instanceof Error
+            ? error.message
+            : "Could not send test email"
+      )
+    },
+  })
+
   function handleError(error: unknown) {
     if (isSendLockedConflict(error)) {
       onLocked?.()
@@ -439,7 +505,7 @@ export function SendForm({
     }
   }
 
-  const pending = submit.isPending
+  const pending = submit.isPending || testSend.isPending
   const controlsDisabled = pending || mutationDisabled.disabled
 
   function setField<K extends Path<SendFormValues>>(
@@ -451,6 +517,20 @@ export function SendForm({
       shouldValidate: true,
       shouldTouch: true,
     })
+  }
+
+  function toggleTestEmail(email: SendTestRecipientEmail) {
+    setSelectedTestEmails((current) =>
+      current.includes(email)
+        ? current.filter((entry) => entry !== email)
+        : [...current, email]
+    )
+  }
+
+  function toggleAllTestEmails() {
+    setSelectedTestEmails(
+      allTestEmailsSelected ? [] : [...SEND_TEST_RECIPIENT_EMAILS]
+    )
   }
 
   const saveDraft = form.handleSubmit((values) => {
@@ -472,6 +552,24 @@ export function SendForm({
       return
     }
     setScheduleValues(values)
+  })
+
+  const requestTestSend = form.handleSubmit((values) => {
+    if (mutationDisabled.disabled) {
+      return
+    }
+    if (selectedTestEmails.length === 0) {
+      toast.error("Select at least one test recipient")
+      return
+    }
+    if (!values.template_version_id) {
+      form.setError("template_version_id", {
+        type: "manual",
+        message: "Select a published template",
+      })
+      return
+    }
+    testSend.mutate(values)
   })
 
   const scheduledError = form.formState.errors.scheduled_for?.message
@@ -499,6 +597,106 @@ export function SendForm({
           <h2 id="send-details-heading" className={headingClass}>
             Details
           </h2>
+          <div className="space-y-2">
+            <p
+              id="send-delivery-mode-label"
+              className="text-[13px] font-medium text-fg"
+            >
+              Delivery mode
+            </p>
+            <div
+              className="inline-flex h-10 rounded-lg border border-border bg-surface-2 p-1"
+              role="radiogroup"
+              aria-labelledby="send-delivery-mode-label"
+              data-testid="send-delivery-mode"
+            >
+              {(
+                [
+                  { value: "live", label: "Live" },
+                  { value: "test", label: "Test" },
+                ] as const
+              ).map((option) => {
+                const checked = deliveryMode === option.value
+                return (
+                  <label
+                    key={option.value}
+                    className={cn(
+                      segmentOptionClass(checked, controlsDisabled),
+                      "h-8 min-w-[4.5rem]"
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="send-delivery-mode"
+                      value={option.value}
+                      checked={checked}
+                      disabled={controlsDisabled}
+                      className="sr-only"
+                      data-testid={`send-delivery-mode-${option.value}`}
+                      onChange={() => setDeliveryMode(option.value)}
+                    />
+                    <span>{option.label}</span>
+                  </label>
+                )
+              })}
+            </div>
+            <p className="text-xs text-fg-muted">
+              {deliveryMode === "test"
+                ? "Test mode queues environment=test mail to selected staff addresses only."
+                : "Live mode schedules the send to the configured audience."}
+            </p>
+          </div>
+
+          {deliveryMode === "test" ? (
+            <section
+              className="space-y-3 rounded-lg border border-border bg-surface-2/60 p-4"
+              aria-labelledby="send-test-recipients-heading"
+              data-testid="send-test-recipients"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3
+                  id="send-test-recipients-heading"
+                  className="text-[13px] font-medium text-fg"
+                >
+                  Test recipients
+                </h3>
+                <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-fg">
+                  <input
+                    type="checkbox"
+                    className="sr-only"
+                    checked={allTestEmailsSelected}
+                    disabled={controlsDisabled}
+                    data-testid="send-test-select-all"
+                    onChange={toggleAllTestEmails}
+                  />
+                  <SelectionBox selected={allTestEmailsSelected} />
+                  <span>Select all</span>
+                </label>
+              </div>
+              <ul className="space-y-2">
+                {SEND_TEST_RECIPIENT_EMAILS.map((email) => {
+                  const selected = selectedTestEmailSet.has(email)
+                  return (
+                    <li key={email}>
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-fg">
+                        <input
+                          type="checkbox"
+                          className="sr-only"
+                          checked={selected}
+                          disabled={controlsDisabled}
+                          data-testid={`send-test-recipient-${email}`}
+                          onChange={() => toggleTestEmail(email)}
+                        />
+                        <SelectionBox selected={selected} />
+                        <span className="font-mono text-[12px]">{email}</span>
+                      </label>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          ) : null}
+
           <FormField
             id="send-name"
             name="name"
@@ -1087,14 +1285,32 @@ export function SendForm({
             data-testid="send-save-draft"
             className={sendsOutlineControl()}
           >
-            {pending ? "Saving…" : "Save draft"}
+            {submit.isPending && !testSend.isPending ? "Saving…" : "Save draft"}
           </button>
+          {deliveryMode === "test" ? (
+            <button
+              type="button"
+              disabled={controlsDisabled || selectedTestEmails.length === 0}
+              title={mutationDisabled.title}
+              data-testid="send-test-send-now"
+              className={sendsPrimaryControl()}
+              onClick={() => {
+                void requestTestSend()
+              }}
+            >
+              {testSend.isPending ? "Sending…" : "Test Send Now"}
+            </button>
+          ) : null}
           <button
             type="button"
             disabled={controlsDisabled}
             title={mutationDisabled.title}
             data-testid="send-schedule"
-            className={sendsPrimaryControl()}
+            className={
+              deliveryMode === "test"
+                ? sendsOutlineControl()
+                : sendsPrimaryControl()
+            }
             onClick={() => {
               void requestSchedule()
             }}

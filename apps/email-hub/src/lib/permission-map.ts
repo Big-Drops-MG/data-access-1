@@ -47,6 +47,7 @@ export const STAFF_API_MIN_ROLE: Readonly<Record<string, AppRole>> = {
   "POST /api/email-routes/*/archive": "admin",
   "GET /api/sends": "viewer",
   "POST /api/sends": "operator",
+  "POST /api/sends/test-send": "operator",
   "GET /api/sends/*": "viewer",
   "PATCH /api/sends/*": "operator",
   "DELETE /api/sends/*": "operator",

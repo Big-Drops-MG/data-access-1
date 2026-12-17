@@ -144,6 +144,30 @@ export function scheduleSend(
   )
 }
 
+export type SendFormTestSendResult = {
+  results: Array<{
+    email: string
+    message_id: string
+    status: string
+    environment: string
+  }>
+}
+
+export function testSendFromForm(input: {
+  template_version_id: string
+  offer_id?: string | null
+  emails: string[]
+}): Promise<SendFormTestSendResult> {
+  return apiJson<SendFormTestSendResult>(
+    "/api/sends/test-send",
+    jsonInit("POST", {
+      template_version_id: input.template_version_id,
+      ...(input.offer_id ? { offer_id: input.offer_id } : {}),
+      emails: input.emails,
+    })
+  )
+}
+
 export function cancelSend(id: string, version: number): Promise<SendListItem> {
   return apiJson<SendListItem>(
     `/api/sends/${encodeURIComponent(id)}/cancel`,
