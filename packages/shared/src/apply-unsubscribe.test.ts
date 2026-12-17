@@ -12,8 +12,10 @@ import {
   applyOfferUnsubscribe,
   applyUnsubscribe,
   LIST_UNSUBSCRIBE_ONE_CLICK_BODY,
+  matchUnsubscribeEmail,
   parseUnsubscribeRequestBody,
 } from "./apply-unsubscribe.js"
+import { hashEmail } from "./email.js"
 
 const MESSAGE_ID = "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d44"
 const RECIPIENT_ID = "01900000-0000-7000-8000-000000000047"
@@ -100,7 +102,7 @@ describe("parseUnsubscribeRequestBody", () => {
     )
   })
 
-  it("accepts scope all, category lists, and empty JSON object", () => {
+  it("accepts scope all, category lists, empty JSON, and landing-page email", () => {
     expect(
       parseUnsubscribeRequestBody(JSON.stringify({ scope: "all" }))
     ).toEqual({
@@ -119,6 +121,13 @@ describe("parseUnsubscribeRequestBody", () => {
     expect(parseUnsubscribeRequestBody("{}")).toEqual({
       scope: "category",
       oneClick: false,
+    })
+    expect(
+      parseUnsubscribeRequestBody(JSON.stringify({ email: "user@example.com" }))
+    ).toEqual({
+      scope: "category",
+      oneClick: false,
+      email: "user@example.com",
     })
   })
 
@@ -140,6 +149,64 @@ describe("parseUnsubscribeRequestBody", () => {
     expect(() =>
       parseUnsubscribeRequestBody(JSON.stringify({ scope: "category" }))
     ).toThrow("invalid_body")
+    expect(() =>
+      parseUnsubscribeRequestBody(JSON.stringify({ email: "  " }))
+    ).toThrow("invalid_body")
+  })
+})
+
+describe("matchUnsubscribeEmail", () => {
+  it("skips when email is omitted", async () => {
+    const { db } = fakeDb([])
+    await expect(
+      matchUnsubscribeEmail(
+        db,
+        {
+          status: "valid",
+          version: "v2",
+          recipientId: RECIPIENT_ID,
+          offerId: "01900000-0000-7000-8000-000000000050",
+          sendId: null,
+          issuedAt: new Date(),
+        },
+        undefined
+      )
+    ).resolves.toBe("skipped")
+  })
+
+  it("matches and mismatches against the token recipient hash", async () => {
+    const email = "user@example.com"
+    const { db } = fakeDb([[{ emailHash: hashEmail(email) }]])
+    await expect(
+      matchUnsubscribeEmail(
+        db,
+        {
+          status: "valid",
+          version: "v2",
+          recipientId: RECIPIENT_ID,
+          offerId: "01900000-0000-7000-8000-000000000050",
+          sendId: null,
+          issuedAt: new Date(),
+        },
+        email
+      )
+    ).resolves.toBe("match")
+
+    const mismatch = fakeDb([[{ emailHash: hashEmail(email) }]])
+    await expect(
+      matchUnsubscribeEmail(
+        mismatch.db,
+        {
+          status: "valid",
+          version: "v2",
+          recipientId: RECIPIENT_ID,
+          offerId: "01900000-0000-7000-8000-000000000050",
+          sendId: null,
+          issuedAt: new Date(),
+        },
+        "other@example.com"
+      )
+    ).resolves.toBe("mismatch")
   })
 })
 

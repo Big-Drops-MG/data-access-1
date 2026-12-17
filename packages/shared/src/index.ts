@@ -85,12 +85,14 @@ export {
   type MessageEnvironment,
 } from "./compliance-tags.js"
 export {
+  attachUnsubscribeTokenToUrl,
   buildOfferUnsubscribeUrl,
   buildUnsubscribeUrl,
   signOfferUnsubscribeToken,
   signUnsubscribeToken,
   UnsubscribeTokenError,
   UNSUBSCRIBE_TOKEN_MAX_AGE_MS,
+  unsubscribeTokenFromHubUrl,
   verifyUnsubscribeToken,
   type OfferUnsubscribeTokenPayload,
   type UnsubscribeTokenVerification,
@@ -100,12 +102,14 @@ export {
   applyOfferUnsubscribe,
   applyUnsubscribe,
   LIST_UNSUBSCRIBE_ONE_CLICK_BODY,
+  matchUnsubscribeEmail,
   parseUnsubscribeRequestBody,
   type ApplyOfferUnsubscribeInput,
   type ApplyOfferUnsubscribeResult,
   type ApplyUnsubscribeInput,
   type ApplyUnsubscribeResult,
   type ApplyUnsubscribeScope,
+  type UnsubscribeEmailMatch,
 } from "./apply-unsubscribe.js"
 export {
   enqueueOptizmoPushOptoutJob,

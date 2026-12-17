@@ -3,11 +3,13 @@ import { createHmac } from "node:crypto"
 import { describe, expect, it } from "vitest"
 
 import {
+  attachUnsubscribeTokenToUrl,
   buildOfferUnsubscribeUrl,
   buildUnsubscribeUrl,
   signOfferUnsubscribeToken,
   signUnsubscribeToken,
   UNSUBSCRIBE_TOKEN_MAX_AGE_MS,
+  unsubscribeTokenFromHubUrl,
   verifyUnsubscribeToken,
 } from "./unsubscribe-token.js"
 
@@ -18,6 +20,31 @@ const NOW = new Date("2026-11-05T12:00:00.000Z")
 const RECIPIENT_ID = "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d11"
 const OFFER_ID = "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d22"
 const SEND_ID = "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d33"
+
+describe("landing page unsubscribe URLs", () => {
+  it("appends token as a query param or replaces {token}", () => {
+    const token = signOfferUnsubscribeToken(
+      SECRET,
+      { recipientId: RECIPIENT_ID, offerId: OFFER_ID, sendId: null },
+      { now: NOW }
+    )
+    expect(
+      attachUnsubscribeTokenToUrl(
+        "https://autoinsurance.quotifii.com/unsubscribe",
+        token
+      )
+    ).toBe(`https://autoinsurance.quotifii.com/unsubscribe?token=${token}`)
+    expect(
+      attachUnsubscribeTokenToUrl(
+        "https://autoinsurance.quotifii.com/unsubscribe?token={token}",
+        token
+      )
+    ).toBe(`https://autoinsurance.quotifii.com/unsubscribe?token=${token}`)
+    expect(
+      unsubscribeTokenFromHubUrl(`https://hub.example.com/api/u/${token}`)
+    ).toBe(token)
+  })
+})
 
 describe("unsubscribe tokens", () => {
   it("signs a message id and verifies that token", () => {

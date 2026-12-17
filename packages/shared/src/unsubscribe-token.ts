@@ -103,6 +103,49 @@ export function buildOfferUnsubscribeUrl(input: {
   return `${origin}/${path}/${token}`
 }
 
+/**
+ * Attach a Hub unsubscribe token to a landing-page base URL.
+ * Supports `{token}` placeholders, otherwise sets the `token` query param
+ * (e.g. `https://lp.example/unsubscribe?token=v2.…`).
+ */
+export function attachUnsubscribeTokenToUrl(
+  landingPageUrl: string,
+  token: string
+): string {
+  const trimmed = landingPageUrl.trim()
+  if (trimmed === "") {
+    throw new UnsubscribeTokenError("Landing page unsubscribe URL is empty")
+  }
+  if (trimmed.includes("{token}")) {
+    return trimmed.split("{token}").join(token)
+  }
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  } catch {
+    throw new UnsubscribeTokenError(
+      "Landing page unsubscribe URL must be an http(s) URL"
+    )
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new UnsubscribeTokenError(
+      "Landing page unsubscribe URL must be an http(s) URL"
+    )
+  }
+  parsed.searchParams.set("token", token)
+  return parsed.toString()
+}
+
+/** Last path segment of a Hub `/unsubscribe/{token}` or `/api/u/{token}` URL. */
+export function unsubscribeTokenFromHubUrl(hubUrl: string): string {
+  const pathname = new URL(hubUrl).pathname
+  const segment = pathname.split("/").filter(Boolean).at(-1) ?? ""
+  if (segment === "") {
+    throw new UnsubscribeTokenError("Hub unsubscribe URL is missing a token")
+  }
+  return decodeURIComponent(segment)
+}
+
 export function signUnsubscribeToken(
   secret: string,
   messageId: string,

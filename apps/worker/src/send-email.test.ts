@@ -223,16 +223,56 @@ describe("renderQueuedEmail", { timeout: 20_000 }, () => {
     expect(rendered.oneClickUnsubscribe).toBe(true)
   })
 
-  it("uses the custom unsubscribe URL in custom mode when provided", async () => {
-    const rendered = await renderQueuedEmail({
-      ...queuedContext(),
-      emailType: "engagement",
-      offerUnsubscribeMode: "custom",
-      customUnsubscribeUrl: "https://custom.example/unsub",
-    })
-    expect(rendered.unsubscribeUrl).toBe("https://custom.example/unsub")
-    expect(rendered.listUnsubscribeUrl).toBe("https://custom.example/unsub")
+  it("injects a Hub token into the custom landing-page URL and keeps List-Unsubscribe on Hub", async () => {
+    const rendered = await renderQueuedEmail(
+      {
+        ...queuedContext(),
+        emailType: "engagement",
+        offerId: "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d22",
+        offerUnsubscribeMode: "custom",
+        unsubscribeUrl: undefined,
+        customUnsubscribeUrl: "https://autoinsurance.quotifii.com/unsubscribe",
+      },
+      {
+        origin: "http://127.0.0.1:3000",
+        secret: "test-unsubscribe-secret",
+      }
+    )
+    expect(rendered.unsubscribeUrl).toMatch(
+      /^https:\/\/autoinsurance\.quotifii\.com\/unsubscribe\?token=v2\./
+    )
+    expect(rendered.listUnsubscribeUrl).toMatch(
+      /^http:\/\/127\.0\.0\.1:3000\/api\/u\/v2\./
+    )
+    const footerToken = new URL(rendered.unsubscribeUrl!).searchParams.get(
+      "token"
+    )
+    const listToken = rendered.listUnsubscribeUrl!.split("/").at(-1)
+    expect(footerToken).toBe(listToken)
     expect(rendered.oneClickUnsubscribe).toBe(true)
+    expect(rendered.html).toContain(rendered.unsubscribeUrl)
+  })
+
+  it("supports {token} placeholders in custom unsubscribe URLs", async () => {
+    const rendered = await renderQueuedEmail(
+      {
+        ...queuedContext(),
+        emailType: "engagement",
+        offerId: "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d22",
+        offerUnsubscribeMode: "custom",
+        unsubscribeUrl: undefined,
+        customUnsubscribeUrl:
+          "https://autoinsurance.quotifii.com/unsubscribe?token={token}",
+      },
+      {
+        origin: "http://127.0.0.1:3000",
+        secret: "test-unsubscribe-secret",
+      }
+    )
+    expect(rendered.unsubscribeUrl).toMatch(
+      /^https:\/\/autoinsurance\.quotifii\.com\/unsubscribe\?token=v2\./
+    )
+    expect(rendered.unsubscribeUrl).not.toContain("{token}")
   })
 
   it("does not mint a Hub token for engagement without an Everflow URL", async () => {
