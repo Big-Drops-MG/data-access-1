@@ -11,6 +11,7 @@ import {
   isNull,
   like,
   lt,
+  notInArray,
   notLike,
   or,
   type SQL,
@@ -23,6 +24,7 @@ import {
   recipient,
   recipientPreference,
   template,
+  templateTestRecipient,
   templateVersion,
   type Message,
   type Recipient,
@@ -32,6 +34,7 @@ import {
   AppError,
   DIGITAL_BULLDOGS_EXTERNAL_ID_PREFIX,
   normaliseEmail,
+  SEND_TEST_RECIPIENT_EMAILS,
 } from "@workspace/shared"
 
 import { recipientScopedToOffer } from "@/lib/offer-scope"
@@ -74,6 +77,8 @@ export async function listRecipients(
   status_counts: RecipientStatusCounts
 }> {
   const conditions: SQL[] = []
+  const excludedTestEmails = await loadExcludedTestRecipientEmails(db)
+  conditions.push(notInArray(recipient.email, excludedTestEmails))
 
   if (input.email) {
     conditions.push(eq(recipient.email, normaliseEmail(input.email)))
@@ -150,6 +155,7 @@ export async function listRecipients(
       offerId: input.offerId,
       hasActivity: input.hasActivity,
       type: input.type,
+      excludedTestEmails,
     }),
   ])
 
@@ -223,6 +229,23 @@ function recipientIsLead(): SQL {
   ) as SQL
 }
 
+/**
+ * Staff Test Send Now allowlist plus any addresses saved for template
+ * test-send — keep them out of the Hub Recipients list.
+ */
+async function loadExcludedTestRecipientEmails(
+  db: Database
+): Promise<string[]> {
+  const rows = await db
+    .select({ email: templateTestRecipient.email })
+    .from(templateTestRecipient)
+  const emails = new Set<string>(SEND_TEST_RECIPIENT_EMAILS)
+  for (const row of rows) {
+    emails.add(normaliseEmail(row.email))
+  }
+  return [...emails]
+}
+
 async function countRecipientsByStatus(
   db: Database,
   input: {
@@ -230,9 +253,12 @@ async function countRecipientsByStatus(
     offerId?: string
     hasActivity?: boolean
     type?: "lead" | "seed"
+    excludedTestEmails: string[]
   }
 ): Promise<RecipientStatusCounts> {
-  const conditions: SQL[] = []
+  const conditions: SQL[] = [
+    notInArray(recipient.email, input.excludedTestEmails),
+  ]
   if (input.email) {
     conditions.push(eq(recipient.email, normaliseEmail(input.email)))
   }
