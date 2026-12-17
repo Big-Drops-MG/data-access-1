@@ -1,14 +1,15 @@
 import { createReadStream, existsSync } from "node:fs"
 import { mkdir, unlink, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import type { Readable } from "node:stream"
+import { Readable } from "node:stream"
 
 import {
   DeleteObjectCommand,
+  GetObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3"
-import { AppError } from "@workspace/shared"
+import { AppError, isAppError } from "@workspace/shared"
 
 type PutAssetInput = {
   key: string
@@ -24,7 +25,8 @@ type PutAssetResult = {
 export type TemplateAssetStorage = {
   put: (input: PutAssetInput) => Promise<PutAssetResult>
   delete: (key: string) => Promise<void>
-  openLocalStream?: (key: string) => Readable
+  /** Bytes for `/api/templates/assets/file/:key` (local disk or S3 GetObject). */
+  openStream: (key: string) => Promise<Readable>
 }
 
 function firstEnv(...keys: string[]): string | undefined {
@@ -121,6 +123,51 @@ function createS3Storage(bucket: string): TemplateAssetStorage {
         })
       )
     },
+    async openStream(key) {
+      try {
+        const result = await client.send(
+          new GetObjectCommand({
+            Bucket: bucket,
+            Key: key,
+          })
+        )
+        const body = result.Body as
+          | Readable
+          | {
+              transformToByteArray?: () => Promise<Uint8Array>
+              pipe?: unknown
+            }
+          | undefined
+        if (!body) {
+          throw AppError.notFound([
+            { path: "key", message: "Asset file not found" },
+          ])
+        }
+        if (body instanceof Readable || typeof body.pipe === "function") {
+          return body as Readable
+        }
+        if (typeof body.transformToByteArray === "function") {
+          const bytes = await body.transformToByteArray()
+          return Readable.from([Buffer.from(bytes)])
+        }
+        throw AppError.notFound([
+          { path: "key", message: "Asset file not found" },
+        ])
+      } catch (error) {
+        if (isAppError(error)) {
+          throw error
+        }
+        throw AppError.notFound([
+          {
+            path: "key",
+            message:
+              error instanceof Error && error.message.trim() !== ""
+                ? error.message
+                : "Asset file not found",
+          },
+        ])
+      }
+    },
   }
 }
 
@@ -154,7 +201,7 @@ function createLocalStorage(): TemplateAssetStorage {
       }
       await unlink(absolute)
     },
-    openLocalStream(key) {
+    async openStream(key) {
       const absolute = join(root, key)
       if (!existsSync(absolute)) {
         throw AppError.notFound([

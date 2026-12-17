@@ -73,7 +73,10 @@ export async function renderEmailTemplate(
     )
   }
   const substituted = collapseText(substitute(tree, mergeData))
-  const shouldAppendFooter = parsed.data.appendFooter !== false
+  const shouldAppendFooter = resolveAppendFooter(
+    source,
+    parsed.data.appendFooter
+  )
   const renderTree = shouldAppendFooter
     ? appendFooter(substituted, unsubscribeUrl, postalAddress)
     : substituted
@@ -326,6 +329,24 @@ function hasControlCharacter(value: string): boolean {
     }
   }
   return false
+}
+
+/**
+ * Preview always opts out. For send, skip the auto footer when the template
+ * already includes `{{unsubscribe_url}}` so inbox HTML matches the editor.
+ * Templates without that tag still get the compliance footer by default.
+ */
+export function resolveAppendFooter(
+  source: string,
+  appendFooter: boolean | undefined
+): boolean {
+  if (appendFooter === false) {
+    return false
+  }
+  if (appendFooter === true) {
+    return true
+  }
+  return !/\{\{\s*unsubscribe_url\s*\}\}/.test(source)
 }
 
 function appendFooter(tree: IrNode, url: string, address: string): IrNode {

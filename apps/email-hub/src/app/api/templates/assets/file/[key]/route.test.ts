@@ -15,11 +15,11 @@ describe("GET /api/templates/assets/file/{key}", () => {
     getTemplateAssetStorage.mockReset()
   })
 
-  it("serves a local png stream without a session", async () => {
+  it("serves a png stream without a session", async () => {
     getTemplateAssetStorage.mockReturnValue({
       put: vi.fn(),
       delete: vi.fn(),
-      openLocalStream: () => Readable.from([Buffer.from("png-bytes")]),
+      openStream: async () => Readable.from([Buffer.from("png-bytes")]),
     })
 
     const key = encodeURIComponent("templates/library/demo.png")
@@ -46,10 +46,16 @@ describe("GET /api/templates/assets/file/{key}", () => {
     expect(getTemplateAssetStorage).not.toHaveBeenCalled()
   })
 
-  it("returns not found when local serving is unavailable", async () => {
+  it("returns not found when the object is missing", async () => {
     getTemplateAssetStorage.mockReturnValue({
       put: vi.fn(),
       delete: vi.fn(),
+      openStream: async () => {
+        const { AppError } = await import("@workspace/shared")
+        throw AppError.notFound([
+          { path: "key", message: "Asset file not found" },
+        ])
+      },
     })
 
     const response = await GET(

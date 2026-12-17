@@ -21,6 +21,12 @@ vi.mock("@aws-sdk/client-s3", () => ({
       this.input = input
     }
   },
+  GetObjectCommand: class {
+    input: unknown
+    constructor(input: unknown) {
+      this.input = input
+    }
+  },
   DeleteObjectCommand: class {
     input: unknown
     constructor(input: unknown) {
@@ -86,10 +92,10 @@ describe("template asset storage", () => {
     )
     expect(await readFile(join(root, key))).toEqual(body)
 
-    const stream = storage.openLocalStream?.(key)
+    const stream = await storage.openStream(key)
     expect(stream).toBeInstanceOf(Readable)
     const chunks: Buffer[] = []
-    for await (const chunk of stream as Readable) {
+    for await (const chunk of stream) {
       chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
     }
     expect(Buffer.concat(chunks)).toEqual(body)
@@ -98,14 +104,14 @@ describe("template asset storage", () => {
     await storage.delete(key)
   })
 
-  it("fails when a local file is missing", () => {
+  it("fails when a local file is missing", async () => {
     const storage = getTemplateAssetStorage()
-    expect(() => storage.openLocalStream?.("missing.png")).toThrow(
-      expect.objectContaining({ code: "not_found" })
-    )
+    await expect(storage.openStream("missing.png")).rejects.toMatchObject({
+      code: "not_found",
+    })
   })
 
-  it("uploads and deletes through S3 when a bucket is configured", async () => {
+  it("uploads, streams, and deletes through S3 when a bucket is configured", async () => {
     process.env.TEMPLATE_ASSETS_S3_BUCKET = "assets-bucket"
     process.env.TEMPLATE_ASSETS_S3_REGION = "us-west-2"
     process.env.TEMPLATE_ASSETS_PUBLIC_BASE_URL = "https://cdn.example/"
@@ -113,7 +119,20 @@ describe("template asset storage", () => {
     process.env.AWS_SECRET_ACCESS_KEY = "secret"
 
     const storage = getTemplateAssetStorage()
-    expect(storage.openLocalStream).toBeUndefined()
+    let sendCalls = 0
+    send.mockImplementation(async () => {
+      sendCalls += 1
+      // put (1), get (2), delete (3)
+      if (sendCalls === 2) {
+        return {
+          Body: {
+            transformToByteArray: async () =>
+              new Uint8Array(Buffer.from("from-s3")),
+          },
+        }
+      }
+      return {}
+    })
 
     const stored = await storage.put({
       key: "templates/library/a.png",
@@ -124,8 +143,15 @@ describe("template asset storage", () => {
     expect(stored.publicUrl).toBe("https://cdn.example/templates/library/a.png")
     expect(send).toHaveBeenCalled()
 
+    const stream = await storage.openStream("templates/library/a.png")
+    const chunks: Buffer[] = []
+    for await (const chunk of stream) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+    }
+    expect(Buffer.concat(chunks).toString("utf8")).toBe("from-s3")
+
     await storage.delete("templates/library/a.png")
-    expect(send).toHaveBeenCalledTimes(2)
+    expect(sendCalls).toBe(3)
   })
 
   it("builds the default S3 URL and requires credentials", async () => {

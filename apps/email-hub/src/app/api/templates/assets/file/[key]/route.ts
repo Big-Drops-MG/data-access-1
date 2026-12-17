@@ -9,7 +9,10 @@ type RouteContext = {
   params: Promise<{ key: string }>
 }
 
-/** GET /api/templates/assets/file/:key — public bytes for local storage. The key is the capability. */
+/**
+ * GET /api/templates/assets/file/:key — public bytes for email clients.
+ * Local disk or S3 GetObject; the object key is the capability.
+ */
 async function handleGet(
   _request: Request,
   context: RouteContext
@@ -21,13 +24,7 @@ async function handleGet(
   }
 
   const storage = getTemplateAssetStorage()
-  if (!storage.openLocalStream) {
-    throw AppError.notFound([
-      { path: "key", message: "Local asset serving is unavailable" },
-    ])
-  }
-
-  const stream = storage.openLocalStream(key)
+  const stream = await storage.openStream(key)
   const webStream = Readable.toWeb(stream) as unknown as ReadableStream
   const extension = key.split(".").pop()?.toLowerCase()
   const contentType =
@@ -35,7 +32,11 @@ async function handleGet(
       ? "image/png"
       : extension === "jpg" || extension === "jpeg"
         ? "image/jpeg"
-        : "application/octet-stream"
+        : extension === "gif"
+          ? "image/gif"
+          : extension === "webp"
+            ? "image/webp"
+            : "application/octet-stream"
 
   return new Response(webStream, {
     headers: {

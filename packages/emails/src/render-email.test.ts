@@ -4,7 +4,11 @@ import path from "node:path"
 
 import { describe, expect, it } from "vitest"
 
-import { RENDER_TIMEOUT_MS, renderEmailTemplate } from "./render-email.js"
+import {
+  RENDER_TIMEOUT_MS,
+  renderEmailTemplate,
+  resolveAppendFooter,
+} from "./render-email.js"
 import { runWorkerJob, startRenderDeadline } from "./render-worker-host.js"
 import { TemplateRenderError } from "./template-render-error.js"
 
@@ -42,6 +46,29 @@ function offer(
   }
 }
 
+describe("resolveAppendFooter", () => {
+  it("defaults to appending only when unsubscribe_url is absent", () => {
+    expect(resolveAppendFooter("<p>Hi</p>", undefined)).toBe(true)
+    expect(
+      resolveAppendFooter(
+        '<Link href="{{unsubscribe_url}}">u</Link>',
+        undefined
+      )
+    ).toBe(false)
+    expect(
+      resolveAppendFooter(
+        '<Link href="{{ unsubscribe_url }}">u</Link>',
+        undefined
+      )
+    ).toBe(false)
+    expect(resolveAppendFooter("<p>Hi</p>", true)).toBe(true)
+    expect(
+      resolveAppendFooter('<Link href="{{unsubscribe_url}}">u</Link>', true)
+    ).toBe(true)
+    expect(resolveAppendFooter("<p>Hi</p>", false)).toBe(false)
+  })
+})
+
 describe("renderEmailTemplate", { timeout: 20_000 }, () => {
   it("renders a React Email template to html and text with merge data", async () => {
     const rendered = await renderEmailTemplate(offer())
@@ -54,6 +81,36 @@ describe("renderEmailTemplate", { timeout: 20_000 }, () => {
     expect(rendered.text).toContain(ADDRESS)
     expect(rendered.unsubscribeUrl).toBe(UNSUBSCRIBE)
     expect(rendered.html).not.toContain("{{firstName}}")
+  })
+
+  it("skips the auto footer when the template already has unsubscribe_url", async () => {
+    const source = `
+import { Html, Head, Body, Container, Link, Text } from "@react-email/components"
+export default function Template() {
+  return (
+    <Html>
+      <Head />
+      <Body>
+        <Container>
+          <Text>Thanks</Text>
+          <Link href="{{unsubscribe_url}}">unsubscribe here</Link>
+        </Container>
+      </Body>
+    </Html>
+  )
+}
+`
+    const rendered = await renderEmailTemplate({
+      source,
+      mergeData: { unsubscribe_url: UNSUBSCRIBE },
+      unsubscribeUrl: UNSUBSCRIBE,
+      postalAddress: ADDRESS,
+    })
+    expect(rendered.html).toContain(UNSUBSCRIBE)
+    expect(rendered.html).toContain("unsubscribe here")
+    expect(rendered.html).not.toContain("Unsubscribe: ")
+    expect(rendered.text).not.toContain("Unsubscribe: ")
+    expect(rendered.text).not.toContain(ADDRESS)
   })
 
   it("uses image alt text when the plain-text part would otherwise be empty", async () => {
