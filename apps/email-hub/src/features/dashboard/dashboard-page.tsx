@@ -49,15 +49,21 @@ import {
   dashboardSends,
   formatRate,
   kpiSeriesPerDay,
+  limitTone,
   meterFill,
   normalizeEngagementRows,
   normalizeSendingRows,
   queuedSeriesPerDay,
+  sendQueueDepth,
   summarizeRange,
   type DashboardKpiId,
+  type MeterTone,
   type ScheduleFilter,
 } from "@/features/dashboard/model"
-import { useDashboardSummary } from "@/features/dashboard/use-dashboard-summary"
+import {
+  DASHBOARD_POLL_INTERVAL_MS,
+  useDashboardSummary,
+} from "@/features/dashboard/use-dashboard-summary"
 import type { AlertJson } from "@/lib/alerts/serialize"
 import { isApiError } from "@/lib/api-client"
 import { listQueryOptions } from "@/lib/query-options"
@@ -326,7 +332,23 @@ function DashboardSendChart({
   )
 }
 
-function OpenAlerts({ alerts }: { alerts: AlertJson[] }) {
+function meterBarClass(tone: MeterTone): string {
+  if (tone === "err") {
+    return "bg-err"
+  }
+  if (tone === "warn") {
+    return "bg-warn"
+  }
+  return "bg-ok"
+}
+
+function OpenAlerts({
+  alerts,
+  canViewAlerts,
+}: {
+  alerts: AlertJson[]
+  canViewAlerts: boolean
+}) {
   return (
     <Panel
       title="Open alerts"
@@ -334,12 +356,14 @@ function OpenAlerts({ alerts }: { alerts: AlertJson[] }) {
       className="flex h-full min-h-[28.5rem] flex-col"
       bodyClassName="min-h-0 flex-1 overflow-y-auto"
       action={
-        <Link
-          href="/alerts"
-          className="text-sm font-medium text-link hover:underline"
-        >
-          View all
-        </Link>
+        canViewAlerts ? (
+          <Link
+            href="/alerts"
+            className="text-sm font-medium text-link hover:underline"
+          >
+            View all
+          </Link>
+        ) : undefined
       }
     >
       {alerts.length === 0 ? (
@@ -492,36 +516,36 @@ function DashboardBody({
   to,
   rangeLabel,
   schedule,
+  canViewAlerts,
 }: {
   data: DashboardSummary
   from: string
   to: string
   rangeLabel: string
   schedule: ScheduleFilter
+  canViewAlerts: boolean
 }) {
   const [selectedKpi, setSelectedKpi] = useState<DashboardKpiId>("sent")
   const queuedCount = useMemo(
-    () =>
-      (data.queues ?? []).reduce(
-        (total, queue) => total + queue.waiting + queue.delayed,
-        0
-      ),
+    () => sendQueueDepth(data.queues ?? []),
     [data.queues]
   )
-  const sendingQuery = useQuery(
-    listQueryOptions(
+  const sendingQuery = useQuery({
+    ...listQueryOptions(
       "reports",
       () => fetchDashboardReport("sending", { from, to }),
       ["sending", from, to]
-    )
-  )
-  const engagementQuery = useQuery(
-    listQueryOptions(
+    ),
+    refetchInterval: DASHBOARD_POLL_INTERVAL_MS,
+  })
+  const engagementQuery = useQuery({
+    ...listQueryOptions(
       "reports",
       () => fetchDashboardReport("engagement", { from, to }),
       ["engagement", from, to, false]
-    )
-  )
+    ),
+    refetchInterval: DASHBOARD_POLL_INTERVAL_MS,
+  })
 
   const sendingRows = useMemo(() => {
     if (!sendingQuery.data) {
@@ -627,7 +651,7 @@ function DashboardBody({
               void sendingQuery.refetch()
             }}
           />
-          <OpenAlerts alerts={data.open_alerts} />
+          <OpenAlerts alerts={data.open_alerts} canViewAlerts={canViewAlerts} />
         </div>
 
         <div className="grid items-stretch gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,0.85fr)_minmax(18rem,0.9fr)]">
@@ -643,7 +667,13 @@ function DashboardBody({
                 label="Bounce rate"
                 value={formatRate(summary.bounceRate)}
                 fill={meterFill(summary.bounceRate, BOUNCE_PAUSE_PERCENT)}
-                barClassName="bg-ok"
+                barClassName={meterBarClass(
+                  limitTone(
+                    summary.bounceRate,
+                    BOUNCE_WARN_PERCENT,
+                    BOUNCE_PAUSE_PERCENT
+                  )
+                )}
                 alertAt={markerPercent(
                   BOUNCE_WARN_PERCENT,
                   BOUNCE_PAUSE_PERCENT
@@ -657,7 +687,13 @@ function DashboardBody({
                 label="Complaint rate"
                 value={formatRate(summary.complaintRate)}
                 fill={meterFill(summary.complaintRate, COMPLAINT_PAUSE_PERCENT)}
-                barClassName="bg-ok"
+                barClassName={meterBarClass(
+                  limitTone(
+                    summary.complaintRate,
+                    COMPLAINT_WARN_PERCENT,
+                    COMPLAINT_PAUSE_PERCENT
+                  )
+                )}
                 alertAt={markerPercent(
                   COMPLAINT_WARN_PERCENT,
                   COMPLAINT_PAUSE_PERCENT
@@ -753,7 +789,11 @@ function DashboardBody({
   )
 }
 
-export function DashboardPage() {
+export function DashboardPage({
+  canViewAlerts = false,
+}: {
+  canViewAlerts?: boolean
+} = {}) {
   const summary = useDashboardSummary()
   const [dateRange, setDateRange] = useState<DateRangeSelection>(() =>
     resolveDateRangePreset("last_7_days", DASHBOARD_RANGE_MAX_DAYS)
@@ -843,6 +883,7 @@ export function DashboardPage() {
           to={dateRange.to}
           rangeLabel={dateRange.label}
           schedule={schedule}
+          canViewAlerts={canViewAlerts}
         />
       ) : null}
     </div>

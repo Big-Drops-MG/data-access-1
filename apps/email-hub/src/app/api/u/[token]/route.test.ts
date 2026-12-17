@@ -2,12 +2,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const consumeUnsubscribeRateLimitFromEnv = vi.hoisted(() => vi.fn())
 const applyUnsubscribe = vi.hoisted(() => vi.fn())
+const enqueueHubUnsubscribeEvent = vi.hoisted(() => vi.fn())
 const getDb = vi.hoisted(() => vi.fn())
 const loadServerEnv = vi.hoisted(() => vi.fn())
 const verifyUnsubscribeToken = vi.hoisted(() => vi.fn())
 
 vi.mock("@/lib/unsubscribe-rate-limit", () => ({
   consumeUnsubscribeRateLimitFromEnv,
+}))
+vi.mock("@/lib/unsubscribe-event", () => ({
+  enqueueHubUnsubscribeEvent,
 }))
 vi.mock("@workspace/db/client", () => ({ getDb }))
 vi.mock("@workspace/shared", async (importOriginal) => {
@@ -49,6 +53,8 @@ describe("POST /api/u/[token]", () => {
       recipientId: "01900000-0000-7000-8000-000000000047",
       categoryIds: ["01900000-0000-7000-8000-000000000048"],
     })
+    enqueueHubUnsubscribeEvent.mockReset()
+    enqueueHubUnsubscribeEvent.mockResolvedValue(true)
     getDb.mockReset()
     getDb.mockReturnValue({})
     loadServerEnv.mockReset()
@@ -79,6 +85,12 @@ describe("POST /api/u/[token]", () => {
         messageId: MESSAGE_ID,
         scope: "category",
         ip: "203.0.113.50",
+      })
+    )
+    expect(enqueueHubUnsubscribeEvent).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({
+        target: { kind: "message", messageId: MESSAGE_ID },
       })
     )
   })

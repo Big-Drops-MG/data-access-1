@@ -20,10 +20,13 @@ import {
   buildIntegrationItems,
   chartAxis,
   dashboardSends,
+  eachDay,
   formatRate,
   kpiSeriesPerDay,
   meterFill,
+  normalizeEngagementRows,
   queuedSeriesPerDay,
+  sendQueueDepth,
   sentPerDay,
   summarizeRange,
 } from "./model"
@@ -44,9 +47,13 @@ function sending(
 function engagement(
   partial: Partial<EngagementRow> & Pick<EngagementRow, "day">
 ): EngagementRow {
+  const opens = partial.opens ?? 0
+  const clicks = partial.clicks ?? 0
   return {
-    opens: 0,
-    clicks: 0,
+    opens,
+    unique_opens: partial.unique_opens ?? opens,
+    clicks,
+    unique_clicks: partial.unique_clicks ?? clicks,
     unsubscribes: 0,
     ...partial,
   }
@@ -233,9 +240,46 @@ describe("dashboard range math", () => {
       { day: "2026-11-02", label: "Nov 2", value: 0 },
     ])
     expect(queuedSeriesPerDay("2026-11-01", "2026-11-02", 42)).toEqual([
-      { day: "2026-11-01", label: "Nov 1", value: 42 },
+      { day: "2026-11-01", label: "Nov 1", value: 0 },
       { day: "2026-11-02", label: "Nov 2", value: 42 },
     ])
+  })
+
+  it("supports ranges longer than 120 days up to all time without truncating recent days", () => {
+    const days = eachDay("2025-01-01", "2026-11-20")
+    expect(days[0]).toBe("2025-01-01")
+    expect(days[days.length - 1]).toBe("2026-11-20")
+    expect(days.length).toBeGreaterThan(600)
+  })
+
+  it("uses unique_opens and unique_clicks for engagement rates", () => {
+    const rows = normalizeEngagementRows([
+      {
+        day: "2026-11-01",
+        opens: 500,
+        unique_opens: 120,
+        clicks: 90,
+        unique_clicks: 30,
+        unsubscribes: 2,
+      },
+    ])
+    const summary = summarizeRange(
+      [sending({ day: "2026-11-01", sent: 400, delivered: 400 })],
+      rows
+    )
+    expect(formatRate(summary.openRate)).toBe("30%")
+    expect(formatRate(summary.clickRate)).toBe("7.5%")
+    expect(formatRate(summary.unsubscribeRate)).toBe("0.5%")
+  })
+
+  it("counts only send-email waiting and delayed jobs for queued depth", () => {
+    expect(
+      sendQueueDepth([
+        { queue: "send-email", waiting: 12, active: 2, failed: 0, delayed: 3 },
+        { queue: "monitoring", waiting: 0, active: 0, failed: 0, delayed: 5 },
+        { queue: "maintenance", waiting: 1, active: 0, failed: 0, delayed: 4 },
+      ])
+    ).toBe(15)
   })
 
   it("rounds the chart axis up to a readable ceiling", () => {
@@ -372,5 +416,40 @@ describe("dashboard lists", () => {
       "postmaster",
     ])
     expect(items.find((item) => item.id === "imap")).toBeUndefined()
+  })
+
+  it("shows SES and SES webhook as Healthy when integration sync state succeeds", () => {
+    const items = buildIntegrationItems({
+      integrations: [
+        {
+          key: "ses",
+          status: "healthy",
+          last_success_at: "2026-10-06T12:00:00.000Z",
+          last_attempt_at: "2026-10-06T12:00:00.000Z",
+          last_error: null,
+        },
+        {
+          key: "ses_webhook",
+          status: "healthy",
+          last_success_at: "2026-10-06T12:05:00.000Z",
+          last_attempt_at: "2026-10-06T12:05:00.000Z",
+          last_error: null,
+        },
+      ],
+      alerts: [],
+      analytics: "ok",
+      formatWhen: () => "Oct 6, 8:00 AM ET",
+    })
+
+    expect(items.find((item) => item.id === "ses")).toMatchObject({
+      label: "Healthy",
+      tone: "ok",
+      detail: "Last success Oct 6, 8:00 AM ET",
+    })
+    expect(items.find((item) => item.id === "ses-webhook")).toMatchObject({
+      label: "Healthy",
+      tone: "ok",
+      detail: "Last success Oct 6, 8:00 AM ET",
+    })
   })
 })

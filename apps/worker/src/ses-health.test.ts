@@ -10,10 +10,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const openAlert = vi.hoisted(() => vi.fn())
 const closeAlert = vi.hoisted(() => vi.fn())
+const recordIntegrationResult = vi.hoisted(() => vi.fn())
 
 vi.mock("@workspace/shared", async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>
-  return { ...actual, openAlert, closeAlert }
+  return { ...actual, openAlert, closeAlert, recordIntegrationResult }
 })
 
 import {
@@ -167,8 +168,14 @@ function env(
 beforeEach(() => {
   openAlert.mockReset()
   closeAlert.mockReset()
+  recordIntegrationResult.mockReset()
   openAlert.mockResolvedValue({ created: true, alert: { id: "a" } })
   closeAlert.mockResolvedValue({ closed: false, alert: null })
+  recordIntegrationResult.mockResolvedValue({
+    state: { key: "ses", status: "healthy" },
+    openedDownAlert: false,
+    closedDownAlert: false,
+  })
 })
 
 describe("ses-health AWS reads", () => {
@@ -227,6 +234,15 @@ describe("ses-health AWS reads", () => {
     expect(openAlert).not.toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ type: SES_HEALTH_ALERTS.bounceWarning.type })
+    )
+    expect(recordIntegrationResult).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        name: "ses",
+        ok: true,
+        error: null,
+        now: NOW,
+      })
     )
   })
 

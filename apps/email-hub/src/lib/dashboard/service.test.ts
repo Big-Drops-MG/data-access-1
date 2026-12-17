@@ -153,6 +153,42 @@ describe("getDashboardSummary", () => {
       status: "active" as const,
     }
     const loadEmailRoutes = vi.fn().mockResolvedValue([emailRoute])
+    const loadSendCounts = vi.fn().mockResolvedValue(
+      new Map([
+        [
+          upcoming.id,
+          {
+            total: 42,
+            processed: 10,
+            delivered: 0,
+            sent: 0,
+            queued: 10,
+            soft_bounce: 0,
+            hard_bounce: 0,
+            skipped: 0,
+            skipped_suppressed: 0,
+            skipped_opted_out: 0,
+            skipped_frequency_cap: 0,
+          },
+        ],
+        [
+          recent.id,
+          {
+            total: 250,
+            processed: 250,
+            delivered: 245,
+            sent: 245,
+            queued: 0,
+            soft_bounce: 2,
+            hard_bounce: 3,
+            skipped: 0,
+            skipped_suppressed: 0,
+            skipped_opted_out: 0,
+            skipped_frequency_cap: 0,
+          },
+        ],
+      ])
+    )
 
     const summary = await getDashboardSummary({
       now: new Date("2026-11-20T17:00:00.000Z"),
@@ -160,6 +196,7 @@ describe("getDashboardSummary", () => {
       runClickHouse,
       getQueueCounts,
       loadEmailRoutes,
+      loadSendCounts,
     })
 
     expect(summary.day).toBe("2026-11-20")
@@ -192,12 +229,15 @@ describe("getDashboardSummary", () => {
     ])
     expect(summary.upcoming_sends).toHaveLength(1)
     expect(summary.upcoming_sends[0]?.name).toBe("Upcoming send")
+    expect(summary.upcoming_sends[0]?.counts.total).toBe(42)
     expect(summary.recent_sends).toHaveLength(1)
     expect(summary.recent_sends[0]?.name).toBe("Recent send")
+    expect(summary.recent_sends[0]?.counts.total).toBe(250)
     expect(summary.email_routes).toEqual([emailRoute])
     expect(runClickHouse).toHaveBeenCalledOnce()
     expect(getQueueCounts).toHaveBeenCalledOnce()
     expect(loadEmailRoutes).toHaveBeenCalledWith(db)
+    expect(loadSendCounts).toHaveBeenCalledWith(db, [upcoming.id, recent.id])
     expect(select).toHaveBeenCalledTimes(5)
   })
 })

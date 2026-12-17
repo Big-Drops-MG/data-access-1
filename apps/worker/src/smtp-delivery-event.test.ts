@@ -66,6 +66,11 @@ describe("enqueueSmtpDeliveryEvent", () => {
         event_type: "delivered",
         records: [
           expect.objectContaining({
+            event_type: "sent",
+            event_time: now.toISOString(),
+            ses_message_id: PROVIDER_MESSAGE_ID,
+          }),
+          expect.objectContaining({
             event_type: "delivered",
             event_time: now.toISOString(),
             ses_message_id: PROVIDER_MESSAGE_ID,

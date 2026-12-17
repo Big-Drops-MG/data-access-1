@@ -1,7 +1,10 @@
 import { formatEtDate } from "@workspace/shared/client"
 
 import type { AlertJson } from "@/lib/alerts/serialize"
-import type { DashboardIntegration } from "@/features/dashboard/api"
+import type {
+  DashboardIntegration,
+  DashboardQueueCounts,
+} from "@/features/dashboard/api"
 import type { SendJson } from "@/lib/sends/serialize"
 
 export type SendingRow = {
@@ -16,7 +19,9 @@ export type SendingRow = {
 export type EngagementRow = {
   day: string
   opens: number
+  unique_opens: number
   clicks: number
+  unique_clicks: number
   unsubscribes: number
 }
 
@@ -95,12 +100,20 @@ export function normalizeSendingRows(
 export function normalizeEngagementRows(
   data: Record<string, unknown>[]
 ): EngagementRow[] {
-  return data.map((row) => ({
-    day: asText(row.day).slice(0, 10),
-    opens: asCount(row.opens),
-    clicks: asCount(row.clicks),
-    unsubscribes: asCount(row.unsubscribes),
-  }))
+  return data.map((row) => {
+    const opens = asCount(row.opens)
+    const clicks = asCount(row.clicks)
+    return {
+      day: asText(row.day).slice(0, 10),
+      opens,
+      unique_opens:
+        row.unique_opens != null ? asCount(row.unique_opens) : opens,
+      clicks,
+      unique_clicks:
+        row.unique_clicks != null ? asCount(row.unique_clicks) : clicks,
+      unsubscribes: asCount(row.unsubscribes),
+    }
+  })
 }
 
 export const BOUNCE_WARN_PERCENT = 2
@@ -167,10 +180,16 @@ function addDays(iso: string, days: number): string {
   return `${nextYear}-${nextMonth}-${nextDay}`
 }
 
-export function eachDay(from: string, to: string): string[] {
+export const DASHBOARD_MAX_SERIES_DAYS = 1095
+
+export function eachDay(
+  from: string,
+  to: string,
+  maxDays = DASHBOARD_MAX_SERIES_DAYS
+): string[] {
   const days: string[] = []
   let cursor = from
-  while (cursor <= to && days.length < 120) {
+  while (cursor <= to && days.length < maxDays) {
     days.push(cursor)
     cursor = addDays(cursor, 1)
   }
@@ -192,13 +211,13 @@ export function summarizeRange(
     complaints += row.complaint
   }
 
-  let opens = 0
-  let clicks = 0
+  let uniqueOpens = 0
+  let uniqueClicks = 0
   let unsubscribes = 0
   if (engagement) {
     for (const row of engagement) {
-      opens += row.opens
-      clicks += row.clicks
+      uniqueOpens += row.unique_opens
+      uniqueClicks += row.unique_clicks
       unsubscribes += row.unsubscribes
     }
   }
@@ -210,8 +229,8 @@ export function summarizeRange(
     complaints,
     bounceRate: rate(bounced, sent),
     complaintRate: rate(complaints, sent),
-    openRate: engagement ? rate(opens, delivered) : null,
-    clickRate: engagement ? rate(clicks, delivered) : null,
+    openRate: engagement ? rate(uniqueOpens, delivered) : null,
+    clickRate: engagement ? rate(uniqueClicks, delivered) : null,
     unsubscribeRate: engagement ? rate(unsubscribes, delivered) : null,
   }
 }
@@ -274,8 +293,21 @@ export function queuedSeriesPerDay(
   return eachDay(from, to).map((day) => ({
     day,
     label: shortDayLabel(day),
-    value: queued,
+    value: day === to ? queued : 0,
   }))
+}
+
+export function sendQueueDepth(
+  queues: ReadonlyArray<DashboardQueueCounts>
+): number {
+  const sendQueue = queues.find((queue) => queue.queue === "send-email")
+  if (sendQueue) {
+    return sendQueue.waiting + sendQueue.delayed
+  }
+  return queues.reduce(
+    (total, queue) => total + queue.waiting + queue.delayed,
+    0
+  )
 }
 
 export function chartAxis(maxValue: number): { max: number; mid: number } {
@@ -488,7 +520,13 @@ function firstAlert(
   return alerts.find((alert) => pattern.test(alert.type))
 }
 
-const KNOWN_KEYS = new Set(["optizmo", "google_postmaster", "snds"])
+const KNOWN_KEYS = new Set([
+  "ses",
+  "ses_webhook",
+  "optizmo",
+  "google_postmaster",
+  "snds",
+])
 
 const EXTRA_COPY: Record<string, { name: string; detail: string }> = {
   everflow: { name: "Everflow", detail: "Offer import / refresh" },
@@ -496,6 +534,10 @@ const EXTRA_COPY: Record<string, { name: string; detail: string }> = {
   arohaa_feedback: {
     name: "Arohaa feedback",
     detail: "Feedback form submission ingest",
+  },
+  digital_bulldogs: {
+    name: "Digital Bulldogs",
+    detail: "Seed list sync",
   },
 }
 
@@ -510,8 +552,13 @@ export function buildIntegrationItems(input: {
   const optizmoPattern = /optizmo/
   const postmasterPattern = /postmaster|snds|provider_credentials/
 
-  const ses = statusFromAlerts(input.alerts, sesPattern)
-  const webhook = statusFromAlerts(input.alerts, webhookPattern)
+  const sesSync = statusFromKeys(input.integrations, ["ses"])
+  const ses = worse(sesSync.status, statusFromAlerts(input.alerts, sesPattern))
+  const webhookSync = statusFromKeys(input.integrations, ["ses_webhook"])
+  const webhook = worse(
+    webhookSync.status,
+    statusFromAlerts(input.alerts, webhookPattern)
+  )
   const optizmoSync = statusFromKeys(input.integrations, ["optizmo"])
   const optizmo = worse(
     optizmoSync.status,
@@ -538,7 +585,7 @@ export function buildIntegrationItems(input: {
       "Amazon SES account",
       "Sending account and reputation",
       ses,
-      null,
+      sesSync.row,
       firstAlert(input.alerts, sesPattern),
       input.formatWhen
     ),
@@ -547,7 +594,7 @@ export function buildIntegrationItems(input: {
       "SES events webhook",
       "Delivery, bounce, and complaint events",
       webhook,
-      null,
+      webhookSync.row,
       firstAlert(input.alerts, webhookPattern),
       input.formatWhen
     ),

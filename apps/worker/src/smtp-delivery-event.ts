@@ -44,6 +44,12 @@ export async function enqueueSmtpDeliveryEvent(
       records: [
         {
           event_id: randomUUID(),
+          event_type: "sent",
+          event_time: eventTime,
+          ses_message_id: providerMessageId,
+        },
+        {
+          event_id: randomUUID(),
           event_type: "delivered",
           event_time: eventTime,
           ses_message_id: providerMessageId,
