@@ -41,15 +41,7 @@ export function parseFeedbackFields(text: string): Record<string, string> {
 
 function isFeedbackReport(parsed: ParsedMail): boolean {
   const ct = parsed.headers.get("content-type") as
-    { value?: string; params?: Record<string, string> } | string | undefined
-
-  if (typeof ct === "string") {
-    const lowered = ct.toLowerCase()
-    return (
-      lowered.includes("multipart/report") &&
-      /report-type\s*=\s*"?feedback-report"?/i.test(lowered)
-    )
-  }
+    { value?: string; params?: Record<string, string> } | undefined
 
   const value = ct?.value?.toLowerCase() ?? ""
   const reportType = ct?.params?.["report-type"]?.toLowerCase() ?? ""

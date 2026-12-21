@@ -61,7 +61,10 @@ const NORMAL_HTML_EMAIL = [
   "",
 ].join("\r\n")
 
-function makeDb(raw: string | null) {
+function makeDb(
+  raw: string | null,
+  options: { existingComplaint?: boolean } = {}
+) {
   const updatedRows: Record<string, unknown>[] = []
   const insertedComplaints: Record<string, unknown>[] = []
 
@@ -75,7 +78,11 @@ function makeDb(raw: string | null) {
           ),
       },
       fblComplaints: {
-        findFirst: vi.fn().mockResolvedValue(undefined),
+        findFirst: vi
+          .fn()
+          .mockResolvedValue(
+            options.existingComplaint ? { id: "cmp-existing" } : undefined
+          ),
       },
     },
     update: vi.fn(() => ({
@@ -202,5 +209,140 @@ describe("processFblParseJob", () => {
     )
 
     expect(updatedRows).toContainEqual({ error: "ARF parts missing" })
+  })
+
+  it("returns missing when the message row does not exist", async () => {
+    const { db, updatedRows } = makeDb(null)
+
+    const result = await processFblParseJob({ id: "missing-id" }, { db })
+
+    expect(result).toEqual({ outcome: "missing" })
+    expect(updatedRows).toHaveLength(0)
+  })
+
+  it("handles minimal plain-text inbox messages without html, from, or subject", async () => {
+    const { db, updatedRows } = makeDb("\r\nPlain text only")
+
+    const result = await processFblParseJob({ id: "msg-1" }, { db })
+
+    expect(result).toEqual({ outcome: "inbox", messageId: "msg-1" })
+    expect(updatedRows[0]).toEqual({
+      kind: "inbox",
+      fromAddr: null,
+      subject: null,
+      html: null,
+      text: "Plain text only",
+      error: null,
+    })
+  })
+
+  it("handles an empty inbox payload with null text and html", async () => {
+    const { db, updatedRows } = makeDb("")
+
+    const result = await processFblParseJob({ id: "msg-1" }, { db })
+
+    expect(result).toEqual({ outcome: "inbox", messageId: "msg-1" })
+    expect(updatedRows[0]).toEqual({
+      kind: "inbox",
+      fromAddr: null,
+      subject: null,
+      html: null,
+      text: null,
+      error: null,
+    })
+  })
+
+  it("parses text/rfc822-headers ARF reports with missing optional fields and empty X-EH-ID", async () => {
+    const minimalArf = [
+      'Content-Type: multipart/report; report-type=feedback-report; boundary="b2"',
+      "",
+      "--b2",
+      "Content-Type: message/feedback-report",
+      "",
+      "Version: 0.1",
+      "",
+      "--b2",
+      "Content-Type: text/rfc822-headers",
+      "",
+      "X-EH-ID:   ",
+      "From: offers@e.quotifii.com",
+      "",
+      "--b2--",
+      "",
+    ].join("\r\n")
+    const { db, updatedRows, insertedComplaints } = makeDb(minimalArf)
+    const suppress = vi.fn()
+
+    const result = await processFblParseJob({ id: "msg-1" }, { db, suppress })
+
+    expect(result).toEqual({
+      outcome: "complaint",
+      messageId: "msg-1",
+      ehId: null,
+      dkimDomain: null,
+      suppressed: false,
+    })
+    expect(suppress).not.toHaveBeenCalled()
+    expect(insertedComplaints[0]).toEqual({
+      messageId: "msg-1",
+      feedbackType: null,
+      arrivalDate: null,
+      sourceIp: null,
+      reportedDomain: null,
+      dkimDomain: null,
+      originalMessageId: null,
+      ehId: null,
+      suppressedAt: null,
+    })
+    expect(updatedRows[0]).toEqual({
+      kind: "complaint",
+      fromAddr: null,
+      subject: null,
+      error: null,
+    })
+  })
+
+  it("falls back to amazonses.com when it is the only DKIM signature and uses default suppressByEhId", async () => {
+    const sesOnlyArf = ARF_SAMPLE.replace(
+      "DKIM-Signature: v=1; a=rsa-sha256; d=e.quotifii.com; s=sel; b=xxx\r\n",
+      ""
+    )
+    const { db, insertedComplaints } = makeDb(sesOnlyArf)
+
+    const result = await processFblParseJob({ id: "msg-1" }, { db })
+
+    expect(result).toEqual({
+      outcome: "complaint",
+      messageId: "msg-1",
+      ehId: "test-send-123",
+      dkimDomain: "amazonses.com",
+      suppressed: false,
+    })
+    expect(insertedComplaints[0]!.dkimDomain).toBe("amazonses.com")
+  })
+
+  it("skips duplicate fbl_complaints insert on retry and records non-Error throws", async () => {
+    const { db, insertedComplaints } = makeDb(ARF_SAMPLE, {
+      existingComplaint: true,
+    })
+    const suppress = vi.fn().mockResolvedValue({
+      suppressed: false,
+      created: false,
+      messageId: null,
+      recipientId: null,
+    })
+
+    await processFblParseJob({ id: "msg-1" }, { db, suppress })
+    expect(insertedComplaints).toHaveLength(0)
+
+    const failing = makeDb(ARF_SAMPLE)
+    const badSuppress = vi.fn().mockRejectedValue("db exploded")
+    await expect(
+      processFblParseJob(
+        { id: "msg-1" },
+        { db: failing.db, suppress: badSuppress }
+      )
+    ).rejects.toBe("db exploded")
+    expect(failing.updatedRows).toContainEqual({ error: "db exploded" })
   })
 })
