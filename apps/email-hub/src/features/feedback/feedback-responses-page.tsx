@@ -16,6 +16,7 @@ import {
   type FeedbackStatusTabValue,
 } from "@/features/feedback/feedback-status"
 import { FeedbackStatusTabs } from "@/features/feedback/feedback-status-tabs"
+import { FEEDBACK_SECTION_ITEMS } from "@/features/feedback/feedback-sections"
 import { useFeedbackList } from "@/features/feedback/use-feedback-list"
 import { isApiError } from "@/lib/api-client"
 import { useDataTableUrlState } from "@/lib/data-table/use-data-table-url-state"
@@ -95,14 +96,7 @@ export function FeedbackResponsesPage({
         label="Feedback sections"
         current="responses"
         testId="feedback-sections"
-        items={[
-          { id: "responses", label: "Responses", href: "/feedback" },
-          {
-            id: "complaints",
-            label: "Complaints",
-            href: "/feedback/complaints",
-          },
-        ]}
+        items={FEEDBACK_SECTION_ITEMS}
       />
       <PageHeader
         title="Feedback"

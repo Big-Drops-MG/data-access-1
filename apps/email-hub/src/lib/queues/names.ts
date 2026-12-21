@@ -1,6 +1,7 @@
 import {
   BULLMQ_PREFIX,
   EVENTS_QUEUE_NAME,
+  FBL_QUEUE_NAME,
   SEND_EMAIL_QUEUE_NAME,
 } from "@workspace/shared"
 
@@ -13,6 +14,7 @@ export const ADMIN_QUEUE_NAMES = [
   "sync",
   "monitoring",
   "intake",
+  FBL_QUEUE_NAME,
   "maintenance",
 ] as const
 

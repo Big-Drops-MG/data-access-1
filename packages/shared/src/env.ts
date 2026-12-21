@@ -103,6 +103,7 @@ const baseEnvSchema = z
     S3_ACCESS_KEY_ID: optionalString,
     S3_SECRET_ACCESS_KEY: optionalString,
     FBL_WEBHOOK_SECRET: optionalString,
+    FBL_INBOUND_SECRET: optionalString,
     EVERFLOW_API_KEY: optionalString,
     EVERFLOW_API_BASE_URL: optionalString,
     OPTIZMO_API_KEY: optionalString,

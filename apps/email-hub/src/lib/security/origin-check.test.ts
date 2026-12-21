@@ -21,6 +21,7 @@ describe("isStaffApiPath", () => {
   it("excludes public, auth, machine, and health routes", () => {
     expect(isStaffApiPath("/api/ext/emails/send")).toBe(false)
     expect(isStaffApiPath("/api/ext/webhooks/fbl")).toBe(false)
+    expect(isStaffApiPath("/api/ext/fbl/inbound")).toBe(false)
     expect(isStaffApiPath("/api/auth/callback/google")).toBe(false)
     expect(isStaffApiPath("/api/u/token")).toBe(false)
     expect(isStaffApiPath("/api/health")).toBe(false)
@@ -163,6 +164,9 @@ describe("shouldRejectStaffOriginInProxy", () => {
     expect(shouldRejectStaffOriginInProxy("POST", "/api/templates")).toBe(true)
     expect(shouldRejectStaffOriginInProxy("GET", "/api/templates")).toBe(false)
     expect(shouldRejectStaffOriginInProxy("POST", "/api/ext/emails/send")).toBe(
+      false
+    )
+    expect(shouldRejectStaffOriginInProxy("POST", "/api/ext/fbl/inbound")).toBe(
       false
     )
   })

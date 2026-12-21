@@ -114,6 +114,7 @@ export async function renderQueuedEmail(
   listUnsubscribeUrl?: string
   oneClickUnsubscribe?: boolean
   feedbackId: string
+  ehId: string
   customHeaders?: { name: string; value: string }[]
 }> {
   const replyTo = context.replyTo?.trim() ?? ""
@@ -140,6 +141,7 @@ export async function renderQueuedEmail(
     listUnsubscribeUrl: links.listUnsubscribeUrl,
     oneClickUnsubscribe: links.oneClickUnsubscribe,
     feedbackId: `eh:${context.messageId.replace(/[^a-zA-Z0-9_-]/g, "")}`,
+    ehId: context.messageId,
     ...(context.customHeaders && context.customHeaders.length > 0
       ? { customHeaders: context.customHeaders }
       : {}),

@@ -81,7 +81,7 @@ export const APP_PRIMARY_TABS = [
 
 const TAB_PATH_ALIASES: Record<string, readonly string[]> = {
   "/suppression": ["/unsubscribe"],
-  "/feedback": ["/complaints"],
+  "/feedback": ["/complaints", "/fbl"],
 }
 
 export const APP_ADMIN_NAV_ITEMS = [

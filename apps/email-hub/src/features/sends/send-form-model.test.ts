@@ -154,4 +154,22 @@ describe("send form model", () => {
       error: "Invalid JSON file.",
     })
   })
+
+  it("rejects managed X-EH-ID in custom headers", () => {
+    const result = sendFormSchema.safeParse({
+      name: "Spring push",
+      template_version_id: id,
+      category_id: id,
+      sender_id: id,
+      offer_id: ALL_OFFERS_VALUE,
+      scheduled_for: "2026-11-05T18:00:00.000Z",
+      audience_scope: "lead",
+      volume_mode: "percent",
+      volume_value: 100,
+      seed_volume_mode: "percent",
+      seed_volume_value: 100,
+      custom_headers: [{ name: "x-eh-id", value: "override" }],
+    })
+    expect(result.success).toBe(false)
+  })
 })

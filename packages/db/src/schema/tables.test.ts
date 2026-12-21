@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 import { account, session, twoFactor, verification } from "./auth.js"
 import { apiClient, apiClientStatus } from "./api-client.js"
 import { auditActorType, auditLog } from "./audit-log.js"
+import { fblComplaints, fblMessages } from "./fbl.js"
 import { trustedDevice } from "./trusted-device.js"
 
 function indexNames(table: Parameters<typeof getTableConfig>[0]): string[] {
@@ -81,5 +82,26 @@ describe("application tables", () => {
     expect(
       getTableConfig(auditLog).checks.map((entry) => entry.name)
     ).toContain("audit_log_actor_id_check")
+  })
+
+  it("defines fbl_messages and fbl_complaints with expected indexes and foreign key", () => {
+    expect(getTableName(fblMessages)).toBe("fbl_messages")
+    expect(indexNames(fblMessages)).toContain(
+      "fbl_messages_kind_received_at_idx"
+    )
+    expect(
+      getTableConfig(fblMessages).checks.map((entry) => entry.name)
+    ).toContain("fbl_messages_kind_check")
+
+    expect(getTableName(fblComplaints)).toBe("fbl_complaints")
+    expect(indexNames(fblComplaints)).toEqual(
+      expect.arrayContaining([
+        "fbl_complaints_message_id_idx",
+        "fbl_complaints_eh_id_idx",
+      ])
+    )
+    const fks = getTableConfig(fblComplaints).foreignKeys
+    expect(fks).toHaveLength(1)
+    expect(getTableName(fks[0]!.reference().foreignTable)).toBe("fbl_messages")
   })
 })

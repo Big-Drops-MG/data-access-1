@@ -1,6 +1,7 @@
 export const PACKAGE_NAME = "@workspace/emails" as const
 
 export {
+  EH_ID_HEADER,
   FEEDBACK_ID_HEADER,
   LIST_UNSUBSCRIBE_HEADER,
   LIST_UNSUBSCRIBE_POST,

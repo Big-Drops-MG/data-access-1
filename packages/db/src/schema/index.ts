@@ -27,6 +27,14 @@ export type { EmailCategory, NewEmailCategory } from "./email-category.js"
 export { emailRoute, emailRouteStatus } from "./email-route.js"
 export type { EmailRoute } from "./email-route.js"
 export { emailType } from "./email-type.js"
+export { FBL_MESSAGE_KINDS, fblComplaints, fblMessages } from "./fbl.js"
+export type {
+  FblComplaint,
+  FblMessage,
+  FblMessageKind,
+  NewFblComplaint,
+  NewFblMessage,
+} from "./fbl.js"
 export { feedbackClassification } from "./feedback-classification.js"
 export type {
   FeedbackClassification,

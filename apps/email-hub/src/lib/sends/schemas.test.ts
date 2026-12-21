@@ -72,6 +72,19 @@ describe("createSendBodySchema", () => {
       }).success
     ).toBe(true)
   })
+
+  it("rejects managed X-EH-ID in custom_headers", () => {
+    expect(
+      createSendBodySchema.safeParse({
+        name: "October relationship update",
+        template_version_id: id,
+        sender_id: id,
+        category_id: id,
+        scheduled_for: future,
+        custom_headers: [{ name: "X-EH-ID", value: "override" }],
+      }).success
+    ).toBe(false)
+  })
 })
 
 describe("updateSendBodySchema", () => {

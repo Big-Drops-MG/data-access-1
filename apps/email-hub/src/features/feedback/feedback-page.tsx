@@ -17,6 +17,7 @@ import {
   type FeedbackStatusTabValue,
 } from "@/features/feedback/feedback-status"
 import { FeedbackStatusTabs } from "@/features/feedback/feedback-status-tabs"
+import { FEEDBACK_SECTION_ITEMS } from "@/features/feedback/feedback-sections"
 import {
   parseComplaintsView,
   type ComplaintsView,
@@ -97,14 +98,7 @@ export function FeedbackPage({ currentUserId = null }: FeedbackPageProps) {
         label="Feedback sections"
         current="complaints"
         testId="feedback-sections"
-        items={[
-          { id: "responses", label: "Responses", href: "/feedback" },
-          {
-            id: "complaints",
-            label: "Complaints",
-            href: "/feedback/complaints",
-          },
-        ]}
+        items={FEEDBACK_SECTION_ITEMS}
       />
       <PageHeader
         title="Complaints"
