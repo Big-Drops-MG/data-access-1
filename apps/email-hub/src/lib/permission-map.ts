@@ -105,6 +105,8 @@ export const STAFF_PAGE_MIN_ROLE: Readonly<Record<string, AppRole>> = {
   "/senders": "viewer",
   "/feedback": "operator",
   "/feedback/*": "operator",
+  "/fbl": "operator",
+  "/fbl/*": "operator",
   "/alerts": "operator",
   "/settings/security": "viewer",
 }

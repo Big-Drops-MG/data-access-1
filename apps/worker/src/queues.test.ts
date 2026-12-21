@@ -15,6 +15,7 @@ describe("worker queues", () => {
       "sync",
       "monitoring",
       "intake",
+      "fbl",
       "maintenance",
     ])
   })

@@ -11,6 +11,7 @@ export const LIST_UNSUBSCRIBE_HEADER = "List-Unsubscribe"
 export const LIST_UNSUBSCRIBE_POST_HEADER = "List-Unsubscribe-Post"
 export const LIST_UNSUBSCRIBE_POST = "List-Unsubscribe=One-Click"
 export const FEEDBACK_ID_HEADER = "Feedback-ID"
+export const EH_ID_HEADER = "X-EH-ID"
 
 export type RenderedMessage = {
   from: string
@@ -33,6 +34,7 @@ export type RenderedMessage = {
    * Format: colon-separated identifiers (no spaces).
    */
   feedbackId?: string
+  ehId?: string
   customHeaders?: { name: string; value: string }[]
 }
 
@@ -227,6 +229,7 @@ function mailHeaders(
     | "listUnsubscribeUrl"
     | "oneClickUnsubscribe"
     | "feedbackId"
+    | "ehId"
     | "customHeaders"
   >
 ): { Name: string; Value: string }[] {
@@ -243,6 +246,10 @@ function mailHeaders(
   const feedbackId = message.feedbackId?.trim() ?? ""
   if (feedbackId !== "") {
     push(FEEDBACK_ID_HEADER, feedbackId)
+  }
+  const ehId = message.ehId?.trim() ?? ""
+  if (ehId !== "") {
+    push(EH_ID_HEADER, ehId)
   }
   const url =
     message.listUnsubscribeUrl?.trim() || message.unsubscribeUrl?.trim() || ""
@@ -270,6 +277,7 @@ function smtpMailHeaders(
     | "listUnsubscribeUrl"
     | "oneClickUnsubscribe"
     | "feedbackId"
+    | "ehId"
     | "customHeaders"
   >
 ): Record<string, string> | undefined {

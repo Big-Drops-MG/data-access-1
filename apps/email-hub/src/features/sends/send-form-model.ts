@@ -49,6 +49,7 @@ const RESERVED_CUSTOM_HEADER_NAMES = new Set([
   "list-unsubscribe",
   "list-unsubscribe-post",
   "feedback-id",
+  "x-eh-id",
 ])
 
 const customHeaderSchema = z.object({

@@ -24,6 +24,7 @@ import {
   DNS_CHECK_JOB_NAME,
   DNS_CHECK_WORKER_CONCURRENCY,
   EVENTS_QUEUE_NAME,
+  FBL_QUEUE_NAME,
   INTAKE_QUEUE_NAME,
   MONITORING_QUEUE_NAME,
   EVERFLOW_REFRESH_JOB_NAME,
@@ -64,6 +65,7 @@ import {
   type ArohaaFeedbackSyncJobData,
   type DigitalBulldogsSeedSyncJobData,
   type EverflowRefreshJobData,
+  type FblParseJobData,
   type OptizmoSyncJobData,
   type SendEmailJobData,
 } from "@workspace/shared"
@@ -80,6 +82,7 @@ import {
 import { processCsvIngestJob } from "./csv-ingest.js"
 import { processDispatchSendJob } from "./dispatch-send.js"
 import { processEventsJob } from "./events-writer.js"
+import { processFblParseJob } from "./fbl-parse.js"
 import { enqueueSmtpDeliveryEvent } from "./smtp-delivery-event.js"
 import { handleEverflowRefreshJob } from "./everflow-refresh.js"
 import { handleOptizmoSyncJob } from "./optizmo-sync.js"
@@ -111,6 +114,7 @@ import { syncWorkerOptions } from "./sync-worker-options.js"
 
 const DISPATCH_WORKER_CONCURRENCY = 2
 const INTAKE_WORKER_CONCURRENCY = 1
+const FBL_WORKER_CONCURRENCY = 2
 const MAINTENANCE_WORKER_CONCURRENCY = 1
 const PROVIDER_METRICS_PULL_JOB = "provider-metrics-pull"
 
@@ -526,6 +530,21 @@ async function main(): Promise<void> {
   )
 
   workers.push(
+    new Worker<FblParseJobData>(
+      FBL_QUEUE_NAME,
+      (job) =>
+        withJobLogs(FBL_QUEUE_NAME, job, async () => {
+          await processFblParseJob(job.data, { db })
+        }),
+      {
+        connection,
+        prefix: BULLMQ_PREFIX,
+        concurrency: FBL_WORKER_CONCURRENCY,
+      }
+    )
+  )
+
+  workers.push(
     new Worker(
       DISPATCH_QUEUE_NAME,
       (job) =>
@@ -652,6 +671,7 @@ async function main(): Promise<void> {
       events_concurrency: 10,
       dispatch_concurrency: DISPATCH_WORKER_CONCURRENCY,
       intake_concurrency: INTAKE_WORKER_CONCURRENCY,
+      fbl_concurrency: FBL_WORKER_CONCURRENCY,
       sync_concurrency: syncOptions.concurrency,
       monitoring_concurrency: DNS_CHECK_WORKER_CONCURRENCY,
       maintenance_concurrency: MAINTENANCE_WORKER_CONCURRENCY,

@@ -3,6 +3,7 @@ import type { SendMailOptions } from "nodemailer"
 import { describe, expect, it } from "vitest"
 
 import {
+  EH_ID_HEADER,
   FEEDBACK_ID_HEADER,
   LIST_UNSUBSCRIBE_HEADER,
   LIST_UNSUBSCRIBE_POST,
@@ -159,6 +160,44 @@ describe("mail transport", () => {
     expect(
       headerValue(ses.inputs[0]?.Content?.Simple?.Headers, FEEDBACK_ID_HEADER)
     ).toBe("eh:0192f6c0message")
+  })
+
+  it("sets X-EH-ID on SES and SMTP and ignores custom header overrides", async () => {
+    const ses = fakeSes()
+    const smtp = fakeSmtp()
+    const message: RenderedMessage = {
+      ...rendered,
+      ehId: "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d44",
+      customHeaders: [
+        { name: "x-eh-id", value: "spoofed-id" },
+        { name: "X-Campaign", value: "fall" },
+      ],
+    }
+
+    await createMailTransport(
+      {
+        MAIL_TRANSPORT: "ses",
+        SES_REGION: "us-east-1",
+      },
+      { sesClient: ses.client }
+    ).send(message)
+    await createMailTransport(
+      { MAIL_TRANSPORT: "smtp", SMTP_HOST: "127.0.0.1", SMTP_PORT: "1025" },
+      { smtpSender: smtp.sender }
+    ).send(message)
+
+    const sesHeaders = ses.inputs[0]?.Content?.Simple?.Headers ?? []
+    expect(headerValue(sesHeaders, EH_ID_HEADER)).toBe(
+      "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d44"
+    )
+    expect(
+      sesHeaders.filter((h) => h.Name?.toLowerCase() === "x-eh-id")
+    ).toHaveLength(1)
+    expect(headerValue(sesHeaders, "X-Campaign")).toBe("fall")
+    expect(smtpHeader(smtp.sent[0], EH_ID_HEADER)).toBe(
+      "0192f6c0-7a3e-7c1e-9d2b-3f6a5b8c1d44"
+    )
+    expect(smtpHeader(smtp.sent[0], "X-Campaign")).toBe("fall")
   })
 
   it("omits List-Unsubscribe-Post for engagement Everflow URLs", async () => {

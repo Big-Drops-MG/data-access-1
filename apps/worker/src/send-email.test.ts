@@ -130,6 +130,7 @@ describe("renderQueuedEmail", { timeout: 20_000 }, () => {
     expect(rendered.html).toContain("Hi Ada")
     expect(rendered.text).toContain("Hi Ada")
     expect(rendered.unsubscribeUrl).toBe("https://example.com/unsubscribe/ada")
+    expect(rendered.ehId).toBe(MESSAGE_ID)
     expect(rendered.html).toContain("1 Market Street, San Francisco, CA 94105")
     expect(rendered.text).toContain("1 Market Street, San Francisco, CA 94105")
   })
@@ -402,6 +403,7 @@ describe("processSendEmailJob", () => {
         html: expect.stringContaining("Hi Ada") as string,
         text: expect.stringContaining("Hi Ada") as string,
         unsubscribeUrl: "https://example.com/unsubscribe/ada",
+        ehId: MESSAGE_ID,
       })
     )
     expect(jobDeps.markSent).toHaveBeenCalledWith(

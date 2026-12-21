@@ -45,6 +45,8 @@ describe("isPathActive", () => {
     expect(isPathActive("/suppression/unsubscribe", "/suppression")).toBe(true)
     expect(isPathActive("/feedback/complaints", "/feedback")).toBe(true)
     expect(isPathActive("/complaints/abc", "/feedback")).toBe(true)
+    expect(isPathActive("/fbl", "/feedback")).toBe(true)
+    expect(isPathActive("/fbl/abc", "/feedback")).toBe(true)
     expect(isPathActive("/unsubscribe", "/suppression")).toBe(true)
   })
 })
