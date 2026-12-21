@@ -14,21 +14,21 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@aws-sdk/client-cloudwatch": "^3.1169.0",
-    "@aws-sdk/client-sesv2": "^3.1158.0",
+    "@aws-sdk/client-cloudwatch": "^3.1193.0",
+    "@aws-sdk/client-sesv2": "^3.1193.0",
     "@sentry/node": "^10.78.0",
     "@workspace/db": "workspace:*",
     "@workspace/emails": "workspace:*",
     "@workspace/logger": "workspace:*",
     "@workspace/shared": "workspace:*",
-    "bullmq": "^5.66.4",
+    "bullmq": "^5.81.6",
     "drizzle-orm": "^0.45.4",
     "imapflow": "^1.7.8",
     "ioredis": "^5.9.2",
-    "mailparser": "^3.14.3"
+    "mailparser": "^3.15.5"
   },
   "devDependencies": {
-    "@types/mailparser": "^3.9.0",
+    "@types/mailparser": "^3.10.0",
     "@types/node": "^24",
     "@workspace/config": "workspace:*",
     "eslint": "^10",
