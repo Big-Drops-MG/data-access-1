@@ -86,31 +86,42 @@ describe("FBL pages", () => {
     })
   })
 
-  it("renders /fbl Inbox tab with ET timestamps, From, Subject, and detail links", async () => {
-    const id = "71f27496-15e9-45bc-bace-c242d7b72499"
-    getDb.mockReturnValue(
-      mockListDb({
-        inbox: [
-          {
-            id,
-            receivedAt: new Date("2026-12-18T15:30:00.000Z"),
-            fromAddr: "Yahoo Sender Hub <noreply@yahooinc.com>",
-            subject: "Confirm CFL enrollment",
-          },
-        ],
-        complaints: [],
-      })
-    )
+  it.each(["dev", "prod"])(
+    "shows the %s mailbox, ET timestamps and detail links",
+    async (env) => {
+      const id = "71f27496-15e9-45bc-bace-c242d7b72499"
+      getDb.mockReturnValue(
+        mockListDb({
+          inbox: [
+            {
+              id,
+              receivedAt: new Date("2026-12-18T15:30:00.000Z"),
+              fromAddr: "Yahoo Sender Hub <noreply@yahooinc.com>",
+              subject: "Confirm CFL enrollment",
+            },
+          ],
+          complaints: [],
+        })
+      )
 
-    const element = await FblPage({ searchParams: Promise.resolve({}) })
-    const html = renderToStaticMarkup(element)
+      vi.stubEnv("EMAILHUB_ENV", env)
+      const element = await FblPage({
+        searchParams: Promise.resolve({}),
+      }).finally(() => vi.unstubAllEnvs())
+      const html = renderToStaticMarkup(element)
 
-    expect(html).toContain("FBL Inbox")
-    expect(html).toContain("Confirm CFL enrollment")
-    expect(html).toContain("noreply@yahooinc.com")
-    expect(html).toContain(`href="/fbl/${id}"`)
-    expect(html).toContain("EST")
-  })
+      expect(html).toContain("FBL Inbox")
+      expect(html).toContain(
+        env === "dev"
+          ? "complaint-dev@fbl.dataaccess1.net"
+          : "complaint@fbl.dataaccess1.net"
+      )
+      expect(html).toContain("Confirm CFL enrollment")
+      expect(html).toContain("noreply@yahooinc.com")
+      expect(html).toContain(`href="/fbl/${id}"`)
+      expect(html).toContain("EST")
+    }
+  )
 
   it("renders /fbl Complaints tab with parsed ARF complaint fields", async () => {
     getDb.mockReturnValue(

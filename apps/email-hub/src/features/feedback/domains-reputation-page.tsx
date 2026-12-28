@@ -92,6 +92,8 @@ function pivotDomainMetrics(rows: ProviderMetricRow[]): DomainReputationRow[] {
   >()
 
   for (const row of rows) {
+    if (row.metric === "feedback_loop_spam_rate") continue
+    if (row.provider === "yahoo" && row.metric !== "complaint_reports") continue
     const key = `${row.provider}\0${row.target}`
     const existing = latest.get(key)
     if (!existing || row.day > existing.day) {
@@ -118,7 +120,8 @@ function pivotDomainMetrics(rows: ProviderMetricRow[]): DomainReputationRow[] {
       domain_reputation: entry.metrics.domain_reputation ?? null,
       ip_reputation: entry.metrics.ip_reputation ?? null,
       complaint_rate: entry.metrics.complaint_rate ?? null,
-      junk_reports: entry.metrics.junk_reports ?? null,
+      junk_reports:
+        entry.metrics.junk_reports ?? entry.metrics.complaint_reports ?? null,
     }))
     .sort((a, b) => a.domain.localeCompare(b.domain))
 }
@@ -183,10 +186,10 @@ export const DEMO_PROVIDER_METRICS: ProviderMetricRow[] = [
   },
   {
     provider: "yahoo",
-    target: "mail.example.com",
-    metric: "complaint_rate",
+    target: "hub",
+    metric: "complaint_reports",
     day: "2026-11-17",
-    value: 0.0022,
+    value: 2,
   },
 ]
 
@@ -272,7 +275,7 @@ const columns: ColumnDef<DomainReputationRow, unknown>[] = [
   {
     id: "junk_reports",
     accessorKey: "junk_reports",
-    header: "Junk reports",
+    header: "Complaint reports",
     cell: ({ row }) => (
       <span className="text-[13px] text-fg tabular-nums">
         {row.original.junk_reports == null
@@ -309,9 +312,9 @@ export function DomainsReputationPage() {
   return (
     <div className="space-y-4" data-testid="complaints-domains-panel">
       <p className="text-[14px] text-fg-muted">
-        Aggregate domain and IP health: Google Postmaster, Microsoft SNDS, and
-        Yahoo / Microsoft junk rates from Hub FBL intake. These are not per-user
-        complaint rows.
+        Latest available day per target. Google reports aggregate spam rates;
+        reputation scores are historical. See Reports for Gmail feedback IDs.
+        Yahoo and Microsoft complaint counts for “hub” cover all domains.
       </p>
 
       {useDemo ? (
@@ -349,9 +352,9 @@ export function DomainsReputationPage() {
           data-testid="complaints-domains-empty"
           role="status"
         >
-          No domain reputation metrics yet. Google Postmaster sync runs daily
-          when credentials are configured; Microsoft SNDS and Yahoo rates use
-          the same table when those pulls are enabled.
+          No metrics in the last 30 days. The daily production sync pulls Google
+          Postmaster and Microsoft SNDS when configured and counts incoming
+          complaint reports.
         </aside>
       ) : null}
 

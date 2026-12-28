@@ -91,6 +91,7 @@ describe("ClickHouse provider_metrics and Data Cloud migration", () => {
     ])
     expect(PROVIDER_METRICS_BY_PROVIDER.google_postmaster).toEqual([
       "spam_rate",
+      "feedback_loop_spam_rate",
       "domain_reputation",
       "ip_reputation",
     ])
@@ -101,7 +102,10 @@ describe("ClickHouse provider_metrics and Data Cloud migration", () => {
       "ip_status",
     ])
     expect(PROVIDER_METRICS_BY_PROVIDER.jmrp).toEqual(["junk_reports"])
-    expect(PROVIDER_METRICS_BY_PROVIDER.yahoo).toEqual(["complaint_rate"])
+    expect(PROVIDER_METRICS_BY_PROVIDER.yahoo).toEqual([
+      "complaint_reports",
+      "complaint_rate",
+    ])
     expect(DATA_CLOUD_VIEWS).toEqual([
       DATA_CLOUD_RECIPIENT_TIER_VIEW,
       DATA_CLOUD_TIER_DAILY_VIEW,

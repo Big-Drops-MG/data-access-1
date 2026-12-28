@@ -121,6 +121,17 @@ describe("send-email worker options", () => {
 })
 
 describe("renderQueuedEmail", { timeout: 20_000 }, () => {
+  it("groups a campaign across recipients while keeping individual X-EH-IDs", async () => {
+    const context = { ...queuedContext(), sendId: "campaign-1" }
+    const first = await renderQueuedEmail(context)
+    const second = await renderQueuedEmail({ ...context, messageId: "another" })
+    expect(first.feedbackId).toBe(
+      "send-campaign-1:production-engagement:emailhub"
+    )
+    expect(second.feedbackId).toBe(first.feedbackId)
+    expect(second.ehId).not.toBe(first.ehId)
+  })
+
   it("builds the sender, subject, and plain text from the pinned template", async () => {
     const rendered = await renderQueuedEmail(queuedContext())
     expect(rendered.from).toBe('"Big Drops" <news@example.com>')
@@ -131,6 +142,9 @@ describe("renderQueuedEmail", { timeout: 20_000 }, () => {
     expect(rendered.text).toContain("Hi Ada")
     expect(rendered.unsubscribeUrl).toBe("https://example.com/unsubscribe/ada")
     expect(rendered.ehId).toBe(MESSAGE_ID)
+    expect(rendered.feedbackId).toBe(
+      `category-${queuedContext().categoryId}:production-engagement:emailhub`
+    )
     expect(rendered.html).toContain("1 Market Street, San Francisco, CA 94105")
     expect(rendered.text).toContain("1 Market Street, San Francisco, CA 94105")
   })

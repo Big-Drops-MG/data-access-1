@@ -10,6 +10,7 @@ export type ParsedIntakeReport = {
   contentHash: string
   provider: "jmrp" | "yahoo"
   feedbackType: string | null
+  ehId?: string | null
   originalMessageIds: string[]
   sesMessageIds: string[]
   recipientEmails: string[]
@@ -209,15 +210,22 @@ export async function parseIntakeMail(
       findAttachment(mail, "message/feedback-report") ??
       (typeof mail.text === "string" ? mail.text : "")
     const fields = parseFeedbackFields(feedbackBody)
+    const original =
+      findAttachment(mail, "message/rfc822") ??
+      findAttachment(mail, "text/rfc822-headers")
+    const headers = original?.split(/\r?\n\r?\n/, 1)[0] ?? ""
     const originalMessageIds = collectMessageIds(
       fields["original-mail-message-id"],
-      fields["original-message-id"]
+      fields["original-message-id"],
+      extractHeader(headers, "message-id"),
+      extractHeader(headers, "x-ses-message-id")
     )
     const recipientEmails = extractEmails(
       fields["original-rcpt-to"] ?? fields["reported-domain"]
     )
     return {
       kind: "arf",
+      ehId: extractHeader(headers, "x-eh-id"),
       reportMessageId,
       contentHash: contentHashFor(reportMessageId),
       provider: detectProvider(mail, fields),

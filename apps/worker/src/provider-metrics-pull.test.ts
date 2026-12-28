@@ -23,16 +23,14 @@ import {
   parseCsv,
   providerCredsAlertDedupeKey,
   readPostmasterCredentials,
-  reputationToValue,
   resolveSndsDataUrl,
   resolveSndsIpStatusUrl,
   sndsCsvToMetricRows,
   sndsFilterResultToValue,
   sndsIpStatusCsvToMetricRows,
-  toPostmasterDateId,
-  trafficStatsToMetricRows,
   processProviderMetricsPull,
 } from "./provider-metrics-pull.js"
+import { queryPostmaster } from "./postmaster.js"
 
 function createSelectDb(responses: unknown[]) {
   let index = 0
@@ -61,13 +59,7 @@ beforeEach(() => {
 })
 
 describe("provider-metrics-pull helpers", () => {
-  it("maps reputation and filter enums", () => {
-    expect(reputationToValue(null)).toBeNull()
-    expect(reputationToValue("HIGH")).toBe(4)
-    expect(reputationToValue("MEDIUM")).toBe(3)
-    expect(reputationToValue("LOW")).toBe(2)
-    expect(reputationToValue("bad")).toBe(1)
-    expect(reputationToValue("unknown")).toBeNull()
+  it("maps filter enums", () => {
     expect(sndsFilterResultToValue(null)).toBeNull()
     expect(sndsFilterResultToValue("GREEN")).toBe(1)
     expect(sndsFilterResultToValue("dark green")).toBe(1)
@@ -134,7 +126,6 @@ describe("provider-metrics-pull helpers", () => {
   it("formats ET date ids and activity periods", () => {
     const day = etDateDaysAgo(0, new Date("2026-11-17T15:00:00.000Z"))
     expect(day).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    expect(toPostmasterDateId("2026-11-15")).toBe("20261115")
     expect(dayFromActivityPeriod(undefined, "2026-01-01")).toBe("2026-01-01")
     expect(dayFromActivityPeriod("no-date-here", "2026-01-01")).toBe(
       "2026-01-01"
@@ -245,47 +236,76 @@ describe("provider-metrics-pull helpers", () => {
     ])
   })
 
-  it("maps trafficStats JSON to metric rows and skips empty stats", () => {
-    expect(
-      trafficStatsToMetricRows({
-        domainName: "mail.example.com",
-        day: "2026-11-15",
-        sourceReportId: "00000000-0000-4000-8000-000000000001",
-        version: 1,
-        stats: {
-          spamRatio: 0.012,
-          domainReputation: "HIGH",
-          ipReputations: [
-            { reputation: "MEDIUM", ipCidrRange: "203.0.113.0/24" },
-            { reputation: "BAD" },
+  it("pages v2 stats and filters loop rates by distinct reported identifiers", async () => {
+    const date = { year: 2026, month: 12, day: 22 }
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          domainStats: [{ metric: "spam", date, value: { floatValue: 0 } }],
+          nextPageToken: "second",
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          domainStats: [
+            {
+              metric: "ids",
+              date,
+              value: { stringList: { values: ["send-1", "send-1"] } },
+            },
           ],
-        },
-      })
-    ).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ metric: "spam_rate", value: 0.012 }),
-        expect.objectContaining({ metric: "domain_reputation", value: 4 }),
-        expect.objectContaining({
-          metric: "ip_reputation",
-          target: "203.0.113.0/24",
-          value: 3,
-        }),
-        expect.objectContaining({
-          metric: "ip_reputation",
-          target: "mail.example.com",
-          value: 1,
-        }),
-      ])
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          domainStats: [
+            { metric: "fbl0", date, value: { doubleValue: 0.004 } },
+          ],
+        })
+      )
+    const rows = await queryPostmaster({
+      fetchImpl,
+      accessToken: "test",
+      domainName: "mail.example.com",
+      day: "2026-12-26",
+      sourceReportId: "report",
+      version: 1,
+    })
+    expect(fetchImpl).toHaveBeenCalledTimes(3)
+    expect(fetchImpl.mock.calls[0]?.[0]).toBe(
+      "https://gmailpostmastertools.googleapis.com/v2/domains/mail.example.com/domainStats:query"
     )
-    expect(
-      trafficStatsToMetricRows({
-        domainName: "empty.example.com",
-        day: "2026-11-15",
-        sourceReportId: "00000000-0000-4000-8000-000000000001",
-        version: 1,
-        stats: {},
-      })
-    ).toEqual([])
+    const requests = fetchImpl.mock.calls.map(([, init]) =>
+      JSON.parse(init.body)
+    )
+    expect(requests[0].timeQuery.dateRanges.dateRanges[0].start).toEqual({
+      year: 2026,
+      month: 12,
+      day: 20,
+    })
+    expect(requests[1].pageToken).toBe("second")
+    expect(requests[2].metricDefinitions).toEqual([
+      {
+        name: "fbl0",
+        baseMetric: { standardMetric: "FEEDBACK_LOOP_SPAM_RATE" },
+        filter: 'feedback_loop_id = "send-1"',
+      },
+    ])
+    expect(rows).toMatchObject([
+      {
+        day: "2026-12-22",
+        target: "mail.example.com",
+        metric: "spam_rate",
+        value: 0,
+      },
+      {
+        day: "2026-12-22",
+        target: "mail.example.com/send-1",
+        metric: "feedback_loop_spam_rate",
+        value: 0.004,
+      },
+    ])
   })
 })
 
@@ -293,7 +313,7 @@ describe("processProviderMetricsPull", () => {
   it("skips Google and SNDS without credentials and inserts nothing when no FBL", async () => {
     const inserted: unknown[] = []
     const result = await processProviderMetricsPull({
-      db: createSelectDb([[], [], []]) as never,
+      db: createSelectDb([[], []]) as never,
       env: {},
       insertRows: async (rows) => {
         inserted.push(...rows)
@@ -317,10 +337,12 @@ describe("processProviderMetricsPull", () => {
       if (url.includes("gmailpostmastertools.googleapis.com")) {
         return new Response(
           JSON.stringify({
-            spamRatio: 0.02,
-            domainReputation: "MEDIUM",
-            ipReputations: [
-              { reputation: "HIGH", ipCidrRange: "203.0.113.8/32" },
+            domainStats: [
+              {
+                metric: "spam",
+                date: { year: 2026, month: 11, day: 15 },
+                value: { floatValue: 0.02 },
+              },
             ],
           }),
           { status: 200 }
@@ -347,7 +369,6 @@ describe("processProviderMetricsPull", () => {
     const result = await processProviderMetricsPull({
       db: createSelectDb([
         [{ name: "mail.example.com" }],
-        [{ count: 100 }],
         [
           { provider: "yahoo", count: 2 },
           { provider: "jmrp", count: 3 },
@@ -416,12 +437,11 @@ describe("processProviderMetricsPull", () => {
     )
   })
 
-  it("aggregates feedback_item yahoo/microsoft providers when sent is zero", async () => {
+  it("reports Yahoo and Microsoft counts without treating them as percentages", async () => {
     const inserted: Array<{ provider: string; metric: string; value: number }> =
       []
     const result = await processProviderMetricsPull({
       db: createSelectDb([
-        [{ count: 0 }],
         [],
         [
           { provider: "Yahoo", count: 2 },
@@ -448,7 +468,7 @@ describe("processProviderMetricsPull", () => {
       expect.arrayContaining([
         expect.objectContaining({
           provider: "yahoo",
-          metric: "complaint_rate",
+          metric: "complaint_reports",
           value: 2,
         }),
         expect.objectContaining({
@@ -460,7 +480,7 @@ describe("processProviderMetricsPull", () => {
     )
   })
 
-  it("skips Postmaster days with 404 and continues other domains", async () => {
+  it("accepts empty v2 data without creating a synthetic zero", async () => {
     const fetchImpl = vi.fn(async (url: string) => {
       if (url.includes("oauth2.googleapis.com/token")) {
         return new Response(JSON.stringify({ access_token: "access" }), {
@@ -468,17 +488,24 @@ describe("processProviderMetricsPull", () => {
         })
       }
       if (url.includes("missing.example.com")) {
-        return new Response("missing", { status: 404 })
+        return Response.json({})
       }
       return new Response(
-        JSON.stringify({ spamRatio: 0.01, domainReputation: "LOW" }),
+        JSON.stringify({
+          domainStats: [
+            {
+              metric: "spam",
+              date: { year: 2026, month: 11, day: 15 },
+              value: { floatValue: 0.01 },
+            },
+          ],
+        }),
         { status: 200 }
       )
     })
     const result = await processProviderMetricsPull({
       db: createSelectDb([
         [{ name: "missing.example.com" }, { name: "ok.example.com" }],
-        [{ count: 0 }],
         [],
         [],
       ]) as never,
@@ -492,12 +519,51 @@ describe("processProviderMetricsPull", () => {
       insertRows: async () => undefined,
     })
     expect(result.google.domains).toBe(2)
-    expect(result.google.rows).toBeGreaterThan(0)
+    expect(result.google.rows).toBe(1)
+  })
+
+  it("persists accessible domains when another verified domain is unavailable in Postmaster", async () => {
+    const insertRows = vi.fn()
+    const fetchImpl = async (url: string) => {
+      if (url.includes("oauth2.googleapis.com"))
+        return Response.json({ access_token: "access" })
+      if (url.includes("unavailable.example.com"))
+        return new Response("", { status: 403 })
+      return Response.json({
+        domainStats: [
+          {
+            metric: "spam",
+            date: { year: 2026, month: 12, day: 22 },
+            value: { floatValue: 0 },
+          },
+        ],
+      })
+    }
+    await expect(
+      processProviderMetricsPull({
+        db: createSelectDb([
+          [{ name: "unavailable.example.com" }, { name: "ok.example.com" }],
+          [],
+          [],
+        ]) as never,
+        env: {
+          GOOGLE_POSTMASTER_CLIENT_ID: "id",
+          GOOGLE_POSTMASTER_CLIENT_SECRET: "secret",
+          GOOGLE_POSTMASTER_REFRESH_TOKEN: "refresh",
+        },
+        fetchImpl,
+        insertRows,
+      })
+    ).rejects.toThrow(/unavailable\.example\.com/)
+    expect(insertRows).toHaveBeenCalledWith([
+      expect.objectContaining({ target: "ok.example.com", value: 0 }),
+    ])
+    expect(closeAlert).not.toHaveBeenCalled()
   })
 
   it("returns early when credentials exist but no verified domains", async () => {
     const result = await processProviderMetricsPull({
-      db: createSelectDb([[], [{ count: 0 }], [], []]) as never,
+      db: createSelectDb([[], [], []]) as never,
       env: {
         GOOGLE_POSTMASTER_CLIENT_ID: "id",
         GOOGLE_POSTMASTER_CLIENT_SECRET: "secret",
@@ -559,29 +625,50 @@ describe("processProviderMetricsPull", () => {
     ).rejects.toThrow(/no access_token/)
   })
 
-  it("throws when Postmaster trafficStats returns a non-404 error", async () => {
-    const fetchImpl = vi.fn(async (url: string) => {
-      if (url.includes("oauth2.googleapis.com/token")) {
-        return new Response(JSON.stringify({ access_token: "access" }), {
-          status: 200,
-        })
-      }
-      return new Response("boom", { status: 500 })
-    })
-    await expect(
-      processProviderMetricsPull({
-        db: createSelectDb([[{ name: "mail.example.com" }]]) as never,
-        env: {
-          GOOGLE_POSTMASTER_CLIENT_ID: "id",
-          GOOGLE_POSTMASTER_CLIENT_SECRET: "secret",
-          GOOGLE_POSTMASTER_REFRESH_TOKEN: "refresh",
-        },
-        fetchImpl,
-        now: new Date("2026-11-17T15:00:00.000Z"),
-        insertRows: async () => undefined,
+  it.each([404, 429, 500])(
+    "does not mark a failed Postmaster query (%i) healthy",
+    async (status) => {
+      const insertRows = vi.fn()
+      const fetchImpl = vi.fn(async (url: string) => {
+        if (url.includes("oauth2.googleapis.com/token")) {
+          return new Response(JSON.stringify({ access_token: "access" }), {
+            status: 200,
+          })
+        }
+        return new Response("boom", { status })
       })
-    ).rejects.toThrow(/Postmaster trafficStats failed/)
-  })
+      await expect(
+        processProviderMetricsPull({
+          db: createSelectDb([
+            [{ name: "mail.example.com" }],
+            [{ provider: "yahoo", count: 1 }],
+            [],
+          ]) as never,
+          env: {
+            GOOGLE_POSTMASTER_CLIENT_ID: "id",
+            GOOGLE_POSTMASTER_CLIENT_SECRET: "secret",
+            GOOGLE_POSTMASTER_REFRESH_TOKEN: "refresh",
+          },
+          fetchImpl,
+          now: new Date("2026-11-17T15:00:00.000Z"),
+          insertRows,
+        })
+      ).rejects.toThrow(/Postmaster domainStats failed/)
+      expect(insertRows).toHaveBeenCalledWith([
+        expect.objectContaining({
+          provider: "yahoo",
+          metric: "complaint_reports",
+          value: 1,
+        }),
+      ])
+      expect(recordIntegrationResult).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ ok: false })
+      )
+      expect(closeAlert).not.toHaveBeenCalled()
+      expect(openAlert).not.toHaveBeenCalled()
+    }
+  )
 
   it("opens provider_credentials_invalid on SNDS 4xx", async () => {
     await expect(

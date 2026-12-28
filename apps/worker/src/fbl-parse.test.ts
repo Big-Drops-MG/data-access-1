@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest"
 import { parseFeedbackFields, processFblParseJob } from "./fbl-parse.js"
 
 const ARF_SAMPLE = [
+  "Authentication-Results: mx.cloudflare.net; spf=pass;",
+  " dmarc=pass header.from=arf.mail.yahoo.com",
   "From: <feedback@arf.mail.yahoo.com>",
   "To: <complaint@fbl.dataaccess1.net>",
   "Subject: FW: Test offer",
@@ -188,6 +190,23 @@ describe("processFblParseJob", () => {
     expect(result).toMatchObject({ outcome: "complaint", suppressed: true })
     expect(insertedComplaints[0]!.suppressedAt).toBeInstanceOf(Date)
   })
+
+  it.each([
+    ARF_SAMPLE.replace("Feedback-Type: abuse", "Feedback-Type: not-spam"),
+    ARF_SAMPLE.replace("feedback@arf.mail.yahoo.com", "other@example.com"),
+    ARF_SAMPLE.replace("dmarc=pass", "dmarc=fail"),
+    `Authentication-Results: mx.cloudflare.net; dmarc=fail\r\n${ARF_SAMPLE}`,
+    ARF_SAMPLE.replace("mx.cloudflare.net", "unknown.example"),
+  ])(
+    "retains unverified or non-abuse reports without automatic suppression (%#)",
+    async (raw) => {
+      const { db, insertedComplaints } = makeDb(raw)
+      const suppress = vi.fn()
+      await processFblParseJob({ id: "msg-1" }, { db, suppress })
+      expect(suppress).not.toHaveBeenCalled()
+      expect(insertedComplaints[0]?.suppressedAt).toBeNull()
+    }
+  )
 
   it("stores error on fbl_messages and rethrows when ARF parts are missing", async () => {
     const brokenArf = [

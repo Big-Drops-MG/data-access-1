@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import { and, eq, gte, lt, sql } from "drizzle-orm"
 import { UnrecoverableError } from "bullmq"
 
-import { domain, feedbackItem, message, providerReport } from "@workspace/db"
+import { domain, feedbackItem, providerReport } from "@workspace/db"
 import type { Database } from "@workspace/db/client"
 import {
   PROVIDER_METRICS_TABLE,
@@ -12,12 +12,14 @@ import {
 import { getContextLogger } from "@workspace/logger"
 import {
   closeAlert,
+  getEtDayRange,
   openAlert,
   recordIntegrationResult,
 } from "@workspace/shared"
 
+import { PostmasterHttpError, queryPostmaster } from "./postmaster.js"
+
 const POSTMASTER_TOKEN_URL = "https://oauth2.googleapis.com/token"
-const POSTMASTER_API_BASE = "https://gmailpostmastertools.googleapis.com/v1"
 const SNDS_DATA_URL_DEFAULT =
   "https://sendersupport.olc.protection.outlook.com/snds/data.aspx"
 const SNDS_IP_STATUS_URL_DEFAULT =
@@ -75,26 +77,6 @@ export type MetricsFetch = (
   url: string,
   init?: RequestInit
 ) => Promise<Response>
-
-export function reputationToValue(
-  raw: string | undefined | null
-): number | null {
-  if (!raw) {
-    return null
-  }
-  switch (raw.trim().toUpperCase()) {
-    case "HIGH":
-      return 4
-    case "MEDIUM":
-      return 3
-    case "LOW":
-      return 2
-    case "BAD":
-      return 1
-    default:
-      return null
-  }
-}
 
 export function sndsFilterResultToValue(
   raw: string | undefined | null
@@ -192,10 +174,6 @@ export function etDateDaysAgo(days: number, now = new Date()): string {
     month: "2-digit",
     day: "2-digit",
   }).format(d)
-}
-
-export function toPostmasterDateId(etDate: string): string {
-  return etDate.replaceAll("-", "")
 }
 
 export function parseCsv(text: string): string[][] {
@@ -368,82 +346,6 @@ export function sndsIpStatusCsvToMetricRows(input: {
   return rows
 }
 
-type TrafficStatsJson = {
-  name?: string
-  spamRatio?: number
-  domainReputation?: string
-  ipReputations?: Array<{
-    reputation?: string
-    ipCidrRange?: string
-  }>
-}
-
-export function trafficStatsToMetricRows(input: {
-  domainName: string
-  day: string
-  stats: TrafficStatsJson
-  sourceReportId: string
-  version: number
-}): ProviderMetricInsertRow[] {
-  const rows: ProviderMetricInsertRow[] = []
-  const base = {
-    day: input.day,
-    provider: "google_postmaster",
-    source_report_id: input.sourceReportId,
-    version: input.version,
-  }
-
-  if (typeof input.stats.spamRatio === "number") {
-    rows.push({
-      ...base,
-      target: input.domainName,
-      metric: "spam_rate",
-      value: input.stats.spamRatio,
-    })
-  }
-
-  const domainRep = reputationToValue(input.stats.domainReputation)
-  if (domainRep != null) {
-    rows.push({
-      ...base,
-      target: input.domainName,
-      metric: "domain_reputation",
-      value: domainRep,
-    })
-  }
-
-  const ipReps = input.stats.ipReputations ?? []
-  let worstIp: number | null = null
-  for (const entry of ipReps) {
-    const value = reputationToValue(entry.reputation)
-    if (value == null) {
-      continue
-    }
-    if (worstIp == null || value < worstIp) {
-      worstIp = value
-    }
-    const cidr = entry.ipCidrRange?.trim()
-    if (cidr) {
-      rows.push({
-        ...base,
-        target: cidr,
-        metric: "ip_reputation",
-        value,
-      })
-    }
-  }
-  if (worstIp != null) {
-    rows.push({
-      ...base,
-      target: input.domainName,
-      metric: "ip_reputation",
-      value: worstIp,
-    })
-  }
-
-  return rows
-}
-
 async function fetchWithTimeout(
   fetchImpl: MetricsFetch,
   url: string,
@@ -544,28 +446,6 @@ async function refreshAccessToken(
   return { token }
 }
 
-async function fetchTrafficStats(input: {
-  accessToken: string
-  domainName: string
-  dateId: string
-  fetchImpl: MetricsFetch
-}): Promise<
-  { stats: TrafficStatsJson } | { missing: true } | { errorStatus: number }
-> {
-  const encodedDomain = encodeURIComponent(input.domainName)
-  const url = `${POSTMASTER_API_BASE}/domains/${encodedDomain}/trafficStats/${input.dateId}`
-  const response = await fetchWithTimeout(input.fetchImpl, url, {
-    headers: { authorization: `Bearer ${input.accessToken}` },
-  })
-  if (response.status === 404) {
-    return { missing: true }
-  }
-  if (!response.ok) {
-    return { errorStatus: response.status }
-  }
-  return { stats: (await response.json()) as TrafficStatsJson }
-}
-
 async function pullGooglePostmaster(input: {
   db: Database
   env: ProviderMetricsPullEnv
@@ -578,6 +458,7 @@ async function pullGooglePostmaster(input: {
   domains: number
   rows: ProviderMetricInsertRow[]
   skipped: boolean
+  domainError?: PostmasterHttpError
 }> {
   const logger = getContextLogger()
   const credentials = readPostmasterCredentials(input.env)
@@ -604,7 +485,7 @@ async function pullGooglePostmaster(input: {
 
   const tokenResult = await refreshAccessToken(credentials, input.fetchImpl)
   if ("status" in tokenResult) {
-    if (isClientErrorStatus(tokenResult.status)) {
+    if ([400, 401, 403].includes(tokenResult.status)) {
       await markProviderCredentialsInvalid(
         input.db,
         GOOGLE_POSTMASTER_INTEGRATION,
@@ -626,53 +507,67 @@ async function pullGooglePostmaster(input: {
     )
   }
 
-  const dateId = toPostmasterDateId(input.day)
   const rows: ProviderMetricInsertRow[] = []
+  let domainError: PostmasterHttpError | undefined
   for (const row of verified) {
-    const statsResult = await fetchTrafficStats({
-      accessToken: tokenResult.token,
-      domainName: row.name,
-      dateId,
-      fetchImpl: input.fetchImpl,
-    })
-    if ("missing" in statsResult) {
-      continue
-    }
-    if ("errorStatus" in statsResult) {
-      if (isClientErrorStatus(statsResult.errorStatus)) {
+    try {
+      rows.push(
+        ...(await queryPostmaster({
+          domainName: row.name,
+          day: input.day,
+          sourceReportId: input.sourceReportId,
+          version: input.version,
+          accessToken: tokenResult.token,
+          fetchImpl: input.fetchImpl,
+        }))
+      )
+    } catch (error) {
+      if (
+        error instanceof PostmasterHttpError &&
+        [403, 404].includes(error.status)
+      ) {
+        // Hub DNS verification does not imply Postmaster access to this domain.
+        domainError ??= error
+        logger.warn(
+          {
+            event: "provider_metrics_pull.google_domain_unavailable",
+            domain: row.name,
+            status: error.status,
+          },
+          "Postmaster domain unavailable"
+        )
+        continue
+      }
+      if (error instanceof PostmasterHttpError && error.status === 401) {
         await markProviderCredentialsInvalid(
           input.db,
           GOOGLE_POSTMASTER_INTEGRATION,
-          statsResult.errorStatus,
+          error.status,
           input.now
         )
-        throw new UnrecoverableError(
-          `Postmaster trafficStats failed for ${row.name} (${String(statsResult.errorStatus)})`
-        )
+        throw new UnrecoverableError(error.message)
       }
       await markProviderTransientFailure(
         input.db,
         GOOGLE_POSTMASTER_INTEGRATION,
-        `Postmaster trafficStats failed for ${row.name} (${String(statsResult.errorStatus)})`,
+        error instanceof PostmasterHttpError
+          ? error.message
+          : `Postmaster query failed for ${row.name}`,
         input.now
       )
-      throw new Error(
-        `Postmaster trafficStats failed for ${row.name} (${String(statsResult.errorStatus)})`
-      )
+      throw error
     }
-    rows.push(
-      ...trafficStatsToMetricRows({
-        domainName: row.name,
-        day: input.day,
-        stats: statsResult.stats,
-        sourceReportId: input.sourceReportId,
-        version: input.version,
-      })
-    )
   }
 
-  await markProviderSuccess(input.db, GOOGLE_POSTMASTER_INTEGRATION, input.now)
-  return { domains: verified.length, rows, skipped: false }
+  if (domainError) {
+    await markProviderTransientFailure(
+      input.db,
+      GOOGLE_POSTMASTER_INTEGRATION,
+      domainError.message,
+      input.now
+    )
+  }
+  return { domains: verified.length, rows, skipped: false, domainError }
 }
 
 async function pullSnds(input: {
@@ -764,15 +659,8 @@ async function pullSnds(input: {
     )
   }
 
-  await markProviderSuccess(input.db, SNDS_INTEGRATION, input.now)
   const ips = new Set(rows.map((row) => row.target)).size
   return { ips, rows, skipped: false }
-}
-
-function etDayBoundsUtc(day: string): { start: Date; end: Date } {
-  const start = new Date(`${day}T05:00:00.000Z`)
-  const end = new Date(start.getTime() + 86_400_000)
-  return { start, end }
 }
 
 async function pullHubFblAggregates(input: {
@@ -784,14 +672,7 @@ async function pullHubFblAggregates(input: {
   yahoo: ProviderMetricInsertRow[]
   jmrp: ProviderMetricInsertRow[]
 }> {
-  const { start, end } = etDayBoundsUtc(input.day)
-
-  const [sentRow] = await input.db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(message)
-    .where(and(gte(message.createdAt, start), lt(message.createdAt, end)))
-
-  const sent = Number(sentRow?.count ?? 0)
+  const { start, endExclusive: end } = getEtDayRange(input.day)
 
   const reportCounts = await input.db
     .select({
@@ -801,6 +682,8 @@ async function pullHubFblAggregates(input: {
     .from(providerReport)
     .where(
       and(
+        sql`${providerReport.parsed}->>'kind' = 'arf'`,
+        sql`lower(${providerReport.parsed}->>'feedback_type') = 'abuse'`,
         gte(providerReport.receivedAt, start),
         lt(providerReport.receivedAt, end)
       )
@@ -854,8 +737,8 @@ async function pullHubFblAggregates(input: {
       day: input.day,
       provider: "yahoo",
       target: "hub",
-      metric: "complaint_rate",
-      value: sent > 0 ? yahooComplaints / sent : yahooComplaints,
+      metric: "complaint_reports",
+      value: yahooComplaints,
       source_report_id: input.sourceReportId,
       version: input.version,
     })
@@ -890,7 +773,7 @@ export async function processProviderMetricsPull(options: {
   const sourceReportId = randomUUID()
   const version = Date.now()
 
-  const google = await pullGooglePostmaster({
+  const input = {
     db: options.db,
     env: options.env,
     fetchImpl,
@@ -898,31 +781,38 @@ export async function processProviderMetricsPull(options: {
     sourceReportId,
     version,
     now,
-  })
-
-  const snds = await pullSnds({
-    db: options.db,
-    env: options.env,
-    fetchImpl,
-    day,
-    sourceReportId,
-    version,
-    now,
-  })
-
-  const hub = await pullHubFblAggregates({
-    db: options.db,
-    day,
-    sourceReportId,
-    version,
-  })
-
-  const allRows = [...google.rows, ...snds.rows, ...hub.yahoo, ...hub.jmrp]
-
+  }
+  const [googlePull, sndsPull, hubPull] = await Promise.allSettled([
+    pullGooglePostmaster(input),
+    pullSnds(input),
+    pullHubFblAggregates(input),
+  ])
+  const allRows: ProviderMetricInsertRow[] = []
+  if (googlePull.status === "fulfilled") allRows.push(...googlePull.value.rows)
+  if (sndsPull.status === "fulfilled") allRows.push(...sndsPull.value.rows)
+  if (hubPull.status === "fulfilled")
+    allRows.push(...hubPull.value.yahoo, ...hubPull.value.jmrp)
   const insert =
     options.insertRows ??
     ((rows) => clickhouseInsert(PROVIDER_METRICS_TABLE, rows))
-  await insert(allRows)
+  if (allRows.length > 0) await insert(allRows)
+  if (
+    googlePull.status === "fulfilled" &&
+    googlePull.value.domains > 0 &&
+    !googlePull.value.domainError
+  ) {
+    await markProviderSuccess(options.db, GOOGLE_POSTMASTER_INTEGRATION, now)
+  }
+  if (sndsPull.status === "fulfilled" && !sndsPull.value.skipped) {
+    await markProviderSuccess(options.db, SNDS_INTEGRATION, now)
+  }
+  if (hubPull.status === "rejected") throw hubPull.reason
+  if (googlePull.status === "rejected") throw googlePull.reason
+  if (sndsPull.status === "rejected") throw sndsPull.reason
+  if (googlePull.value.domainError) throw googlePull.value.domainError
+  const google = googlePull.value
+  const snds = sndsPull.value
+  const hub = hubPull.value
 
   const result: ProviderMetricsPullResult = {
     google: {

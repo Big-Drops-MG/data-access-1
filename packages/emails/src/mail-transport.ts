@@ -124,11 +124,23 @@ export function createSesTransport(options: {
       loggedSend("ses", message, () =>
         providerResult("SES", async () => {
           const replyTo = prepareMessage(message)
-          const headers = mailHeaders(message)
+          // SES builds and signs its own Feedback-ID using these two tags.
+          const headers = mailHeaders(message).filter(
+            (header) => header.Name.toLowerCase() !== "feedback-id"
+          )
+          const feedbackTags = message.feedbackId
+            ?.split(":")
+            .slice(0, 2)
+            .map((value, index) => ({
+              Name: index === 0 ? "ses:feedback-id-a" : "ses:feedback-id-b",
+              Value: value.trim(),
+            }))
+            .filter((tag) => tag.Value !== "")
           const output = await client.send(
             new SendEmailCommand({
               FromEmailAddress: message.from,
               Destination: { ToAddresses: [message.to] },
+              ...(feedbackTags?.length ? { EmailTags: feedbackTags } : {}),
               ...(replyTo ? { ReplyToAddresses: [replyTo] } : {}),
               ...(configurationSet
                 ? { ConfigurationSetName: configurationSet }

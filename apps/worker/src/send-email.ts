@@ -118,6 +118,12 @@ export async function renderQueuedEmail(
   customHeaders?: { name: string; value: string }[]
 }> {
   const replyTo = context.replyTo?.trim() ?? ""
+  const campaign = context.sendId
+    ? `send-${context.sendId}`
+    : context.offerId
+      ? `offer-${context.offerId}`
+      : `category-${context.categoryId}`
+  const stream = `${context.environment ?? "production"}-${context.emailType}`
   const links = unsubscribeLinksFor(context, compliance)
   const postalAddress = context.postalAddress ?? ""
   const rendered = await renderEmailTemplate({
@@ -140,7 +146,7 @@ export async function renderQueuedEmail(
     unsubscribeUrl: rendered.unsubscribeUrl,
     listUnsubscribeUrl: links.listUnsubscribeUrl,
     oneClickUnsubscribe: links.oneClickUnsubscribe,
-    feedbackId: `eh:${context.messageId.replace(/[^a-zA-Z0-9_-]/g, "")}`,
+    feedbackId: `${campaign}:${stream}:emailhub`,
     ehId: context.messageId,
     ...(context.customHeaders && context.customHeaders.length > 0
       ? { customHeaders: context.customHeaders }

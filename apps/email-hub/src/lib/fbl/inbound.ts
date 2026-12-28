@@ -6,6 +6,7 @@ import { getContextLogger } from "@workspace/logger"
 import { enqueueFblParseJob } from "@workspace/shared"
 
 import { getFblQueue } from "@/lib/fbl/queue"
+import { processFblRawMail } from "@/lib/fbl/process"
 
 export const FBL_INBOUND_MAX_SKEW_MS = 5 * 60_000
 
@@ -27,15 +28,20 @@ export type FblInboundDeps = {
 }
 
 async function defaultInsertRaw(db: Database, raw: string): Promise<string> {
-  const [row] = await db
-    .insert(fblMessages)
-    .values({ raw })
-    .returning({ id: fblMessages.id })
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(fblMessages)
+      .values({ raw })
+      .returning({ id: fblMessages.id })
+    if (!row) throw new Error("Failed to persist inbound FBL message")
 
-  if (!row) {
-    throw new Error("Failed to persist inbound FBL message")
-  }
-  return row.id
+    // The existing provider reports and review queue share this mailbox.
+    const headers = raw.split(/\r?\n\r?\n/, 1)[0] ?? ""
+    if (/^content-type:\s*multipart\/report\b/im.test(headers)) {
+      await processFblRawMail(Buffer.from(raw, "latin1"), tx)
+    }
+    return row.id
+  })
 }
 
 export async function handleFblInbound(
