@@ -1,11 +1,42 @@
 import { createHmac } from "node:crypto"
+import { dirname, join } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { describe, expect, it, vi } from "vitest"
 
 import { feedbackItem, fblMessages, providerReport } from "@workspace/db"
 import { buildArfMessage } from "@/lib/fbl/fixtures"
 import { FBL_INBOUND_MAX_SKEW_MS, handleFblInbound } from "@/lib/fbl/inbound"
-import worker from "../../../../../infra/cloudflare-fbl-worker/src/index"
+
+type CloudflareFblWorker = {
+  email: (
+    message: {
+      raw: ReadableStream<Uint8Array>
+      rawSize: number
+      setReject: (reason: string) => void
+    },
+    env: { HUB_BASE_URL: string; FBL_INBOUND_SECRET: string }
+  ) => Promise<void>
+}
+
+async function loadCloudflareFblWorker(): Promise<CloudflareFblWorker> {
+  const workerFile = join(
+    dirname(fileURLToPath(import.meta.url)),
+    "..",
+    "..",
+    "..",
+    "..",
+    "..",
+    "infra",
+    "cloudflare-fbl-worker",
+    "src",
+    "index.ts"
+  )
+  const loaded = (await import(pathToFileURL(workerFile).href)) as {
+    default: CloudflareFblWorker
+  }
+  return loaded.default
+}
 
 const SECRET =
   "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -95,6 +126,7 @@ describe("handleFblInbound", () => {
       )
     })
     vi.stubGlobal("fetch", post)
+    const worker = await loadCloudflareFblWorker()
     const deliver = (secret: string) =>
       worker.email(
         {
