@@ -20,6 +20,7 @@ import { ModuleSectionNav } from "@/components/app/module-section-nav"
 import { PageHeader } from "@/components/app/page-header"
 import { FEEDBACK_SECTION_ITEMS } from "@/features/feedback/feedback-sections"
 import { requireRoleForPage } from "@/lib/auth/require-role"
+import { isDevEnvironmentBadgeVisible } from "@/lib/env-badge"
 
 export const dynamic = "force-dynamic"
 
@@ -39,6 +40,9 @@ export default async function FblPage({ searchParams }: PageProps) {
 
   const { tab } = await searchParams
   const activeTab = tab === "complaints" ? "complaints" : "inbox"
+  const mailbox = isDevEnvironmentBadgeVisible()
+    ? "complaint-dev@fbl.dataaccess1.net"
+    : "complaint@fbl.dataaccess1.net"
 
   const db = getDb()
   const [inboxRows, complaintRows] = await Promise.all([
@@ -82,7 +86,7 @@ export default async function FblPage({ searchParams }: PageProps) {
 
       <PageHeader
         title="FBL Inbox"
-        description="Inbound mail and ARF complaint reports received at complaint@fbl.dataaccess1.net."
+        description={`Latest 200 messages per tab for ${mailbox}. Gmail reports aggregate spam rates under Reports, not individual complaints.`}
       />
 
       <nav

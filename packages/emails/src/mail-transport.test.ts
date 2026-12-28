@@ -142,11 +142,13 @@ describe("mail transport", () => {
     expect(smtp.sent).toHaveLength(1)
   })
 
-  it("sets Feedback-ID for Postmaster campaign rates", async () => {
+  it("uses SES-managed feedback tags or one stable SMTP Feedback-ID", async () => {
     const ses = fakeSes()
+    const smtp = fakeSmtp()
     const message: RenderedMessage = {
       ...rendered,
-      feedbackId: "eh:0192f6c0message",
+      feedbackId: "send-123:production-engagement:emailhub",
+      customHeaders: [{ name: "feedback-id", value: "override" }],
     }
 
     await createMailTransport(
@@ -157,9 +159,22 @@ describe("mail transport", () => {
       { sesClient: ses.client }
     ).send(message)
 
+    expect(ses.inputs[0]?.EmailTags).toEqual([
+      { Name: "ses:feedback-id-a", Value: "send-123" },
+      { Name: "ses:feedback-id-b", Value: "production-engagement" },
+    ])
     expect(
-      headerValue(ses.inputs[0]?.Content?.Simple?.Headers, FEEDBACK_ID_HEADER)
-    ).toBe("eh:0192f6c0message")
+      ses.inputs[0]?.Content?.Simple?.Headers?.some(
+        (h) => h.Name?.toLowerCase() === "feedback-id"
+      )
+    ).toBe(false)
+    await createMailTransport(
+      { MAIL_TRANSPORT: "smtp", SMTP_HOST: "127.0.0.1", SMTP_PORT: "1025" },
+      { smtpSender: smtp.sender }
+    ).send(message)
+    expect(smtpHeader(smtp.sent[0], FEEDBACK_ID_HEADER)).toBe(
+      message.feedbackId
+    )
   })
 
   it("sets X-EH-ID on SES and SMTP and ignores custom header overrides", async () => {

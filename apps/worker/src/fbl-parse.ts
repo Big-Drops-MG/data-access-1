@@ -48,6 +48,30 @@ function isFeedbackReport(parsed: ParsedMail): boolean {
   return value === "multipart/report" && reportType === "feedback-report"
 }
 
+function isVerifiedYahooAbuse(
+  parsed: ParsedMail,
+  feedbackType?: string
+): boolean {
+  if (feedbackType?.toLowerCase() !== "abuse") return false
+  const from = parsed.from?.value
+  if (
+    from?.length !== 1 ||
+    from[0]?.address?.toLowerCase() !== "feedback@arf.mail.yahoo.com"
+  ) {
+    return false
+  }
+  // Only trust the first result prepended by the receiving Cloudflare MX.
+  const first = parsed.headerLines.find(
+    (field) => field.key === "authentication-results"
+  )
+  const result = first?.line.replace(/\r?\n[ \t]+/g, " ") ?? ""
+  if (!/^authentication-results:\s*mx\.cloudflare\.net\s*;/i.test(result))
+    return false
+  return /;\s*dmarc=pass\s+header\.from=arf\.mail\.yahoo\.com\s*(?:;|$)/i.test(
+    result
+  )
+}
+
 function extractDkimDomain(orig: ParsedMail): string | null {
   const domains = orig.headerLines
     .filter((h) => h.key.toLowerCase() === "dkim-signature")
@@ -131,7 +155,7 @@ export async function processFblParseJob(
       ((id: string, reason: string) => suppressByEhId(deps.db, id, reason))
 
     let suppressed = false
-    if (ehId) {
+    if (ehId && isVerifiedYahooAbuse(parsed, report["feedback-type"])) {
       const suppressionResult = await suppress(ehId, "yahoo-complaint")
       suppressed = suppressionResult.suppressed
     }

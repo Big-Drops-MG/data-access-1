@@ -7,7 +7,7 @@ import {
   type DatabaseTransaction,
 } from "@workspace/db/client"
 import { getContextLogger } from "@workspace/logger"
-import { hashEmail } from "@workspace/shared"
+import { hashEmail, uuidSchema } from "@workspace/shared"
 
 import {
   feedbackDedupeHashForReport,
@@ -35,6 +35,15 @@ async function matchReport(
   db: Db,
   parsed: ParsedIntakeReport
 ): Promise<MatchResult> {
+  const ehId = uuidSchema.safeParse(parsed.ehId)
+  if (ehId.success) {
+    const [row] = await db
+      .select({ messageId: message.id, recipientId: message.recipientId })
+      .from(message)
+      .where(eq(message.id, ehId.data))
+      .limit(1)
+    if (row) return row
+  }
   for (const sesId of parsed.sesMessageIds) {
     const [row] = await db
       .select({
@@ -159,8 +168,8 @@ async function insertProviderReport(
 
 /** Parse ARF/DSN raw MIME and persist provider_report + optional feedback_item. */
 export async function processFblRawMail(
-  raw: string,
-  db: Database = getDb()
+  raw: string | Buffer,
+  db: Db = getDb()
 ): Promise<ProcessFblMailResult> {
   const logger = getContextLogger()
   const parsed = await parseIntakeMail(raw)
@@ -183,7 +192,7 @@ export async function processFblRawMail(
       : null
   const reportCreated = await insertProviderReport(db, {
     parsed,
-    raw,
+    raw: typeof raw === "string" ? raw : raw.toString("utf8"),
     feedbackItemId,
     matchedMessageId: match.messageId,
     matchedRecipientId: match.recipientId,

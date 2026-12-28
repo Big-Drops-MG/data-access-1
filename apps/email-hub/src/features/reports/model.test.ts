@@ -157,6 +157,54 @@ describe("buildEngagementView", () => {
 })
 
 describe("buildProviderView", () => {
+  it("keeps Google feedback IDs out of domain averages and scopes them to the selected domain", () => {
+    const metric = {
+      provider: "google_postmaster",
+      metric: "feedback_loop_spam_rate",
+      day: "2026-12-22",
+      value: 0.003,
+    }
+    const view = buildProviderView(
+      [
+        { ...metric, target: "dev.example.com/send-2" },
+        { ...metric, target: "mail.example.com/send-1" },
+        {
+          ...metric,
+          target: "mail.example.com",
+          metric: "spam_rate",
+          value: 0,
+        },
+      ],
+      "mail.example.com"
+    )
+    expect(view.domains).toEqual(["dev.example.com", "mail.example.com"])
+    expect(view.spamSeries.map((row) => row.rate)).toEqual([0])
+    expect(view.feedbackLoops).toEqual([
+      { identifier: "send-1", day: metric.day, rate: 0.003 },
+    ])
+    expect(view.sources[0]?.summary).toBe("1 day reported")
+    expect(view.postmaster[0]?.pulled).toBe("Dec 22")
+  })
+
+  it("shows Yahoo report counts, never legacy mixed-unit rates", () => {
+    const yahoo = {
+      provider: "yahoo",
+      target: "hub",
+      day: "2026-12-22",
+      value: 2,
+    }
+    const view = buildProviderView(
+      [
+        { ...yahoo, metric: "complaint_rate" },
+        { ...yahoo, metric: "complaint_reports" },
+      ],
+      null
+    )
+    expect(
+      view.sources.find((row) => row.source === "Yahoo feedback")?.summary
+    ).toBe("2 reports")
+  })
+
   it("charts spam rate for the selected domain and summarizes sources", () => {
     const rows: ProviderMetricRow[] = [
       {
@@ -218,7 +266,7 @@ describe("buildProviderView", () => {
       summary: "4 reports",
     })
     expect(
-      view.sources.find((row) => row.source === "Yahoo Sender Hub")
+      view.sources.find((row) => row.source === "Yahoo feedback")
     ).toMatchObject({
       summary: "No reports",
       healthy: false,

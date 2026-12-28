@@ -478,7 +478,7 @@ export function ProviderPanel({
                 ? `Gmail spam rate · ${view.selectedDomain}`
                 : "Gmail spam rate"
             }
-            description="Google asks bulk senders to stay under 0.3% and never reach 0.5%."
+            description="Google recommends staying below 0.1% and avoiding 0.3% or higher. Missing days are not zeroes."
             testId="reports-spam-chart"
           >
             {view.spamSeries.length === 0 ? (
@@ -492,9 +492,25 @@ export function ProviderPanel({
               />
             )}
           </ReportSection>
+          <ReportSection
+            title="Gmail feedback loops"
+            description="Google reports aggregate rates only for identifiers with enough activity. These are not individual complaints."
+            testId="reports-google-feedback"
+          >
+            <ReportTable
+              testId="reports-google-feedback-table"
+              empty="No feedback loop rates reported for this domain and date range."
+              columns={["Day", "Feedback identifier", "Spam rate"]}
+              rows={view.feedbackLoops.map((row) => ({
+                id: `${row.day}:${row.identifier}`,
+                cells: [row.day, row.identifier, formatPercent(row.rate, 2)],
+              }))}
+            />
+          </ReportSection>
           <div className="grid gap-4 xl:grid-cols-2">
             <ReportSection
               title="Google Postmaster"
+              description="Domain reputation is historical only. Postmaster v2 no longer reports it."
               testId="reports-postmaster"
             >
               <ReportTable
@@ -504,8 +520,7 @@ export function ProviderPanel({
                   "Domain",
                   "Domain reputation",
                   "Spam rate",
-                  "Authenticated",
-                  "Pulled",
+                  "Latest day",
                 ]}
                 rows={view.postmaster.map((row) => ({
                   id: row.domain,
@@ -515,7 +530,6 @@ export function ProviderPanel({
                       {row.reputation}
                     </StatusBadge>,
                     formatPercent(row.spamRate, 2),
-                    "—",
                     row.pulled,
                   ],
                 }))}
@@ -537,7 +551,7 @@ export function ProviderPanel({
                     row.summary,
                     row.healthy ? (
                       <StatusBadge key={row.source} variant="ok">
-                        Healthy
+                        Data available
                       </StatusBadge>
                     ) : (
                       <StatusBadge key={row.source} variant="neutral">

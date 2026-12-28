@@ -14,10 +14,15 @@ export type ProviderMetricsProvider =
   (typeof PROVIDER_METRICS_PROVIDERS)[number]
 
 export const PROVIDER_METRICS_BY_PROVIDER = {
-  google_postmaster: ["spam_rate", "domain_reputation", "ip_reputation"],
+  google_postmaster: [
+    "spam_rate",
+    "feedback_loop_spam_rate",
+    "domain_reputation",
+    "ip_reputation",
+  ],
   snds: ["complaint_rate", "trap_hits", "filter_result", "ip_status"],
   jmrp: ["junk_reports"],
-  yahoo: ["complaint_rate"],
+  yahoo: ["complaint_reports", "complaint_rate"],
 } as const satisfies Record<ProviderMetricsProvider, readonly string[]>
 
 export const DATA_CLOUD_DATABASE = "data_cloud" as const

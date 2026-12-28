@@ -133,6 +133,7 @@ export type ProviderView = {
   domains: string[]
   selectedDomain: string | null
   spamSeries: Array<{ day: string; label: string; rate: number }>
+  feedbackLoops: Array<{ day: string; identifier: string; rate: number }>
   postmaster: ProviderPostmasterRow[]
   sources: ProviderSourceRow[]
 }
@@ -171,7 +172,7 @@ const REPUTATION_LABELS: Record<number, string> = {
 const SOURCE_COPY: Record<string, { source: string; reports: string }> = {
   google_postmaster: {
     source: "Google Postmaster",
-    reports: "Spam rate and domain reputation",
+    reports: "Domain and feedback loop spam rates",
   },
   snds: {
     source: "Microsoft SNDS",
@@ -182,8 +183,8 @@ const SOURCE_COPY: Record<string, { source: string; reports: string }> = {
     reports: "Junk reports from Outlook users",
   },
   yahoo: {
-    source: "Yahoo Sender Hub",
-    reports: "Complaint rate",
+    source: "Yahoo feedback",
+    reports: "Mailbox and SES complaint reports across all domains",
   },
 }
 
@@ -618,7 +619,9 @@ function sourceSummary(rows: ProviderMetricRow[]): string {
     const direction = delta > 0 ? "Up" : "Down"
     return `${direction} ${Math.abs(delta).toFixed(1)} pts`
   }
-  const junk = rows.filter((row) => row.metric === "junk_reports")
+  const junk = rows.filter(
+    (row) => row.metric === "junk_reports" || row.metric === "complaint_reports"
+  )
   if (junk.length > 0) {
     const total = junk.reduce((sum, row) => sum + row.value, 0)
     return `${Math.round(total)} reports`
@@ -633,7 +636,8 @@ function sourceSummary(rows: ProviderMetricRow[]): string {
   if (rows.length === 0) {
     return "No reports"
   }
-  return `${rows.length} days reported`
+  const days = new Set(rows.map((row) => row.day)).size
+  return `${days} ${days === 1 ? "day" : "days"} reported`
 }
 
 export function buildProviderView(
@@ -641,18 +645,22 @@ export function buildProviderView(
   selectedDomain: string | null
 ): ProviderView {
   const postmaster = rows.filter((row) => row.provider === "google_postmaster")
-  const domains = [
-    ...new Set(
-      postmaster
-        .filter(
-          (row) =>
-            !isIpTarget(row.target) &&
-            (row.metric === "spam_rate" || row.metric === "domain_reputation")
-        )
-        .map((row) => row.target)
-        .filter(Boolean)
-    ),
-  ].sort()
+  const loops = postmaster.filter(
+    (row) =>
+      row.metric === "feedback_loop_spam_rate" && row.target.includes("/")
+  )
+  const domainNames = new Set<string>()
+  for (const row of postmaster) {
+    if (row.metric === "feedback_loop_spam_rate" && row.target.includes("/")) {
+      domainNames.add(row.target.slice(0, row.target.indexOf("/")))
+    } else if (
+      !isIpTarget(row.target) &&
+      (row.metric === "spam_rate" || row.metric === "domain_reputation")
+    ) {
+      domainNames.add(row.target)
+    }
+  }
+  const domains = [...domainNames].filter(Boolean).sort()
   const selected =
     selectedDomain && domains.includes(selectedDomain)
       ? selectedDomain
@@ -680,7 +688,13 @@ export function buildProviderView(
       domain,
       "spam_rate"
     )
-    const pulled = [reputation?.day, spam?.day]
+    const pulled = [
+      reputation?.day,
+      spam?.day,
+      ...loops
+        .filter((row) => row.target.startsWith(`${domain}/`))
+        .map((row) => row.day),
+    ]
       .filter((day): day is string => Boolean(day))
       .sort()
       .at(-1)
@@ -700,7 +714,15 @@ export function buildProviderView(
       source: provider,
       reports: "Provider metric",
     }
-    const matched = rows.filter((row) => row.provider === provider)
+    const matched = rows.filter((row) => {
+      if (row.provider !== provider) return false
+      if (provider === "yahoo") return row.metric === "complaint_reports"
+      return (
+        provider !== "google_postmaster" ||
+        row.target === selected ||
+        row.target.startsWith(`${selected}/`)
+      )
+    })
     return {
       source: copy.source,
       reports: copy.reports,
@@ -713,6 +735,14 @@ export function buildProviderView(
     domains,
     selectedDomain: selected,
     spamSeries,
+    feedbackLoops: loops
+      .filter((row) => row.target.startsWith(`${selected}/`))
+      .map((row) => ({
+        identifier: row.target.slice(row.target.indexOf("/") + 1),
+        day: row.day,
+        rate: row.value,
+      }))
+      .sort((a, b) => b.day.localeCompare(a.day)),
     postmaster: table,
     sources,
   }

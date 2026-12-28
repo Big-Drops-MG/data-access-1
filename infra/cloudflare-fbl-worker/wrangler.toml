@@ -7,8 +7,8 @@ workers_dev = false
 preview_urls = false
 
 # Secrets (per env):
-#   npx wrangler secret put FBL_WEBHOOK_SECRET --env dev
-#   npx wrangler secret put FBL_WEBHOOK_SECRET --env production
+#   npx wrangler secret put FBL_INBOUND_SECRET --env dev
+#   npx wrangler secret put FBL_INBOUND_SECRET --env production
 #
 # Deploy:
 #   npx wrangler deploy --env dev
